@@ -16,7 +16,8 @@
     "alert-scan": "ts-node -r tsconfig-paths/register src/scripts/alert-scan.ts",
     "test": "jest",
     "lint": "eslint src --ext .ts",
-    "owner-digest": "ts-node -r tsconfig-paths/register src/scripts/owner-digest.ts"
+    "owner-digest": "ts-node -r tsconfig-paths/register src/scripts/owner-digest.ts",
+    "stage-migrations": "ts-node -r tsconfig-paths/register src/scripts/stage-migrations.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1161.0",
