@@ -20,9 +20,18 @@ import { User } from '../users/user.entity';
  * `userId` are denormalized from the order at insert time: the public
  * restaurant list and "my reviews" query their own column directly instead
  * of joining through orders.
+ *
+ * Session 150 (Phase 17 list-surface query-logger audit): the public feed is
+ * `WHERE restaurantId ORDER BY createdAt DESC [LIMIT/OFFSET]` — the old
+ * single-column IDX_reviews_restaurantId served the predicate but sorted the
+ * restaurant's WHOLE review set per request (4.0ms scratch measurement on
+ * 4k rows). The composite below serves the backward scan straight into the
+ * LIMIT (0.17ms). It also replaces the single-column index (leftmost prefix
+ * covers restaurantId-only predicates), keeping write amplification flat.
  */
 @Entity('reviews')
 @Unique('UQ_reviews_orderId', ['orderId'])
+@Index('IDX_reviews_restaurantId_createdAt', ['restaurantId', 'createdAt'])
 export class Review {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -33,7 +42,6 @@ export class Review {
   @Column({ type: 'uuid' })
   orderId: string;
 
-  @Index('IDX_reviews_restaurantId')
   @ManyToOne(() => Restaurant, { onDelete: 'CASCADE' })
   restaurant: Restaurant;
 

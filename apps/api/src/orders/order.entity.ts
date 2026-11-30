@@ -35,6 +35,7 @@ export enum OrderStatus {
 @Index('IDX_orders_restaurantId_createdAt', ['restaurantId', 'createdAt'])
 @Index('IDX_orders_restaurantId_status', ['restaurantId', 'status'])
 @Index('IDX_orders_driverId', ['driverId'])
+@Index('IDX_orders_createdAt', ['createdAt'])
 @Entity('orders')
 export class Order {
   @PrimaryGeneratedColumn('uuid')

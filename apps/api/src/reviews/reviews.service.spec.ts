@@ -52,8 +52,9 @@ function fakeReview(overrides: Partial<Review> = {}): Review {
 interface BuildOpts {
   /** Review row the duplicate-check / post-insert findOne answers. */
   review?: Review | null;
-  /** Rows for find/findAndCount. */
+  /** Rows for find. */
   rows?: Review[];
+  /** Feed total answered by the join-free COUNT(1) QueryBuilder arm. */
   totalCount?: number;
   restaurant?: Restaurant | null;
   /** Stats row the aggregate recompute query returns. */
@@ -77,10 +78,44 @@ function build(order: Order | null, opts: BuildOpts = {}) {
   // findOne answers the duplicate check / ownership read. Tests that need a
   // two-phase response (dup-check null, then read-back) override this mock.
   const findOne = jest.fn(async () => opts.review ?? null);
+  // Session 150 (list-surface audit): the public feed split findAndCount into
+  // `find` + a join-free COUNT(1) QueryBuilder. The fake LOUDLY rejects
+  // findAndCount (session-144 doctrine: an audited method must not silently
+  // regain the join-riding count) and records the count arm's chain so the
+  // contract spec can assert select/where and prove no join was ever called.
+  const qbCalls: Array<{ captured: Record<string, unknown> }> = [];
   const reviewsRepo: any = { findOne, findOneOrFail: jest.fn(async () => opts.review ?? fakeReview()),
     insert, save, delete: del, query, update,
     find: jest.fn(async () => opts.rows ?? []),
-    findAndCount: jest.fn(async () => [opts.rows ?? [], opts.totalCount ?? 0]) };
+    findAndCount: jest.fn(async () => {
+      throw new Error(
+        'listForRestaurant must not call findAndCount (session 150: the count arm rode the order/user LEFT JOINs)',
+      );
+    }),
+    createQueryBuilder: jest.fn(() => {
+      const captured: Record<string, unknown> = {};
+      const qb: any = {
+        captured,
+        select: jest.fn((expr: string) => {
+          captured.select = expr;
+          return qb;
+        }),
+        where: jest.fn((cond: string, params: unknown) => {
+          captured.where = cond;
+          captured.whereParams = params;
+          return qb;
+        }),
+        getRawOne: jest.fn(async () => ({ cnt: String(opts.totalCount ?? 0) })),
+      };
+      const forbidJoin = () => {
+        throw new Error('the feed COUNT arm must stay join-free (session 150)');
+      };
+      qb.leftJoin = forbidJoin;
+      qb.innerJoin = forbidJoin;
+      qb.leftJoinAndSelect = forbidJoin;
+      qbCalls.push(qb);
+      return qb;
+    }) };
   const ordersRepo: any = { findOne: jest.fn(async () => order) };
   const restaurantsRepo: any = {
     findOne: jest.fn(async () =>
@@ -89,7 +124,7 @@ function build(order: Order | null, opts: BuildOpts = {}) {
     update: jest.fn(async () => ({ affected: 1 })),
   };
   const service = new ReviewsService(reviewsRepo, ordersRepo, restaurantsRepo);
-  return { service, reviewsRepo, ordersRepo, restaurantsRepo, findOne, insert, save, del, query };
+  return { service, reviewsRepo, ordersRepo, restaurantsRepo, findOne, insert, save, del, query, qbCalls };
 }
 
 describe('ReviewsService', () => {
@@ -229,7 +264,7 @@ describe('ReviewsService', () => {
     ] as const)('hostile page=%s limit=%s clamps to (%i, %i)', async (page, limit, wantPage, wantLimit) => {
       const h = build(null, { rows: [], totalCount: 0 });
       const res = await h.service.listForRestaurant(R, page as any, limit as any);
-      const args = (h.reviewsRepo.findAndCount as jest.Mock).mock.calls[0][0];
+      const args = (h.reviewsRepo.find as jest.Mock).mock.calls[0][0];
       expect(res.page).toBe(wantPage);
       expect(res.limit).toBe(wantLimit);
       expect(args.skip).toBe((wantPage - 1) * wantLimit);
@@ -251,7 +286,7 @@ describe('ReviewsService', () => {
     it('returns the page envelope with the restaurant rating summary and clamped paging', async () => {
       const h = build(null, { rows: [fakeReview()], totalCount: 7 });
       const res = await h.service.listForRestaurant(R, 0, 500);
-      expect(h.reviewsRepo.findAndCount).toHaveBeenCalledWith(
+      expect(h.reviewsRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { restaurantId: R },
           order: { createdAt: 'DESC' },
@@ -487,7 +522,7 @@ describe('ReviewsService', () => {
         expect.objectContaining({ loadEagerRelations: false }),
       );
       await h.service.listForRestaurant(R);
-      const args = (h.reviewsRepo.findAndCount as jest.Mock).mock.calls[0][0];
+      const args = (h.reviewsRepo.find as jest.Mock).mock.calls[1][0];
       expect(args.loadEagerRelations).toBe(false);
       expect(args.relations).toEqual({ order: true, user: true });
     });
@@ -502,6 +537,32 @@ describe('ReviewsService', () => {
         relations: { order: true, restaurant: true, user: true },
         loadEagerRelations: false,
       });
+    });
+  });
+
+  describe('public feed join-free count (session 150 list-surface audit)', () => {
+    it('pages with find + a single join-free COUNT(1) arm, never findAndCount', async () => {
+      const h = build(null, { rows: [fakeReview()], totalCount: 42 });
+      const res = await h.service.listForRestaurant(R, 3, 12);
+      // exactly ONE count QueryBuilder was built for the whole call.
+      expect(h.reviewsRepo.createQueryBuilder).toHaveBeenCalledTimes(1);
+      expect(h.qbCalls.length).toBe(1);
+      const { captured } = h.qbCalls[0];
+      expect(captured.select).toBe('COUNT(1)');
+      expect(captured.where).toBe('r.restaurantId = :restaurantId');
+      expect(captured.whereParams).toEqual({ restaurantId: R });
+      // total comes from the count arm (string coerced), not the page length.
+      expect(res.total).toBe(42);
+      expect(res.items).toHaveLength(1);
+    });
+
+    it('the count arm stays join-free even for an empty page', async () => {
+      const h = build(null, { rows: [], totalCount: 0 });
+      const res = await h.service.listForRestaurant(R);
+      expect(res.total).toBe(0);
+      expect(res.items).toEqual([]);
+      // no join was ever attempted (the fake throws on leftJoin/innerJoin)
+      expect(h.qbCalls[0]).toBeDefined();
     });
   });
 });

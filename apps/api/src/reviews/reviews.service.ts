@@ -208,8 +208,17 @@ export class ReviewsService {
       MAX_PAGE_SIZE,
       DEFAULT_PAGE_SIZE,
     );
-    const [rows, total] = await this.reviews.findAndCount({
-      where: { restaurantId },
+    // Session 150 (Phase 17 list-surface audit): findAndCount's count arm was
+    // `COUNT(DISTINCT("Review"."id")) ... LEFT JOIN orders ... LEFT JOIN users`
+    // — the DISTINCT forced a full sort of the restaurant's reviews (190kB
+    // scratch measurement) just to de-duplicate a join that is N:1 on BOTH
+    // legs (a review has exactly one order and one user, so no row can ever
+    // duplicate). Same shared doctrine as the order inbox (session 144): page
+    // with `find`, join-free `COUNT(1)` from a QueryBuilder (never rides the
+    // relation loads). The result is byte-identical and now index-served.
+    const where = { restaurantId };
+    const rows = await this.reviews.find({
+      where,
       order: { createdAt: 'DESC' },
       relations: { order: true, user: true },
       // Session 146: no nested Order.items ride (see withRelations).
@@ -217,6 +226,7 @@ export class ReviewsService {
       skip: (pageN - 1) * limitN,
       take: limitN,
     });
+    const total = await this.countForRestaurant(where);
     return {
       items: rows.map(toReviewRow),
       total,
@@ -225,6 +235,25 @@ export class ReviewsService {
       rating: restaurant.rating,
       ratingCount: restaurant.ratingCount,
     };
+  }
+
+  /**
+   * Join-free total for the public feed (session 150): a QueryBuilder never
+   * rides relation loads, so COUNT(1) is served by the (restaurantId,
+   * createdAt) composite's leftmost prefix alone. A malformed/blank id can
+   * reach here only through direct service calls — the predicate still just
+   * counts matching rows (zero), mirroring the page's `find` on the SAME
+   * where object, so envelope total and rows can never diverge.
+   */
+  private async countForRestaurant(where: {
+    restaurantId: string;
+  }): Promise<number> {
+    const raw = await this.reviews
+      .createQueryBuilder('r')
+      .select('COUNT(1)', 'cnt')
+      .where('r.restaurantId = :restaurantId', where)
+      .getRawOne<{ cnt: string }>();
+    return Number(raw?.cnt) || 0;
   }
 
   /**
