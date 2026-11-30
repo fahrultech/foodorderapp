@@ -1176,6 +1176,60 @@ findAndCount on the audited feed and forbids joins on the count arm);
 index existence itself rides the CI schema-drift gate (entity @Index vs
 migration chain, REAL_DRIFT_LINES=0 verified before push).
 
+## Slow-statement capture + plan regression floor — November 30, 2026 (session 153)
+
+The session-150 audit fixed three list plans; this session makes those fixes
+SELF-GUARDING and gives ops a continuous slow-STATEMENT signal, both inside
+the existing alert-scan cycle — no new timer.
+
+- ARM (once per database, needs superuser): `ops/enable-slow-sampling.sh`
+  issues `ALTER DATABASE <app> SET log_min_duration_sample = 100` +
+  `log_statement_sample_rate = 1.0`. Sampled slow statements then appear in
+  the cluster log as `LOG:  duration: N ms  statement:` /
+  `execute <unnamed>:` lines (live-proven format on this PG16 Debian
+  cluster: `user@db` in the prefix, tab-indented multi-line continuations,
+  parameter values quarantined in separate `DETAIL:` records). The API pool
+  re-arms only on reconnect — restart after arming.
+- REPORT: `node ops/slow-statements.mjs [--json]` reads the cluster log
+  tail (default 64 MB, no server privileges — `postgres:adm` 0640 and the
+  ops user is in `adm`), filters to the app database + a 24 h window,
+  normalizes each statement to a literal-free TEMPLATE (strings, numbers,
+  uuids, `$n` params -> `?`; IN lists collapse), aggregates count/avg/max,
+  and runs the FLOOR: the four audited predicates are EXPLAINed live.
+  Exit 0 ok / 1 alerting / 2 log unreadable. Templates and parameters
+  never carry user data into the report; the DSN is never printed.
+- FLOOR VERDICTS: `index` (plain plan already avoids Seq Scan over the
+  table), `soft-seq` (small-table cost truth — but the AUDITED index,
+  matched BY NAME, serves the enable_seqscan=off retry), `flipped` (the
+  audited index cannot serve even forced — gone, or the predicate lost
+  sargability: ALERT, probe named). Name matching is deliberate: a dropped
+  composite otherwise hides behind `Sort -> Index Scan on an UNRELATED
+  index` in the forced pass (caught live on the first drill burn).
+  This is the sibling of the CI schema-drift gate: drift proves entity vs
+  migration DECLARATION; the floor proves the live PLANNER still honors it.
+- CONSUME: `ops/alert-scan.sh` (same systemd timer) runs the analyzer
+  after the HTTP verdict. An alerting report merges `slow_statements` into
+  firingRules and forces exit 1 even on an otherwise-healthy API; an
+  unavailable read NEVER changes the exit code (the history side-read
+  doctrine: a silent detector is spotted in the stdout JSON
+  `slowStatements`, not paged). `ALERT_SCAN_SLOW_STATEMENTS=off` opts out.
+- KNOWN LIMITS: only the un-rotated log file is parsed (rotate-keep >= the
+  SLOW_SINCE_HOURS window); log timestamps are compared as HOST LOCAL time
+  (server and host share the zone here); containerized PG must expose the
+  stderr log where the scanner can read it.
+
+Drill (session 153, scratch DB, chain-seeded + 6,010 orders / 3,003 reviews):
+sampled legs all captured (incl. parameterized `execute <unnamed>` and the
+tab-continuation statement, parameter value proven ABSENT from the report);
+alert threshold fired on the 1301 ms template and stayed green at
+alert=60000; floor moved seed-scale `soft-seq` -> inflated-scale `index` on
+the orders/reviews probes; DROP `IDX_orders_createdAt` -> exit 1 +
+`flips=["orders-recent-page"]`, recreate -> green; alert-scan legs:
+slow-only fire -> exit 1 with `slow_statements` merged over an HTTP-healthy
+verdict, ok leg -> exit 0 + `slowStatements.status=ok`, off leg -> field
+absent. Unit contracts live in `ops/slow-statements.test.mjs` (9, CI api
+job) and the merge matrix in `alert-scan.spec.ts` (+10).
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:

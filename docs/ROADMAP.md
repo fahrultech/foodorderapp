@@ -987,11 +987,22 @@
   cross-identity + query-logger handler proof; k6
   `load-test-private-replay.js` 268x304/134x200 exact 2:1, contract
   drift-pinned against the whitelist source.)
-- [ ] Ops: slow-statement capture — sample long statements
+- [x] Ops: slow-statement capture — sample long statements
   (`log_min_duration_sample`) into an `ops/` report the alert-scan can
   consume; first-class the three session-150 plans as the regression
   floor (if any captured statement flips back to a Seq Scan over an
-  indexed predicate, the report names it).
+  indexed predicate, the report names it). (2026-11-30, session 153;
+  `ops/slow-statements.mjs` — tail-reads the cluster log, literal-free
+  template aggregation + LIVE EXPLAIN floor over the four audited
+  predicates with index/soft-seq/FLIPPED verdicts, the audited index
+  matched BY NAME so a dropped composite can't hide behind an unrelated
+  index + Sort; `ops/enable-slow-sampling.sh` per-DB arm; alert-scan
+  merges `slow_statements` and can force exit 1 over an HTTP-healthy
+  verdict, unavailable never pages (history doctrine); +10 jest
+  1734→1744, +9 node --test ops fixtures pinned to live-captured log
+  shapes, live drill: 1301ms template fired, seed-scale soft-seq →
+  6,010-order index, DROP IDX_orders_createdAt → named flip + exit 1 →
+  restore green, alert-scan 3 legs green on the live API.)
 - [ ] Test: upgrade-path migration rehearsal — boot the API on a DB
   stamped at an OLD release (session-135 era baseline) and run the full
   chain forward against a seeded copy, proving every transform

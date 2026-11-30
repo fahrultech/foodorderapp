@@ -4,6 +4,104 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-11-30 16:45 — Session 153 — slow-statement capture report + session-150 plan regression floor, alert-scan consumes it (slow_statements rule)
+
+**Built:**
+
+- Phase 18 item 3, Ops loop. `ops/slow-statements.mjs` (stdlib node,
+  import-pure, unit-exported functions): tail-bounded read of the PG16
+  cluster log (default 64 MB; no server privileges — postgres:adm 0640,
+  ops user in adm), filtered to the app database + window, each
+  `duration: N ms  statement|execute <unnamed>` record normalized to a
+  LITERAL-FREE template (strings/numbers/scientific/uuids/dollar-params
+  masked, IN-lists collapsed) aggregated count/avg/max. Log format was
+  GROUND-TRUTHED live first: user@db prefix, TAB-indented multi-line
+  continuations, parameter values confined to separate `DETAIL:` records
+  (never parsed — the report proves user data cannot enter), and this
+  build emits NO `sample N` token even though sampling caused the log —
+  the parser tolerates it anyway (fixture test).
+- REGRESSION FLOOR: the four session-150 audited predicates
+  (orders-recent-page, favorites-list-by-user, reviews feed page +
+  join-free count) EXPLAIN live via psql. Three verdicts keep the
+  contract distribution-independent (session-150 pitfall): no Seq Scan
+  over the table -> index; Seq on the plain pass but the AUDITED index
+  (matched BY NAME on 'Index Name') serves the enable_seqscan=off retry
+  -> soft-seq (small-table truth, exit-neutral); audited index cannot
+  serve even forced -> FLIPPED (named in the report, ALERT). Name
+  matching is load-bearing: the first drill burn showed a dropped
+  composite hiding behind Sort -> Index Scan on the UNRELATED status
+  index, which a bare "any index scan" test passes. Exit 0/1/2 mirrors
+  alert-scan vocabulary; 2 = log unreadable.
+- `ops/enable-slow-sampling.sh`: the privileged one-shot arm (ALTER
+  DATABASE SET log_min_duration_sample + sample_rate; DB name derived
+  from DATABASE_URL, never printed; validated [A-Za-z0-9_]). The report
+  reader needs no ALTER rights — arming and reading stay separate.
+- alert-scan consumption (`src/scripts/alert-scan.ts`): after the HTTP
+  verdict the scan spawns the analyzer (default path repo
+  ops/slow-statements.mjs — FOUR levels up from src/dist scripts, the
+  live drill caught my three-level guess) via an injectable SlowProbe.
+  alerting -> merges `slow_statements` into firingRules and forces exit
+  1 (escalation history read included — a merged fire pages like an API
+  fire); ok/unavailable NEVER change the exit code (history side-read
+  doctrine: the gap rides the stdout JSON `slowStatements`, spotted not
+  paged). A throwing probe folds to unavailable. Knobs:
+  ALERT_SCAN_SLOW_STATEMENTS=off, ALERT_SCAN_SLOW_SCRIPT, analyzer envs
+  (PG_LOG_FILE, SLOW_DB, SLOW_MS_MIN/ALERT, SLOW_SINCE_HOURS).
+  ops/alert-scan.sh header documents all of it; no new systemd unit —
+  the existing alert-scan timer now carries the rule.
+- Tests: +10 jest (merge matrix: slow-only fire over HTTP-ok, dedup on
+  already-listed rule, ok/unavailable/throwing pass-through, cfg-off
+  skip, flag parsing incl. junk-keeps-default, path contract, missing-
+  script-no-spawn) 1734 -> 1744; +9 `ops/slow-statements.test.mjs`
+  fixtures written against the live-captured log shapes (parse, sample
+  marker tolerance, aggregation/ordering, since-window, templateOf
+  edges incl. `1e9` and `''`-escaped literals, planHasSeqScan,
+  planUsesIndex name-matching, buildReport status matrix, readTail) —
+  added to the CI api job `node --test` line.
+
+**Verified:**
+
+- API build green; full jest 114 suites / 1744 tests (session 152 was
+  114/1734; delta exactly +10). `node --test` over the three ops files:
+  28/28. No web change (apps/web untouched); no entity/migration — the
+  drift pipeline is untouched by construction.
+- LIVE drill on a 33-migration chain-seeded scratch DB:
+  enable-slow-sampling.sh armed (SHOW reads 60ms on a fresh session);
+  11-12 sampled legs across plain/parameterized/multi-line shapes all
+  parsed — 1301.438 ms pg_sleep template fired exit 1, same run clean at
+  SLOW_MS_ALERT=60000; parameter value `drill-param-value` proven
+  ABSENT from the JSON; at seed scale the floor honestly reported
+  soft-seq (index reachable), at 6,010 orders + 3,003 reviews all four
+  probes verdict=index; DROP `IDX_orders_createdAt` (pg_indexes count 0
+  pinned) -> exit 1 with floorFlips exactly ["orders-recent-page"] and
+  the unrelated-index false pass GONE, recreate -> green.
+  Alert-scan legs against the live API: slow fire -> exit 1 + merged
+  `slow_statements` + slowStatements.alerting; threshold-up -> exit 0 +
+  .status=ok; ALERT_SCAN_SLOW_STATEMENTS=off -> field entirely absent.
+- Drill burns caught three harness lies before they could ship:
+  md5-6-char orders.code collides at ~1.07 expected pairs over 6k rows
+  (whole inflation INSERT aborted silently under >/dev/null — now
+  ON_ERROR_STOP + injective to_hex tail), the sourced .env pointed the
+  FLOOR PROBES at the dev DB (scratch exports fixed; verdicts were
+  measuring the wrong table sizes), and the three-level spawn path
+  (session-108 env-leak and session-150 marker lessons generalized).
+- Sanitizer codepoint scan over every new/edited file: no mask
+  sequences, no U+2026, no backslash-u escape literals; `git diff
+  --check` clean. Scratch DB dropped; seeded-admin passphrase file
+  removed.
+
+**Left for next:**
+
+- The dev DB itself is NOT armed yet (the drill armed scratch only) —
+  one host run of `ops/enable-slow-sampling.sh` + API restart arms the
+  shipped default signal; the alert-scan timer needs no change.
+- Rotated logs are unparsed (`.1` stays unread, `.gz` needs gunzip) —
+  fine while SLOW_SINCE_HOURS stays under the rotation age; a
+  `--log`-per-file or gunzip arm belongs here if the window grows.
+- Favorites sort floor note from session 150 stands: the 522kB
+  quicksort only disappears with list pagination (product decision).
+
+---
 ## 2026-11-30 14:50 — Session 152 — authenticated private-read caching audit: store-free ETag revalidation arm (favorites + reviews/my)
 
 **Built:**
