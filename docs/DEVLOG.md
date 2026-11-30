@@ -4,6 +4,87 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-11-30 09:55 — Session 150 — list-surface query-logger audit: three composite b-trees + join-free feed COUNT (live plans before/after)
+
+**Built:**
+
+- Phase 17's last item, closing the list-surface sweep (ADMIN recent
+  orders, favorites, public reviews feed, owner menu list) with the
+  session-79/144 method on a scratch DB inflated to 4,010 orders (+8,020
+  order_items as the eager-ride detector), 4,003 reviews, 1.5M favorites
+  over 1,500 users, 155,827 menu rows over 156 restaurants —
+  `log_statement='all'` set BEFORE boot, per-request bracketed marker
+  windows, captured statements re-EXPLAINed with bound parameters.
+- Three caught + fixed (`ListSurfaceQueryIndexes1796002800000` +
+  matching entity `@Index` decorators): `IDX_orders_createdAt` (admin
+  recent-orders was a full-table Seq Scan + HashAggregate + top-N sort);
+  `IDX_user_favorites_userId_createdAt` (the UNIQUE (userId, menuItemId)
+  prefix served the WHERE but full-sorted every heart); and reviews'
+  single-column `IDX_reviews_restaurantId` TRANSFORMED into
+  `IDX_reviews_restaurantId_createdAt` (leftmost prefix keeps serving
+  the rating-recompute and delete predicates; no applied migration was
+  edited, the old file stays history).
+- Reviews feed service split (the live log caught the session-144 class
+  surviving on EXPLICIT relations): `findAndCount`'s count arm emitted
+  `COUNT(DISTINCT("Review"."id"))` riding `LEFT JOIN orders ... LEFT
+  JOIN users ...` plus a 190kB quicksort even with `loadEagerRelations:
+  false`. Now `find` + join-free `COUNT(1)` QueryBuilder — order/user
+  are N:1, so the DISTINCT could never deduplicate a row and `total` is
+  provably identical (live byte-identity below).
+- Menu list: measured NO-CHANGE verdict. A candidate (restaurantId,
+  category, name) composite was EXPLAINed at realistic skew (0.65%
+  selectivity, 155k rows) and the planner refused it — the bitmap +
+  153kB quicksort on the bounded per-restaurant payload wins either way,
+  and the route sits behind the ETag cache (session-103). Recorded in
+  PERFORMANCE.md per the no-overfit rule.
+- Contracts: the reviews spec fake now LOUDLY rejects `findAndCount` on
+  the audited feed and forbids joins on the count arm (session-144
+  pattern), with the count chain recorded for exact select/where/pred
+  -equality with the page; the session-146 eager opt-out pins moved to
+  the `find` arm unchanged. +2 tests.
+
+**Verified:**
+
+- `nest build` green; full jest 114 suites / 1718 tests (session 149
+  was 114/1716; the delta is exactly the new count-arm contracts).
+- Constant-shape proof: windows at three data scales matched — admin
+  overview 13 statements, favorites 1, menu 2, reviews feed 4 (3 on an
+  empty page) — before AND after the fix (the split kept the count at 4;
+  what changed is the plan).
+- Live plans (EXPLAIN ANALYZE, inflated DB): admin recentOrders 4.48ms
+  -> 0.18ms (Index Scan Backward `IDX_orders_createdAt`); favorites
+  20.7ms -> 9.7ms (bitmap on the new composite; the per-user full read
+  keeps its 522kB sort — no LIMIT in the contract); reviews page 4.2ms
+  -> 0.19ms (backward scan straight into LIMIT/OFFSET); feed count
+  5.1ms + sort -> 1.27ms join-free. The post-fix COUNT statement pulled
+  verbatim from the server log: `SELECT COUNT(1) AS "cnt" FROM
+  "reviews" "r" WHERE "r"."restaurantId" = $1` — zero JOIN tokens.
+- Response identity: all four surfaces (admin overview, favorites,
+  reviews page 3, full menu) byte-identical pre/post on the same data
+  (`cmp` on captured bodies) — plans moved, payloads did not.
+- Migration applied to the EXISTING inflated DB (chain 32 -> 33) proving
+  the transform on data, not just empty schemas; pg_indexes confirms the
+  single-column reviews index gone, the three new ones present.
+- CI drift pipeline locally on a FRESH scratch DB: full chain -> DriftCheck
+  -> the workflow's four filter regexes -> REAL_DRIFT_LINES=0; generated
+  files removed from src and dist (drift grep 0), scratch DB dropped.
+- Sanitizer codepoint scan across all added diff lines + the new
+  migration: no U+2026 masks, no asterisk-mask sequences, no backslash-u
+  escape literals; `git diff --check` clean.
+- Web untouched (API-only increment) -> next build + e2e skipped; the
+  HTTP contract was proven byte-stable at the API layer instead.
+
+**Left for next:**
+
+- Phase 17 is now fully ticked — Phase 18 opened from the evergreen
+  loops (driver daily summary, authenticated-read caching audit,
+  favorites grouping polish, upgrade-path migration rehearsal, slow-
+  statement capture ops).
+- The favorites sort floor (522kB quicksort at 1k hearts) disappears
+  only if the list gains pagination — a product decision for a future
+  Phase 18 item if the surface ever shows on the slow-statement list.
+
+---
 ## 2026-11-28 18:10 — Session 149 follow-up — CI schema-drift repair: digest ledger constraint to entity-unique index
 
 **Built:**

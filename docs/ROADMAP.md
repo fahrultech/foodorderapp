@@ -857,7 +857,7 @@
   tables in docs/PERFORMANCE.md, e2e delta 0 expected (API-only, contract
   byte-pinned).)
 
-## Phase 17 — Status-write truth, eager audit & owner digests (opened 2026-11-27, Phase 16 exhausted; from the Test / Perf / Product / UX evergreen loops)
+## Phase 17 — Status-write truth, eager audit & owner digests ✅ complete 2026-11-30 (opened 2026-11-27, Phase 16 exhausted; from the Test / Perf / Product / UX evergreen loops)
 
 - [x] Test: write-side constant-outcome sweep on the STATUS transitions —
   session 143's template (`order-create-sweep.http.spec.ts`) applied to
@@ -943,11 +943,54 @@
   exact arithmetic incl. zero-write deltas, e2e 144→148 green x2
   fresh-seed + timing gate OK; bundle: uniform +47 catalog/chain class
   + 330 page-local on the order routes, all seven rows pre-funded.)
-- [ ] Test: query-logger audit of the REMAINING list surfaces — admin
+- [x] Test: query-logger audit of the REMAINING list surfaces — admin
   orders list, favorites, reviews feed, owner menu list (session-79/144
   method: bracketed windows on an inflated scratch DB, constant-shape
   proofs, EXPLAIN for index paths, contract specs for whatever the
-  logger catches).
+  logger catches). (2026-11-30, session 150; rig inflated 4,010 orders
+  + 8,020 order_items + 4,003 reviews + 1.5M favorites + 155,827 menu
+  rows, log_statement='all' before boot, marker-bracketed windows
+  matched constant 13/1/4/2 across three scales pre AND post fix; three
+  indexless sorts caught + fixed (IDX_orders_createdAt 4.48->0.18ms,
+  IDX_user_favorites_userId_createdAt 20.7->9.7ms, reviews single-col ->
+  (restaurantId,createdAt) composite page arm 4.2->0.19ms) + the
+  findAndCount count arm caught riding both relation joins despite
+  loadEagerRelations:false -> split into join-free COUNT(1) QB
+  (5.1->1.27ms, live log proves zero JOIN tokens); menu = measured
+  NO-CHANGE (planner refused the candidate composite at 0.65%
+  selectivity); all four HTTP bodies byte-identical pre/post; drift
+  gate REAL_DRIFT_LINES=0; 114 suites/1718 tests (+2 count-arm
+  contracts with loud findAndCount rejection).)
+
+## Phase 18 — Driver economics, private-read caching & upgrade truth (opened 2026-11-30, Phase 17 exhausted; from the Product / Perf / Ops / UX / Test evergreen loops)
+
+- [ ] Product: driver daily summary — delivered-job count, revenue in
+  integer cents, and average accept-to-complete lead time for TODAY's
+  assignments via `GET /driver/summary` (scoped strictly to the JWT
+  subject, mirror the owner-digest money rules), web driver-portal card
+  EN/ID + e2e.
+- [ ] Perf: authenticated private-read caching audit — /users/me/favorites
+  and /reviews/my answer identical bytes between writes but ship
+  uncacheable today; decide `private + ETag` per route (cacheTargetOf
+  extension rules from sessions 103/125), measure the 304 collapse with
+  an authed k6 replay leg, and pin the invalidation contract so a write
+  can never serve a stale heart list.
+- [ ] Ops: slow-statement capture — sample long statements
+  (`log_min_duration_sample`) into an `ops/` report the alert-scan can
+  consume; first-class the three session-150 plans as the regression
+  floor (if any captured statement flips back to a Seq Scan over an
+  indexed predicate, the report names it).
+- [ ] Test: upgrade-path migration rehearsal — boot the API on a DB
+  stamped at an OLD release (session-135 era baseline) and run the full
+  chain forward against a seeded copy, proving every transform
+  migration (session-147/149/150 included) applies to REAL data, not
+  just empty schemas; record the drill in docs/BACKUP.md next to the
+  restore drill.
+- [ ] UX: favorites list polish — group the (unpaginated) list by
+  restaurant with per-section headers, honest empty state, and an
+  out-of-stock badge reusing the storefront pill; EN/ID + e2e state
+  pins (no API change; the session-150 composite already serves the
+  sort).
 
 ## Completed
 - 2026-10-17 — Phase 0: monorepo scaffold, NestJS API (auth, restaurants, menu, orders, status machine, health), Next.js storefront (browse, detail, cart, checkout, order page), docker compose + Dockerfiles, seed data, jest unit tests, CI-ready scripts.

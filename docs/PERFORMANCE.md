@@ -1098,6 +1098,64 @@ fake repo LOUDLY REJECTS `orders.count` and pins the exact QB chain;
 payments/reviews/notifications/account-data/stale-sweep specs pin the
 opt-out option on every flipped call.
 
+## List-surface query-logger audit — November 30, 2026 (session 150)
+
+The Phase 17 item finished the list-surface sweep: ADMIN recent-orders
+(GET /admin/overview), favorites (GET /users/me/favorites), the public
+reviews feed (GET /restaurants/:id/reviews), and the owner/public menu list
+(GET /restaurants/:id/menu). Method = session 79/144: a scratch DB inflated
+to 4,010 orders (+8,020 order_items to materialize the eager-join detector),
+4,003 reviews, 1.5M favorites across 1,500 users, and 155,827 menu rows
+across 156 restaurants; `ALTER DATABASE ... SET log_statement='all'` BEFORE
+boot; per-request bracketed marker windows; statements pulled verbatim from
+the server log and EXPLAINed (ANALYZE, BUFFERS) with bound parameters.
+
+Constant-shape (the audit's pass criterion): statement counts are flat
+across three data scales — admin overview 13 (5 recent-row reads +
+5 user counts + 2 restaurant counts + 1 GROUP BY status), favorites 1
+(single joined find), menu 2 (items + one groups-IN with choices), reviews
+feed 4 when rows exist / 3 on an empty page (restaurant gate, distinct-ids
+page, IN-batch fetch, count). Scale A vs B vs C windows matched exactly.
+
+Findings and dispositions (all EXPLAIN-measured on the inflated DB):
+
+1. `orders` had NO global `createdAt` index — the admin recent-orders page
+   `ORDER BY createdAt DESC LIMIT 20` planned as full Seq Scan +
+   HashAggregate + top-N sort (4.5 ms, O(orders)). Fix: `IDX_orders_createdAt`
+   -> Index Scan Backward stopping at the LIMIT: 0.18 ms.
+2. `user_favorites` only had the UNIQUE (userId, menuItemId) prefix —
+   `WHERE userId ORDER BY createdAt DESC` fetched through it but full-sorted
+   every heart (20.7 ms at 1006/1.5M). Fix: `IDX_user_favorites_userId_createdAt`
+   -> 9.6 ms (bitmap on the composite; the per-user full read keeps a 522 kB
+   quicksort — no LIMIT exists on the contract, that is the floor).
+3. The reviews feed had the single-column `IDX_reviews_restaurantId`; the
+   DISTINCT-ids page arm scanned + aggregated the restaurant's whole review
+   set (4.0 ms) and `findAndCount`'s COUNT arm rode BOTH relation joins
+   (`COUNT(DISTINCT id) ... LEFT JOIN orders ... LEFT JOIN users` + 190 kB
+   sort, 5.1 ms) even with `loadEagerRelations:false` — the session-144 class
+   surviving on explicit relations. Fixes: composite
+   `IDX_reviews_restaurantId_createdAt` (replacing the single column — the
+   leftmost prefix still serves `recomputeRating` and delete predicates)
+   -> page arm 0.19 ms Index Scan Backward into the LIMIT; and the service
+   split into `find` + join-free `COUNT(1)` QB (order/user are N:1, the
+   DISTINCT could never deduplicate a row) -> 1.3 ms, zero sort.
+4. Menu list: NO CHANGE, decided by measurement — a candidate
+   (restaurantId, category, name) composite was EXPLAINed at realistic
+   skew and the planner refused it (0.65%-selectivity wide rows; bitmap
+   heap + 153 kB quicksort on ~1000 dishes wins either way). The menu is
+   also a bounded per-restaurant payload behind the ETag cache (session
+   103); adding an index to fight an unmeasurable delta would be
+   overfitting (session-79 no-overfit rule).
+
+Post-fix re-EXPLAINs used the committed migration applied to the already-
+inflated DB (chain ran 32 -> 33 migrations on it). The four HTTP responses
+(admin overview, favorites list, reviews page 3, full menu) were byte-
+identical before/after — this session moved plans, not payload. The reviews
+count split ships as an executable contract (fake repo LOUDLY rejects
+findAndCount on the audited feed and forbids joins on the count arm);
+index existence itself rides the CI schema-drift gate (entity @Index vs
+migration chain, REAL_DRIFT_LINES=0 verified before push).
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:
