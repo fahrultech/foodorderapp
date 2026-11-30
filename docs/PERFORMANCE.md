@@ -751,7 +751,9 @@ the five enumerated rows to run 46413522203's exact CI numbers (measured
 budget-over +1 for `/`, +3 for the other four); the two TRUNCATED rows
 (session-132 feed limit again) to the failing run's local-absolute + the
 observed offset band's TOP (+42..+44 measured across the five known legs):
-orders/[id] 163832+44=163876, orders/my 145064+44=145108.
+orders/[id] 163832+44=163876, orders/my 145064+44=145108. CONFIRMED GREEN: run
+46415092637 passed every job on the adoption commit (the two band-top rows
+came in within budget, no second cycle).
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run

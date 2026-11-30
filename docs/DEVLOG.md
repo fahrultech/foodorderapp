@@ -60,7 +60,9 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   Re-adopted the five enumerated rows to the failing run's exact CI
   numbers and the two truncated rows to the run's local absolute plus
   the observed offset band's TOP (+44, band measured +42..+44 on the
-  known legs) in docs/PERFORMANCE.md — lesson recorded: a web change
+  known legs) in docs/PERFORMANCE.md; the immediately following CI run
+  46415092637 went all-jobs GREEN (both band-top-padded extrapolated rows
+  within budget, no second re-adopt cycle). Lesson recorded: a web change
   pays the A/B BEFORE claiming table safety, even when it only touches
   an unpinned route.
 - Sanitizer scan: added lines and both touched files codepoint-clean
