@@ -4,6 +4,71 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-11-30 19:55 — Session 155 — favorites list grouping: per-restaurant sections, stock pills on rows, honest-empty testid (web-only, zero new message keys)
+
+**Built:**
+
+- Phase 18 final item, UX loop. `apps/web/app/favorites/page.tsx`: the
+  flat row list became per-restaurant sections. A `groupByRestaurant`
+  fold buckets the API's newest-first rows (createdAt DESC, served by
+  the session-150 composite index) in encounter order, so each
+  restaurant's section leads with its newest heart, rows inside a
+  section stay newest-first, and no client-side sort or API change is
+  needed. Each section: an h2 with the linked restaurant name + dish
+  count; row titles drop to h3 and carry the storefront `StockBadge`
+  pill (session 74) fed by the favorites read's own mirrored `stock`
+  (NULL = unlimited = no pill). The honest empty card kept its exact
+  EN/ID copy and gained a `favorites-empty` testid. Deliberate
+  zero-catalog-key design: the count reuses the existing
+  `Menu.dishCount` (EN plural, plain ID form), so NO messages/*.json
+  edit and therefore NO shared-chain uniform byte class to pre-fund
+  (session-132/137/140 doctrine) — the bundle table rides untouched.
+- `e2e/tests/favorites-groups.spec.ts` (3 tests, the
+  loading-skeletons interception doctrine: fully fulfilled payloads,
+  read-only, seed-safe). EN pins first-encounter section order against
+  the alphabetical decoy (synthetic Warung owns the two newest
+  hearts), per-section counts, h3 dish names, the Sold-out / Only-N-
+  left pills, stock-NULL rows carrying NO pill, two /Add/ controls +
+  the sold-out row's disabled `add-sold-out` twin, and the savedOn
+  meta line. EN empty leg pins the testid card + Browse CTA with zero
+  groups. ID leg (locale cookie) pins 'N hidangan', 'Habis',
+  'Tinggal 3 lagi' and the '· disimpan' meta.
+
+**Verified:**
+
+- Full e2e **154/154 green** on a fresh re-seed (+1 file / +3 tests vs
+  the session-151 count of 151). Targeted pre-loop over the four
+  favorites-touching specs: 15/16 first pass — the single failure was
+  a HARNESS bug: a sold-out row's button is NOT an /Add/ name match
+  (the session-74 idiom swaps the label to 'Sold out' and tags
+  `add-sold-out`), now pinned in the spec comment; rerun 3/3.
+- The three pre-existing favorites specs (loading-skeletons,
+  empty-states, storefront-i18n-account-id) stayed green UNTOUCHED
+  over the regroup: their heading pins are level-agnostic and no
+  locator depended on the removed row-level restaurant link.
+- API: no source change this session — `NODE_OPTIONS=--max-old-space-
+  size=768 npx jest --silent --maxWorkers=2` 114 suites / 1744 tests,
+  delta 0 vs session 154.
+- Bundle budget gate on the fresh `next build`: all 7 pinned routes
+  within budget at +39..+42 B margin (uniform = the known local-vs-CI
+  phantom band; /favorites is not a pinned route and this change is
+  page-local), so no table adoption.
+- Sanitizer scan: added lines and both touched files codepoint-clean
+  for U+2026 masks, asterisk-mask sequences and literal backslash-u
+  escapes; `git diff --check` clean.
+
+**Left for next sessions:**
+
+- The list stays unpaginated by design (the roadmap item scopes it
+  so); the fold is a linear Map pass, so growth costs nothing on the
+  client until the API-side list itself needs paging.
+- Section headers link `/restaurants/:id` by uuid like every existing
+  storefront link; a slug-based canonical deep-link across the
+  storefront is a separate polish candidate.
+- Phase 18 complete -> opened Phase 19 (owner payout ledger, analytics
+  cache-target extension, log-retention disk-floor alert, tracking
+  map, e2e flake-net).
+
 ## 2026-11-30 18:15 — Session 154 — upgrade-path migration rehearsal: old-stamped DBs upgraded by BOTH paths, schema-identical to a fresh install (drill script + staged migration runner)
 
 **Built:**

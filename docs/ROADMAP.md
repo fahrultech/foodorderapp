@@ -962,7 +962,7 @@
   gate REAL_DRIFT_LINES=0; 114 suites/1718 tests (+2 count-arm
   contracts with loud findAndCount rejection).)
 
-## Phase 18 — Driver economics, private-read caching & upgrade truth (opened 2026-11-30, Phase 17 exhausted; from the Product / Perf / Ops / UX / Test evergreen loops)
+## Phase 18 — Driver economics, private-read caching & upgrade truth ✅ complete 2026-11-30 (opened 2026-11-30, Phase 17 exhausted; from the Product / Perf / Ops / UX / Test evergreen loops)
 
 - [x] Product: driver daily summary — delivered-job count, revenue in
   integer cents, and average accept-to-complete lead time for TODAY's
@@ -1018,11 +1018,64 @@
   CROWN: pg_dump -s of both diffs EMPTY vs a from-empty HEAD install;
   live API legs cross-checked vs psql (510/27/42/204), zero level-50;
   51/51 exit 0 after two harness burns fixed; jest 114/1744 delta 0.)
-- [ ] UX: favorites list polish — group the (unpaginated) list by
+- [x] UX: favorites list polish — group the (unpaginated) list by
   restaurant with per-section headers, honest empty state, and an
   out-of-stock badge reusing the storefront pill; EN/ID + e2e state
   pins (no API change; the session-150 composite already serves the
-  sort).
+  sort). (2026-11-30, session 155; `app/favorites/page.tsx` reshaped: a
+  `groupByRestaurant` fold buckets the API's newest-first rows in
+  encounter order (section = a restaurant's newest heart first, no extra
+  sort, no API change), each section is a `<section data-testid=
+  favorites-restaurant-group>` under an h2 linked restaurant name + a
+  reused `Menu.dishCount` badge (zero new catalog keys — deliberate, so
+  no shared-chain byte class), row titles drop to h3 and carry the
+  storefront `StockBadge` pill (session 74) fed by the favorites read's
+  own `stock`; honest empty card gets a `favorites-empty` testid;
+  sold-out twin keeps its `add-sold-out` disabled control. `e2e/
+  favorites-groups.spec.ts` 3 tests on fully intercepted payloads
+  (read-only/seed-safe): EN groups + counts + pills + disabled Add, EN
+  honest empty, ID localized chrome (Habis / Tinggal N lagi / N
+  hidangan); full e2e 154/154 green on a fresh re-seed, API build + jest
+  114 suites/1744 tests delta 0, bundle gate all 7 routes +39..42 B
+  margin, sanitizer scan clean.)
+
+## Phase 19 — Owner money truth, disk floors & tracking depth (opened 2026-11-30, Phase 18 exhausted; from the Product / Perf / Ops / UX / Test evergreen loops)
+
+- [ ] Product: owner payout ledger — a `restaurant_payouts` append-only
+  table (period start/end, gross Cents, commission Cents, net Cents,
+  snapshot of the completed-order ids in the window) written by a manual
+  ADMIN close-period route + `GET /restaurants/:id/payouts` OWNER/ADMIN
+  read; money stays integer cents, commission is a restaurant-level
+  `commissionBps` (integer basis points, migration with a 0..3000 CHECK)
+  defaulting 0 so seeded/legacy rows are net==gross; ledger read reuses
+  the join-free count idiom (session 144). No payout rail — internal
+  accounting only. jest + live smoke (close → ledger rows → net math →
+  re-close refuses double-count) + one e2e owner card.
+- [ ] Perf: owner analytics cache-target extension — `/restaurants/:id/
+  analytics` and the owner order-inbox list currently bypass the response
+  cache; decide `private` + ETag per route against the session-103/125
+  cacheTargetOf rules (write-through invalidation on the shared event
+  bus so a new order can never serve a stale inbox), measure the 304
+  collapse with an authed k6 replay leg, pin the invalidation contract.
+- [ ] Ops: log-retention & disk-floor alert — the PG16 cluster log and
+  the slow-statements capture grow unbounded today; add a size-based
+  rotation policy doc + a `disk_usage` alert rule to alert-scan (exit 1
+  over a floor, unavailable never pages) with a live drill that fills a
+  scratch mount past the threshold.
+- [ ] UX: order tracking map — the tracking page shows a status timeline
+  but no delivery context; add a compact read-only Leaflet map (reuse
+  the session-70 client-only chunk pattern, no clustering needed for one
+  pin) plotting the restaurant and the drop-off address with the driver
+  status badge, EN/ID chrome + a states-audit empty branch (no coords →
+  honest note, never the offline card). No driver GPS today — static
+  endpoints only.
+- [ ] Test: flake-net — wire a bounded re-run policy for the three
+  seed-absolute specs (admin/owner-analytics/zz-driver-portal) into the
+  e2e job so a state-consuming failure re-seeds and retries ONCE, and
+  add a CI annotation that names the re-seed (distinguishes a genuine
+  regression from the suite-contract once-per-seed mutation the DEVLOG
+  records); prove both arms locally (green pass + an injected stale-state
+  that forces the re-seed-retry path).
 
 ## Completed
 - 2026-10-17 — Phase 0: monorepo scaffold, NestJS API (auth, restaurants, menu, orders, status machine, health), Next.js storefront (browse, detail, cart, checkout, order page), docker compose + Dockerfiles, seed data, jest unit tests, CI-ready scripts.
