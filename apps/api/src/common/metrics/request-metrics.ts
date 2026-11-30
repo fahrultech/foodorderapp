@@ -222,10 +222,13 @@ function copyMailTotals(m: MailTotals): MailTotals {
  * - `evictions` — entries dropped by the MAX_HTTP_CACHE_ENTRIES cap
  *   (cost signal only: an eviction never breaks correctness, it just makes
  *   the next read of that URL a handler pass);
- * - `revalidations` — 304s answered by the cache layer, BOTH arms: the
- *   fresh-store 304 (zero SQL) and the stale revalidation where the
- *   handler did re-read but the bytes were unchanged (session-103
- *   honesty note — the DB read is what TTL expiry means);
+ * - `revalidations` — 304s answered by the cache layer, THREE arms: the
+ *   fresh-store 304 (zero SQL), the stale revalidation where the handler
+ *   did re-read but the bytes were unchanged (session-103 honesty note —
+ *   the DB read is what TTL expiry means), and since session 152 the
+ *   store-free PRIVATE revalidation arm (bearer'd GETs on the two private
+ *   whitelist templates: handler always runs, a matching If-None-Match
+ *   collapses only the body bytes);
  * - `eligible` — whitelisted anonymous GETs whose HANDLER ran (session
  *   140): the miss-side denominator. Counted EXACTLY ONCE per request at
  *   the middleware's capture-branch entry, whatever the handler finally
@@ -235,8 +238,9 @@ function copyMailTotals(m: MailTotals): MailTotals {
  *   requests where the cache layer had to deliver a full body (or learn
  *   to), how many came from the store. Fresh-store 304s sit OUTSIDE the
  *   ratio on purpose — they delivered no body (the client already held
- *   it); their count rides `revalidations`, whose two arms cannot be
- *   decomposed with the keys that exist.
+ *   it); their count rides `revalidations`, whose arms cannot be
+ *   decomposed with the keys that exist (the private arm never rides an
+ *   `eligible` event — it has no store side to denominate against).
  */
 export const CACHE_COUNTERS = ['hits', 'stores', 'evictions', 'revalidations', 'eligible'] as const;
 export type CacheCounter = (typeof CACHE_COUNTERS)[number];

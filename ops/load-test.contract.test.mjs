@@ -261,4 +261,31 @@ assert.deepEqual(
 );
 assert.throws(() => mixedProfile('unknown'), /profile/i);
 
-console.log('load-test contract: ok (browse + auth + conditional + write + mixed)');
+// --- private-read revalidation scenario (session 152) ----------------------
+// Cross-file drift guard: the k6 profile must rotate EXACTLY the route
+// templates privateCacheTargetOf whitelists in the API middleware chain.
+// A template leaving the whitelist silently turns the profile into a
+// transparent pass-through whose replays 200 — the capture checks would
+// abort, but only at RUN time; this pin catches the mistake at test time.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+const here = dirname(fileURLToPath(import.meta.url));
+const profileSrc = readFileSync(join(here, 'load-test-private-replay.js'), 'utf8');
+const armSrc = readFileSync(join(here, '../apps/api/src/common/http-cache/http-cache.ts'), 'utf8');
+const privMatch = armSrc.match(/export function privateCacheTargetOf[\s\S]*?\n}/);
+assert.ok(privMatch, 'privateCacheTargetOf not found in http-cache.ts');
+const armTemplates = [...new Set([...privMatch[0].matchAll(/'(\/api\/[^']+)'/g)].map((m) => m[1]))];
+assert.deepEqual(
+  armTemplates.sort(),
+  ['/api/reviews/my', '/api/users/me/favorites'].sort(),
+  'the API-side private whitelist must stay the audited two-route set',
+);
+for (const t of ['/users/me/favorites', '/reviews/my']) {
+  assert.ok(profileSrc.includes(`'${t}'`), `profile leg for ${t} missing`);
+  assert.ok(armTemplates.includes(`/api${t}`), `API whitelist lost ${t}`);
+}
+assert.ok(profileSrc.includes('revalidateProfile'), 'profile must reuse the shared revalidate VU shape');
+assert.ok(profileSrc.includes("private_304: ['count>0']"), '304 counter threshold must exist');
+
+console.log('load-test contract: ok (browse + auth + conditional + write + mixed + private-replay)');

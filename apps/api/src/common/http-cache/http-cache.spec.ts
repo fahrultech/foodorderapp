@@ -6,6 +6,7 @@ import {
   etagFor,
   etagMatches,
   parseIfNoneMatch,
+  privateCacheTargetOf,
   resolveTtlSec,
   type CacheEntry,
 } from './http-cache';
@@ -61,6 +62,35 @@ describe('cacheTargetOf — the EXPLICIT whitelist', () => {
     expect(cacheTargetOf('/api/orders')).toBeNull();
     expect(cacheTargetOf('/api/health')).toBeNull();
     expect(cacheTargetOf('/api/docs-json')).toBeNull();
+  });
+});
+
+describe('privateCacheTargetOf — the store-free private revalidation whitelist (session 152)', () => {
+  it('covers exactly the two audited authenticated list reads (+ trailing slash)', () => {
+    expect(privateCacheTargetOf('/api/users/me/favorites')).toEqual({
+      routePath: '/api/users/me/favorites',
+    });
+    expect(privateCacheTargetOf('/api/users/me/favorites/')).toEqual({
+      routePath: '/api/users/me/favorites',
+    });
+    expect(privateCacheTargetOf('/api/reviews/my')).toEqual({ routePath: '/api/reviews/my' });
+  });
+
+  it('is DISJOINT from the public store whitelist', () => {
+    for (const p of ['/api/users/me/favorites', '/api/reviews/my']) {
+      expect(cacheTargetOf(p)).toBeNull();
+      expect(privateCacheTargetOf(p)).not.toBeNull();
+    }
+  });
+
+  it('rejects every other authenticated read — no store, no headers elsewhere', () => {
+    expect(privateCacheTargetOf('/api/orders/my')).toBeNull();
+    expect(privateCacheTargetOf('/api/users/me/notification-settings')).toBeNull();
+    expect(privateCacheTargetOf('/api/users/me/export')).toBeNull();
+    expect(privateCacheTargetOf('/api/users/me/favorites/extra')).toBeNull();
+    expect(privateCacheTargetOf('/api/reviews/my/extra')).toBeNull();
+    expect(privateCacheTargetOf('/api/reviews')).toBeNull();
+    expect(privateCacheTargetOf('/api/restaurants')).toBeNull();
   });
 });
 

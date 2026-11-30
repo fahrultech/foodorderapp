@@ -25,15 +25,17 @@ import { createHttpCacheMiddleware } from './http-cache.middleware';
  *  3. restaurant attribution survives the routing skip: the fabricated
  *     whitelist template keeps the sample on `GET /api/restaurants/:id`
  *     and TOPS UP the bucket WITHOUT minting one for a cold id;
- *  4. everything else (sub-paths, bearer requests, POST, HEAD, non-uuid
- *     segments) is byte-transparent — no Cache-Control ever appears.
+ *  4. everything else (sub-paths, bearer requests OUTSIDE the two private
+ *     revalidation templates (session 152), POST, HEAD, non-uuid segments)
+ *     is byte-transparent — no Cache-Control ever appears.
  */
 
 const RID = '2f4a5b6c-7d8e-4f90-8a1b-2c3d4e5f6071';
 const OTHER_RID = '3a5b6c7d-8e9f-4a01-9b2c-3d4e5f607182';
 
-const calls = { list: 0, detail: 0, menu: 0, search: 0, cuisines: 0 };
+const calls = { list: 0, detail: 0, menu: 0, search: 0, cuisines: 0, favorites: 0, myReviews: 0 };
 let version = 1; // flip to change every body WITHOUT re-booting
+let pv = 1; // private-probe body version (session 152 describes only)
 
 @Controller('restaurants')
 class RestaurantsProbeController {
@@ -79,7 +81,25 @@ class SearchProbeController {
   }
 }
 
-@Module({ controllers: [RestaurantsProbeController, SearchProbeController] })
+@Controller('users')
+class UsersProbeController {
+  @Get('me/favorites')
+  favorites(): Record<string, unknown> {
+    calls.favorites += 1;
+    return { items: [{ menuItemId: 'probe-1', v: pv }], total: 1 };
+  }
+}
+
+@Controller('reviews')
+class ReviewsProbeController {
+  @Get('my')
+  mine(): Record<string, unknown> {
+    calls.myReviews += 1;
+    return { items: [{ id: 'probe-r', v: pv }], total: 1 };
+  }
+}
+
+@Module({ controllers: [RestaurantsProbeController, SearchProbeController, UsersProbeController, ReviewsProbeController] })
 class ProbeModule {}
 
 interface FullResponse {
@@ -684,5 +704,175 @@ describe('browse gzip layer over the same chain (session 108 — order IS the co
       return res?.statusCode === 200 && req?.url === '/api/restaurants' && req?.method === 'GET';
     });
     expect(access200.length).toBe(4); // every encoded GET 200 kept its access line (HEAD excluded)
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Session 152 (Phase 18 #2): the STORE-FREE private revalidation arm.
+// GET /api/users/me/favorites and GET /api/reviews/my with a bearer answer
+// a strong ETag recomputed from THIS request's live bytes plus
+// `Cache-Control: private, no-cache`. Contracts pinned here that unit tests
+// cannot prove:
+//  1. no private body EVER joins the URL-keyed store (cross-identity leak
+//     class impossible by construction);
+//  2. a matching If-None-Match collapses ONLY the bytes — the handler runs
+//     (the honest no-zero-SQL arm), the 304 ships no Content-Length;
+//  3. INVALIDATION CONTRACT: a changed body between two reads CANNOT
+//     answer 304 — the validator is a hash of the just-computed bytes, so
+//     a stale hearts list is unreachable BY CONSTRUCTION;
+//  4. every other bearer'd route stays byte-transparent (session-103 rule
+//     intact) and ttl=0 turns BOTH arms off.
+// ---------------------------------------------------------------------------
+describe('private-read ETag revalidation — live chain (session 152)', () => {
+  let app: INestApplication;
+  let registry: RequestMetricsRegistry;
+  let store: HttpCacheStore;
+  const BEARER = { authorization: 'Bearer unit-*-jwt' };
+
+  beforeAll(async () => {
+    ({ app, registry, store } = await bootChain(60, 0, 50));
+    for (const k of Object.keys(calls)) calls[k as keyof typeof calls] = 0;
+    pv = 1;
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('bearer favorites read: 200 with strong ETag over the live bytes + private, no-cache; the STORE stays empty', async () => {
+    const c0 = calls.favorites;
+    const first = await request(app, 'GET', '/api/users/me/favorites', BEARER);
+    expect(first.status).toBe(200);
+    expect(first.headers.etag).toMatch(STRONG_ETAG_RE);
+    expect(first.headers.etag).toBe(etagFor(first.bytes)); // validator == THIS body
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    expect(String(first.headers.vary ?? '').toLowerCase()).toContain('authorization');
+    expect(calls.favorites).toBe(c0 + 1); // handler ran (guard/auth semantics stay its own business)
+    expect(store.size).toBe(0); // STORE-FREE: private bytes never enter the URL-keyed store
+  });
+
+  it('matching If-None-Match: 304 with zero body bytes; handler STILL ran (bandwidth-only collapse, honest)', async () => {
+    const first = await request(app, 'GET', '/api/reviews/my', BEARER);
+    expect(first.status).toBe(200);
+    const c0 = calls.myReviews;
+    const reval = await request(app, 'GET', '/api/reviews/my', {
+      ...BEARER,
+      'if-none-match': first.headers.etag!,
+    });
+    expect(reval.status).toBe(304);
+    expect(reval.bytes.length).toBe(0);
+    expect(reval.headers.etag).toBe(first.headers.etag);
+    expect(reval.headers['cache-control']).toBe('private, no-cache');
+    expect(reval.headers['content-length']).toBeUndefined();
+    expect(reval.headers['content-type']).toBeUndefined();
+    expect(calls.myReviews).toBe(c0 + 1); // the read happened; only the bytes collapsed
+    expect(store.size).toBe(0); // a revalidation stores nothing either
+  });
+
+  it('INVALIDATION CONTRACT: changed bytes between reads can NEVER answer 304 (new etag, full body)', async () => {
+    const before = await request(app, 'GET', '/api/users/me/favorites', BEARER);
+    expect(before.status).toBe(200);
+    pv = 2; // a heart toggle changed the list between the two reads
+    try {
+      const after = await request(app, 'GET', '/api/users/me/favorites', {
+        ...BEARER,
+        'if-none-match': before.headers.etag!,
+      });
+      expect(after.status).toBe(200); // NEVER 304
+      expect(after.headers.etag).not.toBe(before.headers.etag);
+      expect(JSON.parse(after.body).items[0].v).toBe(2); // the fresh bytes, not the client's stale copy
+    } finally {
+      pv = 1;
+    }
+  });
+
+  it('non-private bearer routes and anonymous private-template reads stay byte-transparent', async () => {
+    const authedPublic = await request(app, 'GET', '/api/restaurants', BEARER);
+    expect(authedPublic.headers['cache-control']).toBeUndefined(); // session-103 rule intact
+
+    const authedOther = await request(app, 'GET', '/api/orders/my', BEARER); // no probe route -> 404
+    expect(authedOther.headers['cache-control']).toBeUndefined(); // whitelist gate: not even the 404 leg
+
+    const anonPrivate = await request(app, 'GET', '/api/users/me/favorites');
+    expect(anonPrivate.status).toBe(200); // probes carry no guards (the REAL route 401s)
+    expect(anonPrivate.headers['cache-control']).toBeUndefined(); // the private arm needs a bearer
+    expect(anonPrivate.headers.etag).toMatch(/^W\//); // only Express's own weak tag, untouched
+  });
+
+  it('POST and HEAD on a private template are fully transparent', async () => {
+    const post = await request(app, 'POST', '/api/users/me/favorites', BEARER); // no probe POST -> 404
+    expect(post.headers['cache-control']).toBeUndefined();
+    const head = await request(app, 'HEAD', '/api/users/me/favorites', BEARER);
+    expect(head.headers['cache-control']).toBeUndefined();
+  });
+
+  it('the private 304 folds into revalidations ONLY; private 200s and public tallies are undisturbed', async () => {
+    const t = await bootChain(60, 0, 50);
+    try {
+      const B = { authorization: 'Bearer unit-*-jwt' };
+      expect(t.registry.snapshot().totals.cache).toEqual({
+        hits: 0,
+        stores: 0,
+        evictions: 0,
+        revalidations: 0,
+        eligible: 0,
+      });
+      await request(t.app, 'GET', '/api/users/me/favorites', B); // private 200 capture leg: NOTHING tallies
+      await request(t.app, 'GET', '/api/reviews/my', B); // private 200 again: still NOTHING
+      expect(t.registry.snapshot().totals.cache).toEqual({
+        hits: 0,
+        stores: 0,
+        evictions: 0,
+        revalidations: 0,
+        eligible: 0, // the public served-from-cache denominator stays pure (session 140)
+      });
+      const first = await request(t.app, 'GET', '/api/users/me/favorites', B);
+      const reval = await request(t.app, 'GET', '/api/users/me/favorites', {
+        ...B,
+        'if-none-match': first.headers.etag!,
+      });
+      expect(reval.status).toBe(304);
+      expect(t.registry.snapshot().totals.cache).toEqual({
+        hits: 0,
+        stores: 0,
+        evictions: 0,
+        revalidations: 1, // third arm rides revalidations, never stores/hits/eligible
+        eligible: 0,
+      });
+      const pub = await request(t.app, 'GET', '/api/restaurants'); // public miss still tallies alone
+      expect(pub.status).toBe(200);
+      expect(t.registry.snapshot().totals.cache).toEqual({
+        hits: 0,
+        stores: 1,
+        evictions: 0,
+        revalidations: 1,
+        eligible: 1,
+      });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('HTTP_CACHE_TTL_SEC=0 turns BOTH arms off: private reads pass fully transparent', async () => {
+    const off = await bootChain(0, 0, 50);
+    try {
+      const priv = await request(off.app, 'GET', '/api/users/me/favorites', {
+        authorization: 'Bearer unit-*-jwt',
+      });
+      expect(priv.status).toBe(200);
+      expect(priv.headers['cache-control']).toBeUndefined();
+      expect(priv.headers.etag).toMatch(/^W\//); // Express's own weak tag only
+      const plain = await request(off.app, 'GET', '/api/users/me/favorites', {
+        authorization: 'Bearer unit-*-jwt',
+      });
+      expect(plain.status).toBe(200);
+      expect(plain.headers['cache-control']).toBeUndefined(); // no arm, no headers, ever
+      // NOTE (session-103 wire truth restated): a cold If-None-Match replay
+      // HERE can still be answered 304 by EXPRESS's own res.send freshness
+      // against that weak tag — that is NOT this feature and must not be
+      // confused with the private arm; with the feature off we pin only
+      // "we touched nothing".
+    } finally {
+      await off.app.close();
+    }
   });
 });

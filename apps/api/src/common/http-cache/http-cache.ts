@@ -4,20 +4,23 @@
  * DI-free and dependency-light (like the metrics registry) so it is
  * trivially unit-testable and shareable between the middleware and specs:
  *
- * - ONLY the three public browse reads are eligible (`cacheTargetOf`):
- *   the restaurant list, the restaurant detail (uuid-gated) and the
- *   cross-restaurant search. Everything else — owner/ADMIN routes, the
- *   ':id/menu' and ':id/reviews' sub-resources, health — passes through
- *   with zero headers touched. The pattern list is EXPLICIT, never a
- *   url heuristic: matching here doubles as the attribution contract
- *   (the middleware stamps the matched TEMPLATE onto the request for
- *   the finish-time metrics resolution — the session-98 rule that
- *   attribution is template-driven survives because these ARE the
- *   controller templates of the three whitelisted routes).
- * - Anonymous requests only. None of the three responses carries any
- *   bearer-derived field TODAY (they have no guards at all), but caching
- *   per-URL under a bearer would silently break the day someone adds one
- *   — an `authorization` header simply opts out of the whole feature.
+ * - ONLY the three public browse reads are eligible for STORED serving
+ *   (`cacheTargetOf`): the restaurant list, the restaurant detail
+ *   (uuid-gated) and the cross-restaurant search. Everything else —
+ *   owner/ADMIN routes, the ':id/menu' and ':id/reviews' sub-resources,
+ *   health — passes through with zero headers touched. The pattern list
+ *   is EXPLICIT, never a url heuristic: matching here doubles as the
+ *   attribution contract (the middleware stamps the matched TEMPLATE
+ *   onto the request for the finish-time metrics resolution — the
+ *   session-98 rule that attribution is template-driven survives because
+ *   these ARE the controller templates of the three whitelisted routes).
+ * - A bearer opts out of the STORE (session 103, unchanged: the store is
+ *   URL-keyed, so caching a bearer-derived body per-URL could serve one
+ *   identity's bytes to another). The single exception is the two-route
+ *   private REVALIDATION whitelist (`privateCacheTargetOf`, session 152):
+ *   no body is ever stored there — the validator is recomputed from the
+ *   handler's live bytes on every request, so per-identity correctness is
+ *   structural, not an eviction race.
  * - Responses are byte-identical JSON for a URL within the TTL, so the
  *   strong ETag is sha256 over the exact bytes; If-None-Match revalidation
  *   inside the TTL answers 304 WITHOUT running the handler — zero SQL,
@@ -80,6 +83,41 @@ export function cacheTargetOf(path: string): CacheTarget | null {
     if (seg.includes('/')) return null;
     if (!UUID_RE.test(seg)) return null;
     return { routePath: '/api/restaurants/:id', restaurantId: seg.toLowerCase() };
+  }
+  return null;
+}
+
+/**
+ * Private-read REVALIDATION whitelist (session 152, Phase 18 #2).
+ *
+ * The two authenticated list reads whose bytes are stable between writes
+ * — the favorites heart list and the caller's own reviews. They join NO
+ * store: `HttpCacheService` never keys these routes, so one identity's
+ * bytes can never be served to another (the cross-user leak class the
+ * session-103 bearer opt-out exists to prevent stays impossible BY
+ * CONSTRUCTION). The middleware only stamps a strong ETag recomputed
+ * from the live handler bytes plus `Cache-Control: private, no-cache`,
+ * so an If-None-Match replay that still matches costs zero body bytes
+ * and a write in between CANNOT produce a stale 304 — the validator is
+ * always a hash of exactly what this request would have sent.
+ *
+ * Like the public whitelist this is EXPLICIT templates, never a url
+ * heuristic: these ARE the controller templates (`@Controller('users')
+ * @Get('me/favorites')`, `@Controller('reviews') @Get('my')`). Other
+ * private reads (addresses, notification-settings, export, orders/my)
+ * are deliberately NOT here — audit in later sessions if they earn it.
+ */
+export interface PrivateCacheTarget {
+  routePath: '/api/users/me/favorites' | '/api/reviews/my';
+}
+
+export function privateCacheTargetOf(path: string): PrivateCacheTarget | null {
+  const trimmed = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+  if (trimmed === '/api/users/me/favorites') {
+    return { routePath: '/api/users/me/favorites' };
+  }
+  if (trimmed === '/api/reviews/my') {
+    return { routePath: '/api/reviews/my' };
   }
   return null;
 }
