@@ -32,6 +32,15 @@
 #     (Phase 11: on alerting the scan also reads GET /api/admin/alerts/
 #     history; >= threshold appends an "ESCALATION" stderr line and
 #     escalated=true in the stdout JSON. Exit codes unchanged.)
+#   ALERT_SCAN_SLOW_STATEMENTS  "off" skips the slow-statements side-read
+#     (Phase 18 session 153: the scan runs `node ops/slow-statements.mjs
+#     --json` after the HTTP verdict; an alerting report merges
+#     slow_statements into firingRules and forces exit 1; an unavailable
+#     read never changes the exit code — it rides slowStatements in JSON)
+#   ALERT_SCAN_SLOW_SCRIPT   override path to the analyzer script
+#     (default: repo ops/slow-statements.mjs)
+#   PG_LOG_FILE / SLOW_DB / SLOW_MS_MIN / SLOW_MS_ALERT / SLOW_SINCE_HOURS
+#     analyzer knobs — see the header of ops/slow-statements.mjs
 #
 # Usage:
 #   ops/alert-scan.sh                       # scan the local API

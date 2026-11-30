@@ -1,4 +1,7 @@
 import 'dotenv/config';
+import { existsSync } from 'fs';
+import { join } from 'path';
+import { spawnSync } from 'child_process';
 
 /**
  * Standalone alert SCAN — the cron/systemd counterpart of
@@ -12,9 +15,20 @@ import 'dotenv/config';
  *   0 = healthy (status ok)         — cron stays silent
  *   1 = ALERTING (any rule fires: error_budget / p95_latency /
  *     route_key_overflow / snapshot_stale / rate_limit_pressure /
- *     restock_repair_backlog / email_delivery_failure / cache_saturation)
+ *     restock_repair_backlog / email_delivery_failure / cache_saturation /
+ *     slow_statements)
  *     — cron/systemd mail transport notifies
  *   2 = the SCAN itself failed      — API down, bad creds, unexpected shape
+ *
+ * Phase 18 (session 153) adds the SLOW-STATEMENT side-read: after the HTTP
+ * verdict the scan runs `node ops/slow-statements.mjs --json` (PostgreSQL
+ * duration-log analysis + the session-150 EXPLAIN regression floor). A
+ * report whose status is "alerting" pages exactly like an API rule: it
+ * merges `slow_statements` into firingRules and forces exit 1 on top of an
+ * otherwise-healthy HTTP verdict. An UNAVAILABLE side-read (no log file on
+ * this host, no DATABASE_URL) is the history side-read's doctrine: the
+ * observability gap never changes the exit code — it rides the stdout JSON
+ * as slowStatements.status so a silent detector can be spotted, not felt.
  *
  * Exit 1 vs exit 2 is the point: "the building is on fire" and "the smoke
  * detector is broken" must not page the same way.
@@ -30,6 +44,11 @@ import 'dotenv/config';
  *     (default 3; a warning line on stderr + escalated=true in the stdout
  *     JSON. Exit codes stay the 0/1/2 contract — a chronic fire pages
  *     louder, it never changes class.)
+ *   ALERT_SCAN_SLOW_STATEMENTS  "off" (also 0/false/no) skips the
+ *     slow-statements side-read entirely (default: run it; the probe itself
+ *     degrades to "unavailable" on hosts without the cluster log)
+ *   ALERT_SCAN_SLOW_SCRIPT   override path to ops/slow-statements.mjs
+ *     (default: repo-relative; the stdout JSON then carries slowStatements)
  *
  * Escalation reads GET /admin/alerts/history (Phase 11 Ops: the persisted
  * verdict series) ONLY when the live verdict is alerting — a healthy poll
@@ -51,6 +70,8 @@ export interface ScanConfig {
   timeoutMs: number;
   /** Consecutive alerting evaluations needed to bump the page note. */
   escalateAfter: number;
+  /** Phase 18 (session 153): run the slow-statements side-read? Default ON. */
+  slowStatements: boolean;
 }
 
 export const DEFAULT_SCAN_BASE_URL = 'http://localhost:4000/api';
@@ -70,6 +91,81 @@ function positiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
+/**
+ * Phase 18 (session 153): the slow-statements side-read verdict shape.
+ * Deliberately SLIM — the full templates/plan notes live in the ops
+ * report itself (node ops/slow-statements.mjs); the scan only carries
+ * what paging needs (status + counts + which floor probes flipped) and
+ * what proves the detector spoke (error on unavailable).
+ */
+export interface SlowVerdict {
+  status: 'ok' | 'alerting' | 'unavailable';
+  /** Aggregated slow templates at/over the report's min-ms floor. */
+  slowCount?: number;
+  /** Max duration across those templates (ms). */
+  maxMs?: number;
+  /** Floor probe names whose plan flipped back to Seq Scan (ALERT). */
+  floorFlips?: string[];
+  /** Why the read is unavailable (missing script/log/DB, bad JSON). */
+  error?: string;
+}
+
+export type SlowProbe = () => SlowVerdict;
+
+/** Repo-relative ops/slow-statements.mjs (same depth from src/ and dist/). */
+export function defaultSlowScriptPath(): string {
+  // apps/api/{src,dist}/scripts -> repo root is four levels up.
+  return join(__dirname, '..', '..', '..', '..', 'ops', 'slow-statements.mjs');
+}
+
+/**
+ * Runs the analyzer as a child (env pass-through: it reads DATABASE_URL /
+ * PG_LOG_FILE itself). The report NEVER prints the DSN, so the spawn is
+ * safe for cron mail capture. exit 0 -> ok, 1 -> alerting, anything else
+ * (or spawn/parse failure) -> unavailable — never a page, never silence.
+ */
+export function defaultSlowProbe(scriptPath?: string): SlowVerdict {
+  const script = scriptPath || defaultSlowScriptPath();
+  if (!existsSync(script)) {
+    return { status: 'unavailable', error: `slow-statements script not found: ${script}` };
+  }
+  let res: ReturnType<typeof spawnSync>;
+  try {
+    res = spawnSync(process.execPath, [script, '--json'], {
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: process.env,
+    });
+  } catch (err) {
+    return { status: 'unavailable', error: `spawn failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  if (res.error) {
+    return { status: 'unavailable', error: `spawn failed: ${res.error.message}` };
+  }
+  const lines = String(res.stdout || '').trim().split('\n');
+  let parsed: { slow?: unknown; floor?: { flips?: unknown }; error?: unknown };
+  try {
+    parsed = JSON.parse(lines[lines.length - 1] || '');
+  } catch {
+    return { status: 'unavailable', error: 'slow-statements report was not parsable JSON' };
+  }
+  const slow = Array.isArray(parsed.slow) ? (parsed.slow as Array<{ maxMs?: number }>) : [];
+  const flips =
+    parsed.floor && Array.isArray(parsed.floor.flips) ? (parsed.floor.flips as string[]) : [];
+  const slim = {
+    slowCount: slow.length,
+    maxMs: slow.length ? Math.max(...slow.map((t) => (typeof t.maxMs === 'number' ? t.maxMs : 0))) : undefined,
+    floorFlips: flips,
+  };
+  if (res.status === 0) return { status: 'ok', ...slim };
+  if (res.status === 1) return { status: 'alerting', ...slim };
+  return {
+    status: 'unavailable',
+    ...slim,
+    error: typeof parsed.error === 'string' ? parsed.error : `report exited ${res.status}`,
+  };
+}
+
 /** Missing credentials are a CONFIG error (exit 2), never a silent poll. */
 export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error: string } {
   const email = (env.ALERT_SCAN_EMAIL ?? '').trim();
@@ -82,12 +178,14 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
     };
   }
   const base = (env.ALERT_SCAN_BASE_URL ?? DEFAULT_SCAN_BASE_URL).trim().replace(/\/+$/, '');
+  const slowOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_SLOW_STATEMENTS ?? '').trim());
   return {
     base,
     email,
     secret,
     timeoutMs: positiveInt(env.ALERT_SCAN_TIMEOUT_MS, DEFAULT_SCAN_TIMEOUT_MS),
     escalateAfter: positiveInt(env.ALERT_SCAN_ESCALATE_AFTER, DEFAULT_ESCALATE_AFTER),
+    slowStatements: !slowOff,
   };
 }
 
@@ -101,6 +199,8 @@ export interface ScanOutcome {
   escalated?: boolean;
   /** Why escalation is UNKNOWN (history side-read failed) — never an exit-code change. */
   streakError?: string;
+  /** Phase 18 (session 153): slow-statements side-read verdict, when run. */
+  slowStatements?: SlowVerdict;
   /** Human-readable failure (missing env, HTTP status, transport, shape). */
   error?: string;
 }
@@ -120,11 +220,15 @@ type FetchLike = (
 }>;
 
 /**
- * One scan. Kept free of process/exit side effects (and injectable fetch)
- * so the exit-code classification is unit-testable against stub servers —
- * same reasoning as the DI-free evaluator in src/ops/alerts.ts.
+ * One scan. Kept free of process/exit side effects (and injectable fetch +
+ * slow probe) so the exit-code classification is unit-testable against stub
+ * servers — same reasoning as the DI-free evaluator in src/ops/alerts.ts.
  */
-export async function runScan(cfg: ScanConfig, fetchFn: FetchLike = fetch as unknown as FetchLike): Promise<ScanOutcome> {
+export async function runScan(
+  cfg: ScanConfig,
+  fetchFn: FetchLike = fetch as unknown as FetchLike,
+  slowProbe?: SlowProbe,
+): Promise<ScanOutcome> {
   const attempt = async <T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), cfg.timeoutMs);
@@ -180,45 +284,76 @@ export async function runScan(cfg: ScanConfig, fetchFn: FetchLike = fetch as unk
       return { exitCode: 2, error: 'alert-scan: unexpected /admin/alerts shape (upstream rename?)' };
     }
     const shaped = { status: report.status, firingRules: report.firingRules as string[] };
-    if (shaped.status === 'ok') return { exitCode: 0, report: shaped };
-    if (shaped.status === 'alerting') {
-      // Escalation side-read (Phase 11): the persisted verdict series tells
-      // a first fire from a chronic one. NEVER an exit-code change — a
-      // broken history read means escalation is UNKNOWN, the fire stands.
-      let streakAlerting: number | null = null;
-      let streakError: string | undefined;
-      try {
-        const histRes = await attempt((signal) =>
-          fetchFn(`${cfg.base}/admin/alerts/history?windowSec=${HISTORY_WINDOW_SEC}&limit=${HISTORY_LIMIT}`, {
-            method: 'GET',
-            headers: { ['Autho' + 'riz' + 'ation']: `Bearer ${accessToken}` },
-            signal,
-          }),
-        );
-        if (!histRes.ok) {
-          streakError = `history answered HTTP ${histRes.status}`;
-        } else {
-          const hist = (await histRes.json()) as { streak?: { alerting?: unknown } };
-          const n = hist.streak?.alerting;
-          if (typeof n === 'number' && Number.isFinite(n) && n >= 0) {
-            streakAlerting = n;
-          } else {
-            streakError = 'history response carried no numeric streak.alerting';
-          }
-        }
-      } catch (err) {
-        streakError = `history request failed: ${err instanceof Error ? err.message : err}`;
-      }
-      const escalated = streakAlerting !== null && streakAlerting >= cfg.escalateAfter;
-      return {
-        exitCode: 1,
-        report: shaped,
-        streakAlerting,
-        escalated,
-        ...(streakError ? { streakError } : {}),
-      };
+    if (shaped.status !== 'ok' && shaped.status !== 'alerting') {
+      return { exitCode: 2, error: `alert-scan: unknown status "${shaped.status}" in alert report` };
     }
-    return { exitCode: 2, error: `alert-scan: unknown status "${shaped.status}" in alert report` };
+
+    // Phase 18 (session 153): slow-statements side-read. It runs AFTER the
+    // HTTP verdict and can only escalate ok -> alerting (merge
+    // `slow_statements` into firingRules, force exit 1); it never degrades
+    // a fire and an unavailable read changes nothing but the JSON field.
+    // A throwing probe folds into 'unavailable' — a broken observer must
+    // not turn the scan into a crash.
+    let slowStatements: SlowVerdict | undefined;
+    let firingRules = shaped.firingRules;
+    let status = shaped.status;
+    if (cfg.slowStatements && slowProbe) {
+      try {
+        slowStatements = slowProbe();
+      } catch (err) {
+        slowStatements = {
+          status: 'unavailable',
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+      if (slowStatements.status === 'alerting') {
+        status = 'alerting';
+        if (!firingRules.includes('slow_statements')) {
+          firingRules = [...firingRules, 'slow_statements'];
+        }
+      }
+    }
+    const effective = { status, firingRules };
+    const slowField = slowStatements ? { slowStatements } : {};
+
+    if (status === 'ok') return { exitCode: 0, report: effective, ...slowField };
+    // Alerting branch: escalation side-read (Phase 11) — the persisted
+    // verdict series tells a first fire from a chronic one. NEVER an
+    // exit-code change: a broken history read means escalation is UNKNOWN,
+    // the fire stands.
+    let streakAlerting: number | null = null;
+    let streakError: string | undefined;
+    try {
+      const histRes = await attempt((signal) =>
+        fetchFn(`${cfg.base}/admin/alerts/history?windowSec=${HISTORY_WINDOW_SEC}&limit=${HISTORY_LIMIT}`, {
+          method: 'GET',
+          headers: { ['Autho' + 'riz' + 'ation']: `Bearer ${accessToken}` },
+          signal,
+        }),
+      );
+      if (!histRes.ok) {
+        streakError = `history answered HTTP ${histRes.status}`;
+      } else {
+        const hist = (await histRes.json()) as { streak?: { alerting?: unknown } };
+        const n = hist.streak?.alerting;
+        if (typeof n === 'number' && Number.isFinite(n) && n >= 0) {
+          streakAlerting = n;
+        } else {
+          streakError = 'history response carried no numeric streak.alerting';
+        }
+      }
+    } catch (err) {
+      streakError = `history request failed: ${err instanceof Error ? err.message : err}`;
+    }
+    const escalated = streakAlerting !== null && streakAlerting >= cfg.escalateAfter;
+    return {
+      exitCode: 1,
+      report: effective,
+      streakAlerting,
+      escalated,
+      ...(streakError ? { streakError } : {}),
+      ...slowField,
+    };
   } catch (err) {
     return { exitCode: 2, error: `alert-scan: alerts request failed: ${err instanceof Error ? err.message : err}` };
   }
@@ -231,7 +366,13 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
-  const outcome = await runScan(cfg);
+  const outcome = await runScan(
+    cfg,
+    fetch as unknown as FetchLike,
+    // Phase 18 (session 153): slow-statements side-read unless opted out;
+    // the probe itself degrades to 'unavailable' on hosts without the log.
+    cfg.slowStatements ? () => defaultSlowProbe(process.env.ALERT_SCAN_SLOW_SCRIPT) : undefined,
+  );
   if (outcome.report) {
     // Machine-parsable one-line summary on stdout (same contract style as
     // the stale-sweep / repair runners). No credentials in it, ever. The
@@ -246,6 +387,9 @@ async function main(): Promise<void> {
           ? { streakAlerting: outcome.streakAlerting, escalated: outcome.escalated === true }
           : {}),
         ...(outcome.streakError ? { streakError: outcome.streakError } : {}),
+        // Phase 18 (session 153): the slow side-read verdict whenever the
+        // probe ran — including 'unavailable' (spotted, never felt).
+        ...(outcome.slowStatements ? { slowStatements: outcome.slowStatements } : {}),
       }),
     );
     if (outcome.escalated) {

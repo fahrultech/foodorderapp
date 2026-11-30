@@ -1,9 +1,12 @@
 import {
   DEFAULT_ESCALATE_AFTER,
   DEFAULT_SCAN_TIMEOUT_MS,
+  defaultSlowProbe,
+  defaultSlowScriptPath,
   resolveScanConfig,
   runScan,
   ScanConfig,
+  SlowVerdict,
 } from './alert-scan';
 
 const CFG: ScanConfig = {
@@ -12,6 +15,7 @@ const CFG: ScanConfig = {
   secret: 'unit-scan-secret',
   timeoutMs: 1000,
   escalateAfter: 3,
+  slowStatements: true,
 };
 
 /** Stub server: records calls, replays canned responses in order. */
@@ -256,5 +260,118 @@ describe('runScan — exit-code classification', () => {
     const outcome = await runScan(CFG, fn as never);
     expect(outcome.exitCode).toBe(2);
     expect(outcome.error).toMatch(/access_token/);
+  });
+});
+
+describe('runScan — slow-statements side-read (Phase 18, session 153)', () => {
+  const healthy = [
+    ok({ access_token: 'tok-1' }),
+    ok({ status: 'ok', firingRules: [] }),
+    ok({ streak: { alerting: 1, currentStatus: 'alerting' } }),
+  ];
+
+  it('slow alerting on an HTTP-ok verdict PAGES: exit 1, merged rule, escalation read still runs', async () => {
+    const { calls, fn } = stubFetch(healthy);
+    const probe = (): SlowVerdict => ({
+      status: 'alerting',
+      slowCount: 2,
+      maxMs: 2300,
+      floorFlips: ['orders-recent-page'],
+    });
+    const outcome = await runScan(CFG, fn as never, probe);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report).toEqual({ status: 'alerting', firingRules: ['slow_statements'] });
+    expect(outcome.slowStatements).toMatchObject({ status: 'alerting', slowCount: 2, maxMs: 2300 });
+    expect(outcome.slowStatements!.floorFlips).toEqual(['orders-recent-page']);
+    // A merged fire rides the SAME escalation contract as an API fire.
+    expect(calls).toHaveLength(3);
+    expect(outcome.streakAlerting).toBe(1);
+    expect(outcome.escalated).toBe(false);
+  });
+
+  it('slow ok leaves the healthy verdict untouched but rides the JSON', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    const outcome = await runScan(CFG, fn as never, () => ({ status: 'ok', slowCount: 0 }));
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report).toEqual({ status: 'ok', firingRules: [] });
+    expect(outcome.slowStatements).toEqual({ status: 'ok', slowCount: 0 });
+  });
+
+  it('slow alerting on an HTTP-alerting verdict MERGES the rule without duplicating', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'alerting', firingRules: ['error_budget', 'slow_statements'] }),
+      ok({ streak: { alerting: 9, currentStatus: 'alerting' } }),
+    ]);
+    const outcome = await runScan(CFG, fn as never, () => ({ status: 'alerting', slowCount: 1 }));
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report!.firingRules).toEqual(['error_budget', 'slow_statements']);
+  });
+
+  it('unavailable NEVER changes the exit code (the history side-read doctrine)', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    const outcome = await runScan(CFG, fn as never, () => ({ status: 'unavailable', error: 'log file not readable' }));
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report!.firingRules).toEqual([]);
+    expect(outcome.slowStatements!.error).toMatch(/not readable/);
+  });
+
+  it('a THROWING probe folds into unavailable — the scan never crashes', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    const outcome = await runScan(CFG, fn as never, () => {
+      throw new Error('spawn exploded');
+    });
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.slowStatements).toMatchObject({ status: 'unavailable', error: 'spawn exploded' });
+  });
+
+  it('cfg.slowStatements=false skips the probe entirely', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    let ran = false;
+    const outcome = await runScan(
+      { ...CFG, slowStatements: false },
+      fn as never,
+      () => {
+        ran = true;
+        return { status: 'alerting' };
+      },
+    );
+    expect(ran).toBe(false);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.slowStatements).toBeUndefined();
+  });
+});
+
+describe('resolveScanConfig — slowStatements flag', () => {
+  const base = { ALERT_SCAN_EMAIL: 'a@b.c', ALERT_SCAN_PASSWORD: 'x' };
+
+  it('defaults ON (the report degrades to unavailable off-host)', () => {
+    expect(resolveScanConfig(base)).toMatchObject({ slowStatements: true });
+  });
+
+  it('off/0/false/no disable; junk keeps the default', () => {
+    for (const v of ['off', 'OFF', '0', 'false', 'no']) {
+      expect(resolveScanConfig({ ...base, ALERT_SCAN_SLOW_STATEMENTS: v })).toMatchObject({
+        slowStatements: false,
+      });
+    }
+    expect(resolveScanConfig({ ...base, ALERT_SCAN_SLOW_STATEMENTS: 'maybe' })).toMatchObject({
+      slowStatements: true,
+    });
+  });
+});
+
+describe('defaultSlowProbe — spawn contract (no side effects here)', () => {
+  it('resolves the script repo-relative (same depth from src/ and dist/)', () => {
+    const p = defaultSlowScriptPath();
+    expect(p.endsWith(['ops', 'slow-statements.mjs'].join('/'))).toBe(true);
+    // src/scripts -> src -> api -> repo root: exactly the repo ops/ dir.
+    expect(p.split('/').filter((s) => s === 'apps/api' || s.length === 0).length).toBeLessThanOrEqual(1);
+  });
+
+  it('a missing script is UNAVAILABLE before any spawn', () => {
+    const verdict = defaultSlowProbe('/nonexistent/ops/slow-statements.mjs');
+    expect(verdict.status).toBe('unavailable');
+    expect(verdict.error).toMatch(/not found/);
   });
 });

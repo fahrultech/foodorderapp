@@ -52,7 +52,7 @@ jobs:
         # helpers (load-test.contract.test.mjs): a dead gate is worse than
         # no gate, so these run on every push, not only on the host rig.
         working-directory: .
-        run: node --test ops/perf-check.analyze.test.mjs ops/load-test.contract.test.mjs
+        run: node --test ops/perf-check.analyze.test.mjs ops/load-test.contract.test.mjs ops/slow-statements.test.mjs
       - name: Install (clean, from lockfile)
         run: npm ci
       - name: Build
