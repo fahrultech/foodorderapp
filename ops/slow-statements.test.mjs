@@ -141,7 +141,10 @@ test('planUsesIndex: name-matched, sees through Sort/Bitmap wrappers', () => {
 });
 
 test('readTail: bounded tail with partial-first-line drop', () => {
-  const dir = mkdtempSync(process.env.TMPDIR || tmpdir());
+  // plain tmpdir(): the TMPDIR env value is a DIRECTORY for mkdtemp's
+  // prefix, never the X-template (passing it as the template writes to
+  // '/tmpXXXXXX' — the CI job's clean env caught exactly that).
+  const dir = mkdtempSync(join(tmpdir(), 'slowstmt-'));
   const path = join(dir, 'pg.log');
   writeFileSync(path, Array.from({ length: 1000 }, (_, i) => `line-${i} ${'x'.repeat(40)}`).join('\n'));
   const { text, truncatedAt } = readTail(path, 2000);
