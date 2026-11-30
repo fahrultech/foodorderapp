@@ -125,6 +125,52 @@ Against the local dev cluster (Postgres 16 system service):
    sidecar → aborts before touching the target (exit 2); without a sidecar →
    aborts at the `pg_restore --list` sanity check (exit 2).
 
+## Upgrade-path rehearsal (verified 2026-11-30, session 154)
+
+A backup proves the DATA path; this proves the SCHEMA path: an old release's
+database, upgraded by the pending migration tail, must end up exactly equal to
+a from-empty install. The drill automates that claim end to end — `ops/upgrade-
+drill.sh` (alert-scan exit vocabulary: 0 green · 1 assertion failed · 2 rig
+broken; every scratch DB, worktree and booted API is dropped by an EXIT trap).
+
+What it rehearses (defaults: `BASE_REF=21176cc` — the session-135-era release,
+30-migration chain — and HEAD's three post-baseline migrations 31/32/33):
+
+1. **Stamp**: a `git worktree` at `BASE_REF` (node_modules symlinked) seeds
+   two scratch DBs with the OLD release's OWN code — 30-migration schema plus
+   real seeded rows, inflated to 510 orders / 4,080 items / 63 reviews /
+   ~130 favorites by set-based column-introspecting copies (injective
+   `u<i>-<code>` order codes, session-153 collision lesson).
+2. **Staged path (DB_A)**: migration #31 applied ALONE via
+   `npm run stage-migrations` (the TypeORM machinery, subset form), then
+   three REAL digest rows written against the UNIQUE-CONSTRAINT shape the
+   release shipped with, then #32 (constraint -> unique-index transform) +
+   #33 (list-surface index swap). Post-transform the drill pins: all 3 rows
+   + checksum survived, `pg_constraint` count 0 while the unique
+   `pg_index` (indisunique) stands, duplicate inserts still raise 23505
+   BEFORE and AFTER the swap, and the runner's column-list
+   `ON CONFLICT ("ownerId","digestDate")` arbiter still resolves (0 rows).
+   Forced-plan EXPLAINs prove the three audited predicates are index-served,
+   and a seven-table fingerprint (counts + money/rating sums) is invariant
+   across every DDL step.
+3. **Boot path (DB_B)**: a HEAD API boot against the untouched old-stamped
+   DB applies the whole pending tail 30 -> 33 by itself (migrationsRun),
+   producing the same shapes; data fingerprint unchanged; zero level-50
+   log lines on either boot.
+4. **Live reads on the upgraded DB**: admin overview / favorites / reviews
+   feed / orders-my range / driver-summary totals all EQUAL psql-derived
+   counts (510 / 27 / 42 / 204 at the drill scale).
+5. **Crown check**: `pg_dump --schema-only` of DB_A and DB_B each diff
+   EMPTY against DB_C, a fresh HEAD-chain install (the dump's random
+   `\restrict` guard lines are filtered; nothing else may differ).
+
+Run it from the repo root after a schema-touching session:
+
+```bash
+bash ops/upgrade-drill.sh              # ~3 min, exit 0/1/2
+BASE_REF=<old release tag/commit> bash ops/upgrade-drill.sh   # any older stamp
+```
+
 ## Retention & off-host copies
 
 Local rotation keeps 14 daily dumps by default — enough to recover any day of

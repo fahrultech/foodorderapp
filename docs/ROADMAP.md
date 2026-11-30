@@ -1003,12 +1003,21 @@
   shapes, live drill: 1301ms template fired, seed-scale soft-seq →
   6,010-order index, DROP IDX_orders_createdAt → named flip + exit 1 →
   restore green, alert-scan 3 legs green on the live API.)
-- [ ] Test: upgrade-path migration rehearsal — boot the API on a DB
+- [x] Test: upgrade-path migration rehearsal — boot the API on a DB
   stamped at an OLD release (session-135 era baseline) and run the full
-  chain forward against a seeded copy, proving every transform
-  migration (session-147/149/150 included) applies to REAL data, not
-  just empty schemas; record the drill in docs/BACKUP.md next to the
-  restore drill.
+  chain forward against a seeded copy, proving every transform migration
+  (session-147/149/150 included) applies to REAL data, not just empty
+  schemas; record the drill in docs/BACKUP.md next to the restore drill.
+  (2026-11-30, session 154; `ops/upgrade-drill.sh` + `npm run
+  stage-migrations`: DB_A stamped+seeded by the BASE_REF release's own
+  code (worktree), inflated to 510 orders / 63 reviews / 130 favorites,
+  #31 applied ALONE, real digest rows written against the constraint
+  shape, then #32 transform + #33 swap staged (23505 both shapes,
+  ON CONFLICT arbiter resolves, rows+checksum survive, pg_constraint vs
+  pg_index backing pinned); DB_B gets the whole tail inside ONE boot;
+  CROWN: pg_dump -s of both diffs EMPTY vs a from-empty HEAD install;
+  live API legs cross-checked vs psql (510/27/42/204), zero level-50;
+  51/51 exit 0 after two harness burns fixed; jest 114/1744 delta 0.)
 - [ ] UX: favorites list polish — group the (unpaginated) list by
   restaurant with per-section headers, honest empty state, and an
   out-of-stock badge reusing the storefront pill; EN/ID + e2e state

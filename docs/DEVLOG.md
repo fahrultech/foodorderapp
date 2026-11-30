@@ -4,6 +4,84 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-11-30 18:15 — Session 154 — upgrade-path migration rehearsal: old-stamped DBs upgraded by BOTH paths, schema-identical to a fresh install (drill script + staged migration runner)
+
+**Built:**
+
+- Phase 18 item 4, Test loop. `ops/upgrade-drill.sh` (exit 0 green / 1
+  assertion-failed / 2 rig-broken, alert-scan vocabulary; EXIT trap drops
+  all scratch DBs, the worktree and any booted API) rehearses the REAL
+  upgrade story against `BASE_REF=21176cc` (the session-135-era release:
+  its `migrations/` dir holds exactly the 30-migration baseline). Three
+  scratch DBs, two upgrade paths, one fresh reference:
+  **DB_A** stamped + seeded by the OLD release's own code (git worktree +
+  symlinked node_modules, session-146 recipe), inflated to 510 orders /
+  4,080 order_items / 63 reviews / 130 favorites by column-introspecting
+  set-based copies (injective `u<i>-<origcode>` order codes, ON_ERROR_STOP),
+  then advanced STAGED exactly like production saw it: #31 alone, three
+  real digest rows written against the UNIQUE-CONSTRAINT shape release 147
+  shipped, then #32 (constraint -> unique-index transform) + #33 (index
+  swap) — then a HEAD boot that must apply NOTHING. **DB_B** stays at the
+  plain seed and gets the whole pending tail 30 -> 33 inside ONE HEAD API
+  boot (migrationsRun), the literal roadmap scenario. **DB_C** is the
+  from-empty HEAD install.
+- `npm run stage-migrations` (`src/scripts/stage-migrations.ts`): runs a
+  NAMED SUBSET of the three post-baseline migrations through the real
+  TypeORM machinery — the knob the boot path can never provide (it always
+  applies the whole tail), which is what makes staged between-migrations
+  data staging possible at all. Fails loud on unknown names / missing
+  DATABASE_URL; prints one JSON line.
+- CROWN CHECK: `pg_dump --schema-only` of DB_A and DB_B each diff EMPTY
+  vs DB_C (the dump's per-invocation random backslash-restrict guard lines
+  are the only filtered noise) — upgrade path == fresh path, object for
+  object.
+- docs/BACKUP.md gained the "Upgrade-path rehearsal" section next to the
+  restore drill (what it proves, how to run, the knobs).
+
+**Verified:**
+
+- Drill: **51/51 PASS exit 0** on the second full burn after two harness
+  bugs (below). Executable assertions, not existence: migrations table
+  30 -> 31 -> 33 counts AND class names; constraint-vs-index backing read
+  from BOTH catalogs (pg_constraint 1 -> 0, unique pg_index
+  indisunique=true throughout); duplicate digest inserts raise 23505 at
+  the CONSTRAINT shape and STILL at the INDEX shape; the runner's
+  column-list `ON CONFLICT ("ownerId","digestDate") DO NOTHING` arbiter
+  resolves on the swapped index (INSERT 0 0, zero writes); the 3 real
+  rows + revenue checksum 67,923 survived the transform; seven-table
+  data fingerprint (counts + money/rating sums) identical across every
+  DDL step; forced-EXPLAIN (seqscan off) proves the three session-150
+  predicates are served by the NEW index names; live HEAD API on the
+  upgraded DB: admin overview orders total == psql 510, favorites total
+  == 27, reviews-feed total == 42, orders/my from-to range total == 204,
+  driver/summary numeric — all cross-checked against psql derivations,
+  zero level-50 log lines on either boot.
+- First burn 37/50, every failure harness-side and now pinned in the
+  script comments: (1) `INSERT ... SELECT ... UNION ALL` coerces bare
+  date literals to TEXT and refuses the date column — the fixture landed
+  0 rows, so the "duplicate rejected" probe LEGITIMATELY inserted a row
+  and the transform was nearly rehearsed against a lie; fixed with three
+  separate INSERT..VALUES + explicit date casts. (2) `( cd ... && node )
+  &` records the SUBSHELL pid — stop_api killed the wrapper, the orphaned
+  node kept holding the port, and the entire DB_B phase was silently
+  served by the stale DB_A process ("does not exist" retries behind it);
+  fixed with exec-in-subshell so the pid IS the server + stop_api now
+  waits for real port release + per-boot API logs.
+- Hygiene: API build green; jest 114 suites / 1744 tests — delta 0
+  (app source untouched; no entity/migration change, drift gate not in
+  play); dist carries zero drift artifacts; sanitizer codepoint scan over
+  all added files clean (no mask sequences, no U+2026, no backslash-u);
+  git diff --check clean; trap verified: no leftover DBs, port free,
+  worktree list shows only the main checkout.
+
+**Left for next:**
+
+- ROADMAP item 5 (favorites list polish, UX) is the top unchecked.
+- The drill could graduate to a weekly systemd/cron arm (like
+  perf-check) or a CI job with `--no-fork` fetch; a manual one-shot run
+  is proven, scheduling not decided.
+
+---
 ## 2026-11-30 16:45 — Session 153 — slow-statement capture report + session-150 plan regression floor, alert-scan consumes it (slow_statements rule)
 
 **Built:**
