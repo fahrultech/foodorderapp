@@ -89,6 +89,16 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   sequences, no U+2026, no backslash-u escape literals; `git diff
   --check` clean. Scratch DB dropped; seeded-admin passphrase file
   removed.
+- CI FOLLOW-UP (honest record): the first push's api job went RED on
+  exactly the new step — the readTail fixture's
+  `mkdtempSync(process.env.TMPDIR || tmpdir())` uses a DIRECTORY where
+  mkdtemp wants an X-TEMPLATE: with no TMPDIR on the runner it tried to
+  create `/tmpXXXXXX` (EACCES). Green locally only because TMPDIR here
+  points under HOME. Reproduced the runner's exit 1 exactly with
+  `env -i HOME=/tmp/cihome PATH=... node --test <the three ops files>`,
+  fixed with `join(tmpdir(), prefix)`, re-verified 28/28 under env -i,
+  pushed as fix(ops) f620916. All other jobs (PG15/16 migrate+drift,
+  e2e, web) were green on the first push.
 
 **Left for next:**
 
