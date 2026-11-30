@@ -325,6 +325,14 @@ export interface MyOrdersPage {
 /** Exact-driver assignment inbox; wire shape matches the customer history page. */
 export type DriverOrdersPage = MyOrdersPage;
 
+/** GET /driver/summary — today's economics for the JWT-subject driver only. */
+export type DriverSummary = {
+  date: string;
+  deliveredJobs: number;
+  revenueCents: number;
+  avgLeadSec: number | null;
+};
+
 /**
  * Envelope of GET /restaurants/:id/orders — owner inbox page. `counts` is a
  * per-status total over ALL statuses (not affected by the status filter), so
@@ -903,6 +911,10 @@ export const api = {
       headers: bearer(accessToken),
     });
   },
+  /** Today's delivered-job count, integer-cents revenue and average
+   *  pickup-to-drop-off lead seconds for the JWT-subject driver. */
+  driverSummary: (accessToken: string) =>
+    request<DriverSummary>(`/driver/summary`, { headers: bearer(accessToken) }),
   /** Driver-owned forward edges: preparing→delivering→completed. */
   setDriverOrderStatus: (accessToken: string, orderId: string, status: OrderStatus) =>
     request<Order>(`/driver/orders/${orderId}/status?status=${status}`, {

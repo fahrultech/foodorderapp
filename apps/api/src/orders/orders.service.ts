@@ -860,6 +860,53 @@ export class OrdersService {
   }
 
   /**
+   * Driver daily summary (Phase 18, Product loop): TODAY's delivered jobs
+   * for the JWT subject only — count, revenue in integer cents, and the
+   * average accept-to-complete lead time (deliveringAt -> completedAt, the
+   * driver's own two edges; the order entity carries no assignment stamp).
+   *
+   * Money rules mirror the owner digest (session 147): COMPLETED status only,
+   * SUM(totalCents), integers end to end; a row whose completedAt is NULL is
+   * excluded by the window predicate itself. The day window is server-local
+   * calendar midnight to next (same date-ctor idiom as digestWindow — NOT
+   * +86_400_000 ms — so a DST host still closes correctly).
+   *
+   * ONE join-free aggregate (session 144: QueryBuilders never ride the eager
+   * `items` relation; EXTRACT(EPOCH) arrives as a decimal string, AVG is
+   * NULL when no completed row has a deliveringAt).
+   */
+  async driverSummary(driverId: string, now: Date = new Date()) {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+    const raw = await this.orders
+      .createQueryBuilder('o')
+      .select('COUNT(1)', 'jobs')
+      .addSelect('COALESCE(SUM(o.totalCents), 0)', 'revenueCents')
+      .addSelect(
+        'AVG(CASE WHEN o.deliveringAt IS NOT NULL THEN EXTRACT(EPOCH FROM (o.completedAt - o.deliveringAt)) END)',
+        'avgLeadSec',
+      )
+      .where('o.driverId = :driverId', { driverId })
+      .andWhere('o.status = :completedStatus', { completedStatus: OrderStatus.COMPLETED })
+      .andWhere('o.completedAt >= :dayStart AND o.completedAt < :dayEnd', {
+        dayStart: start,
+        dayEnd: end,
+      })
+      .getRawOne<{ jobs: string; revenueCents: string; avgLeadSec: string | null }>();
+
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const avg = raw?.avgLeadSec == null ? null : Math.round(Number(raw.avgLeadSec));
+    return {
+      date: `${y}-${m}-${d}`,
+      deliveredJobs: Number(raw?.jobs) || 0,
+      revenueCents: Number(raw?.revenueCents) || 0,
+      avgLeadSec: avg !== null && Number.isFinite(avg) ? avg : null,
+    };
+  }
+
+  /**
    * Owner-facing orders inbox for one restaurant (Phase 2 portal). Scoping is
    * enforced server-side: only the restaurant's owner may list its orders
    * (admins bypass). An unknown/garbage id is 404; someone else's restaurant

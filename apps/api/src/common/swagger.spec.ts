@@ -27,6 +27,7 @@ import { MenuOptionService } from '../menu/menu-option.service';
 import { OrdersController } from '../orders/orders.controller';
 import { RestaurantOrdersController } from '../orders/restaurant-orders.controller';
 import { DriverOrdersController } from '../orders/driver-orders.controller';
+import { DriverSummaryController } from '../orders/driver-summary.controller';
 import { OrdersService } from '../orders/orders.service';
 import { OrderEventsService } from '../orders/order-events.service';
 import { PromosController } from '../promos/promos.controller';
@@ -75,6 +76,7 @@ const CONTROLLERS = [
   OrdersController,
   RestaurantOrdersController,
   DriverOrdersController,
+  DriverSummaryController,
   PromosController,
   PromosAdminController,
   RestaurantsController,
@@ -220,6 +222,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}/orders/stream', 'get'],
       ['/driver/orders', 'get'],
       ['/driver/orders/{id}/status', 'patch'],
+      ['/driver/summary', 'get'],
       ['/restaurants/{id}/reviews', 'get'],
       ['/reviews', 'post'],
       ['/reviews/my', 'get'],
@@ -280,6 +283,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch'],
       ['/driver/orders', 'get'],
       ['/driver/orders/{id}/status', 'patch'],
+      ['/driver/summary', 'get'],
       ['/reviews', 'post'],
       ['/reviews/{id}/reply', 'patch'],
       ['/reviews/{id}/reply', 'delete'],
@@ -448,6 +452,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}/orders/stream', 'get', 200, 'sse'],
       ['/driver/orders', 'get', 200, 'ref:PaginatedOrdersResponse'],
       ['/driver/orders/{id}/status', 'patch', 200, 'ref:OrderResponse'],
+      ['/driver/summary', 'get', 200, 'ref:DriverSummaryResponse'],
       ['/restaurants/{id}/reviews', 'get', 200, 'ref:ReviewFeedResponse'],
       ['/reviews', 'post', 201, 'ref:ReviewWriteResponse'],
       ['/reviews/my', 'get', 200, 'ref:ReviewListResponse'],
@@ -474,7 +479,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}/usages', 'get', 200, 'ref:PromoUsageListResponse'],
       ['/search', 'get', 200, 'ref:SearchResultsResponse'],
     ];
-    expect(SUCCESS.length).toBe(81);
+    expect(SUCCESS.length).toBe(82);
     for (const [path, method, code, kind] of SUCCESS) {
       const res = doc.paths[P(path)]?.[method]?.responses?.[String(code)];
       if (!res) throw new Error(`${method} ${path}: no ${code} response documented`);
@@ -551,6 +556,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}/orders/stream', 'get', [400, 401, 403, 404]],
       ['/driver/orders', 'get', [400, 401, 403]],
       ['/driver/orders/{id}/status', 'patch', [400, 401, 403, 404]],
+      ['/driver/summary', 'get', [401, 403]],
       ['/restaurants/{id}/reviews', 'get', [400, 404]],
       ['/reviews', 'post', [400, 401, 404, 409]],
       ['/reviews/my', 'get', [401]],

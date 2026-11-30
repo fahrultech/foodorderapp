@@ -477,6 +477,10 @@ async function main() {
       customerName: 'Sinta Dewi', contactPhone: '+62 855 5555 6666',
       contactEmail: 'sinta.dewi@example.com',
       deliveryAddress: 'Jl. Merdeka No. 7, Jakarta', lines: [[0, 2], [4, 1]],
+      // Phase 18: the demo driver's ONE delivered job of the day, so a fresh
+      // seed makes /driver/summary honest and non-empty: 1 job, 4400 cents
+      // (2x1800 + 500 + 300 fee, no promo), deliveringAt->completedAt = 20 min.
+      driverId: demoDriver.id,
     },
     {
       slug: 'seoul-street', code: 'FO-SEED5', status: OrderStatus.PENDING,

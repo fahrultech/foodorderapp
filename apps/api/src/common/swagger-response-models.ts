@@ -1014,6 +1014,30 @@ export class OwnerAnalyticsResponse {
   hourly: OwnerAnalyticsHourResponse[];
 }
 
+/**
+ * Driver daily summary (GET /driver/summary) — TODAY's server-local window,
+ * scoped strictly to the JWT subject. Money stays integer cents (owner-digest
+ * rules: COMPLETED only, SUM(totalCents)).
+ */
+export class DriverSummaryResponse {
+  @ApiProperty({ type: 'string', description: 'Covered local day, YYYY-MM-DD.' })
+  date: string;
+
+  @ApiProperty({ type: 'integer', minimum: 0, description: 'Orders this driver completed during the day.' })
+  deliveredJobs: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0, description: 'Sum of totalCents across those completed orders.' })
+  revenueCents: number;
+
+  @ApiProperty({
+    type: 'integer',
+    nullable: true,
+    minimum: 0,
+    description: 'Average deliveringAt->completedAt lead time in whole seconds; null when no completed row carries a deliveringAt.',
+  })
+  avgLeadSec: number | null;
+}
+
 export class NextStatusesResponse {
   @ApiProperty({
     enum: OrderStatus,

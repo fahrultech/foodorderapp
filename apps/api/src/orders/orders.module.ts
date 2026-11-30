@@ -10,6 +10,7 @@ import { RealtimeGateway } from './realtime.gateway';
 import { OrdersController } from './orders.controller';
 import { RestaurantOrdersController } from './restaurant-orders.controller';
 import { DriverOrdersController } from './driver-orders.controller';
+import { DriverSummaryController } from './driver-summary.controller';
 import { MenuModule } from '../menu/menu.module';
 import { RestaurantsModule } from '../restaurants/restaurants.module';
 import { AuthModule } from '../auth/auth.module';
@@ -27,7 +28,7 @@ import { DriverOnlyGuard } from '../common/driver-only.guard';
     UsersModule,
   ],
   providers: [OrdersService, OrderEventsService, RealtimeGateway, DriverOnlyGuard],
-  controllers: [OrdersController, RestaurantOrdersController, DriverOrdersController],
+  controllers: [OrdersController, RestaurantOrdersController, DriverOrdersController, DriverSummaryController],
   exports: [OrdersService, OrderEventsService],
 })
 export class OrdersModule {}

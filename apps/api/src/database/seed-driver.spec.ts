@@ -8,5 +8,8 @@ describe('database seed — demo driver fixture', () => {
     expect(source).toContain('role: UserRole.DRIVER');
     expect(source).toContain("code: 'FO-SEED3'");
     expect(source).toContain('driverId: demoDriver.id');
+    // Phase 18: the COMPLETED demo job that makes GET /driver/summary answer
+    // a non-empty economics card on a fresh seed (FO-SEED4, 4400 cents, 20 min).
+    expect(source).toMatch(/code: 'FO-SEED4'[\s\S]*?driverId: demoDriver\.id/);
   });
 });

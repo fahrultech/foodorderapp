@@ -259,3 +259,143 @@ describe('OrdersService.setStatusForDriver', () => {
     expect(h.findOne).not.toHaveBeenCalled();
   });
 });
+
+// --- Phase 18 Product: driver daily summary ---------------------------------
+
+/** Tx-faithful QB fake: predicates merge across where/andWhere, and the
+ *  raw row is COMPUTED from the same rows the SQL would see — COUNT over the
+ *  filtered set, SUM(totalCents), AVG of the deliveringAt->completedAt epoch
+ *  delta with the NULL-deliveringAt row excluded by the CASE (AVG skips NULL).
+ *  Everything arrives as pg returns it: decimal/numeric AGGREGATES AS STRINGS,
+ *  AVG as NULL when no row survives the CASE. */
+function buildSummary(rows: Order[]) {
+  const sqlLog: string[] = [];
+  const createQueryBuilder = jest.fn(() => {
+    const params: Record<string, any> = {};
+    const qb: any = {
+      select: jest.fn((sql: string) => (sqlLog.push(sql), qb)),
+      addSelect: jest.fn((sql: string) => (sqlLog.push(sql), qb)),
+      where: jest.fn((_sql: string, p: any) => {
+        sqlLog.push(_sql);
+        Object.assign(params, p);
+        return qb;
+      }),
+      andWhere: jest.fn((_sql: string, p: any) => {
+        sqlLog.push(_sql);
+        Object.assign(params, p);
+        return qb;
+      }),
+      getRawOne: jest.fn(async () => {
+        const matched = rows.filter(
+          (row) =>
+            row.driverId === params.driverId &&
+            row.status === params.completedStatus &&
+            row.completedAt !== null &&
+            row.completedAt >= params.dayStart &&
+            row.completedAt < params.dayEnd,
+        );
+        const leads = matched
+          .filter((row) => row.deliveringAt !== null)
+          .map((row) => (row.completedAt!.getTime() - row.deliveringAt!.getTime()) / 1000);
+        return {
+          jobs: String(matched.length),
+          revenueCents: String(
+            matched.reduce((sum, row) => sum + row.totalCents, 0),
+          ),
+          avgLeadSec: leads.length
+            ? (leads.reduce((a, b) => a + b, 0) / leads.length).toFixed(6)
+            : null,
+        };
+      }),
+    };
+    return qb;
+  });
+  const repo = {
+    createQueryBuilder,
+    findOne: jest.fn(),
+    find: jest.fn(),
+    save: jest.fn(),
+  } as unknown as Repository<Order>;
+  const service = new OrdersService(
+    repo,
+    {} as MenuService,
+    {} as RestaurantsService,
+    {} as OrderEventsService,
+    undefined as any,
+    undefined as any,
+    undefined,
+    undefined,
+    undefined as any,
+  );
+  return { service, createQueryBuilder, sqlLog };
+}
+
+const LOCAL_NOON = new Date(2026, 10, 30, 12, 0, 0, 0); // this year, this month, the 30th
+
+describe('OrdersService.driverSummary', () => {
+  it('aggregates ONLY my completed orders inside the local-day window, integers end to end', async () => {
+    const mine = {
+      driverId: DRIVER_ID,
+      status: OrderStatus.COMPLETED,
+      completedAt: new Date(2026, 10, 30, 9, 30, 0),
+      deliveringAt: new Date(2026, 10, 30, 9, 10, 0),
+      totalCents: 4400,
+    };
+    const h = buildSummary([
+      order(mine as any),
+      // yesterday 23:59:59.999 local — must fall OUT (window is TODAY only)
+      order({ ...mine, completedAt: new Date(2026, 10, 29, 23, 59, 59, 999), code: 'FO-OLD' } as any),
+      // other driver, same day
+      order({ ...mine, driverId: OTHER_DRIVER_ID, code: 'FO-OTHER' } as any),
+      // mine but still delivering (not COMPLETED)
+      order({ ...mine, status: OrderStatus.DELIVERING, code: 'FO-LIVE' } as any),
+      // mine, completed at exactly NEXT local midnight — half-open end
+      order({ ...mine, completedAt: new Date(2026, 10, 31, 0, 0, 0, 0), code: 'FO-EDGE' } as any),
+      // second job today WITHOUT deliveringAt (legacy shape): counts + pays,
+      // excluded from the AVG by the CASE
+      order({ ...mine, deliveringAt: null, completedAt: new Date(2026, 10, 30, 10, 0, 0), totalCents: 1000, code: 'FO-NODEL' } as any),
+    ]);
+    const out = await h.service.driverSummary(DRIVER_ID, LOCAL_NOON);
+    expect(out).toEqual({
+      date: '2026-11-30',
+      deliveredJobs: 2,
+      revenueCents: 5400,
+      avgLeadSec: 1200, // ONLY the deliveringAt-carrying row feeds the mean
+    });
+    // The window came from the DATE CTORS of `now` (local midnight -> next),
+    // not ms arithmetic: the 29th 23:59:59.999 row was excluded.
+    expect(out.deliveredJobs).toBe(2);
+  });
+
+  it('answers a zero-state shape when no job was delivered today', async () => {
+    const h = buildSummary([order({ driverId: DRIVER_ID })]);
+    const out = await h.service.driverSummary(DRIVER_ID, LOCAL_NOON);
+    expect(out).toEqual({ date: '2026-11-30', deliveredJobs: 0, revenueCents: 0, avgLeadSec: null });
+  });
+
+  it('returns NULL avgLeadSec when no completed row carries a deliveringAt', async () => {
+    const h = buildSummary([
+      order({
+        driverId: DRIVER_ID,
+        status: OrderStatus.COMPLETED,
+        completedAt: new Date(2026, 10, 30, 8, 0, 0),
+        deliveringAt: null,
+        totalCents: 900,
+      } as any),
+    ]);
+    const out = await h.service.driverSummary(DRIVER_ID, LOCAL_NOON);
+    expect(out).toEqual({ date: '2026-11-30', deliveredJobs: 1, revenueCents: 900, avgLeadSec: null });
+  });
+
+  it('pins the aggregate as ONE join-free statement with the bound enum literal', async () => {
+    const h = buildSummary([]);
+    await h.service.driverSummary(DRIVER_ID, LOCAL_NOON);
+    expect(h.createQueryBuilder).toHaveBeenCalledTimes(1);
+    const sql = h.sqlLog.join(' | ');
+    expect(sql).not.toMatch(/JOIN/i);
+    expect(sql).toMatch(/EXTRACT\(EPOCH FROM/i);
+    expect(sql).toMatch(/CASE WHEN o\.deliveringAt IS NOT NULL/i);
+    // Enum rides as a BOUND param (never inlined), matching countOrders' dialect.
+    expect(sql).toMatch(/o\.status = :completedStatus/);
+  });
+});

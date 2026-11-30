@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '@/lib/auth';
-import { api, type DriverOrdersPage, type Order, type OrderStatus } from '@/lib/api';
+import { api, formatPrice, type DriverOrdersPage, type DriverSummary, type Order, type OrderStatus } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
 import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS, pollIsStaleVsAction } from '@/lib/live-sync';
 import { useOrderFeed } from '@/lib/use-order-feed';
@@ -39,6 +39,11 @@ export default function DriverPage() {
   const tc = useTranslations('Portal');
   const isDriver = user?.role === 'driver';
   const [page, setPage] = useState<DriverOrdersPage | null>(null);
+  // Phase 18: today's economics strip. Auxiliary by design — a failed
+  // summary NEVER blanks or gates the list (the loadFailed contract below
+  // belongs to the inbox alone).
+  const [summary, setSummary] = useState<DriverSummary | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Session 91 states audit: a FAILED inbox load must never render the
@@ -87,9 +92,26 @@ export default function DriverPage() {
     [status, isDriver, getAccessToken, logout],
   );
 
+  const fetchSummary = useCallback(async () => {
+    if (status !== 'signedIn' || !isDriver) return;
+    const result = await authedCall(getAccessToken, logout, (token) =>
+      api.driverSummary(token),
+    );
+    if (result.ok) {
+      setSummary(result.data);
+      setSummaryError(null);
+    } else if (result.kind === 'error') {
+      setSummaryError(result.message);
+    }
+  }, [status, isDriver, getAccessToken, logout]);
+
   useEffect(() => {
     void fetchOrders('full');
   }, [fetchOrders]);
+
+  useEffect(() => {
+    void fetchSummary();
+  }, [fetchSummary]);
 
   const requestSync = useCallback(() => {
     if (syncTimerRef.current != null) window.clearTimeout(syncTimerRef.current);
@@ -160,6 +182,7 @@ export default function DriverPage() {
           : current,
       );
       lastActionAtRef.current = Date.now();
+      void fetchSummary();
     } else if (result.kind === 'error') {
       setError(tc('actionFailedPlain', { label: tc(next.labelKey), message: result.message }));
     }
@@ -212,9 +235,35 @@ export default function DriverPage() {
           >
             {live ? (wsUp ? tc('pillPush') : tc('pillPolling')) : tc('pillPaused')}
           </button>
-          <button type="button" onClick={() => void fetchOrders('full')} data-testid="driver-refresh" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">{tc('refresh')}</button>
+          <button type="button" onClick={() => { void fetchOrders('full'); void fetchSummary(); }} data-testid="driver-refresh" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">{tc('refresh')}</button>
         </div>
       </div>
+
+      {summary ? (
+        <section data-testid="driver-summary" className="mt-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm" aria-label={tc('driverSummaryLabel')}>
+          <p className="text-xs font-bold uppercase tracking-wide text-stone-500">{tc('driverSummaryLabel')}</p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-3">
+            <div>
+              <p className="text-xs font-semibold text-stone-500">{tc('driverSummaryJobs')}</p>
+              <p data-testid="driver-summary-jobs" className="mt-0.5 text-2xl font-extrabold text-stone-900">{summary.deliveredJobs}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-stone-500">{tc('driverSummaryRevenue')}</p>
+              <p data-testid="driver-summary-revenue" className="mt-0.5 text-2xl font-extrabold text-stone-900">{formatPrice(summary.revenueCents)}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-stone-500">{tc('driverSummaryLead')}</p>
+              <p data-testid="driver-summary-lead" className="mt-0.5 text-2xl font-extrabold text-stone-900">
+                {summary.avgLeadSec === null
+                  ? tc('driverSummaryLeadNa')
+                  : tc('driverSummaryLeadValue', { minutes: Math.round(summary.avgLeadSec / 60) })}
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : summaryError ? (
+        <p data-testid="driver-summary-error" className="mt-3 text-xs font-semibold text-amber-700" role="status">{tc('driverSummaryFailed', { message: summaryError })}</p>
+      ) : null}
 
       {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700" role="alert">{error}</p>}
       {syncIssue && <p className="mt-3 text-xs font-semibold text-amber-700" role="status">{t('syncIssueList', { message: syncIssue })}</p>}

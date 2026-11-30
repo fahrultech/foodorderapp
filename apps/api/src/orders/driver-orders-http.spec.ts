@@ -6,6 +6,7 @@ import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { RestaurantOrdersController } from './restaurant-orders.controller';
 import { DriverOrdersController } from './driver-orders.controller';
+import { DriverSummaryController } from './driver-summary.controller';
 import { OrdersService } from './orders.service';
 import { OrderEventsService } from './order-events.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
@@ -65,11 +66,12 @@ async function boot() {
     })),
     findForDriver: jest.fn(async () => ({ items: [], total: 0, page: 1, limit: 20 })),
     setStatusForDriver: jest.fn(async (id, status) => ({ id, status })),
+    driverSummary: jest.fn(async () => ({ date: '2026-11-30', deliveredJobs: 1, revenueCents: 4400, avgLeadSec: 1200 })),
     assertStreamAccess: jest.fn(),
   } as unknown as OrdersService;
   const moduleRef = await Test.createTestingModule({
     imports: [JwtModule.register({ secret: JWT_TEST })],
-    controllers: [RestaurantOrdersController, DriverOrdersController],
+    controllers: [RestaurantOrdersController, DriverOrdersController, DriverSummaryController],
     providers: [
       JwtAuthGuard,
       RolesGuard,
@@ -92,6 +94,7 @@ async function boot() {
       assignDriverForRestaurant: jest.Mock;
       findForDriver: jest.Mock;
       setStatusForDriver: jest.Mock;
+      driverSummary: jest.Mock;
     },
     owner: await token(OWNER_ID, UserRole.OWNER),
     driver: await token(DRIVER_ID, UserRole.DRIVER),
@@ -183,6 +186,24 @@ describe('driver assignment + driver order HTTP surface', () => {
       DRIVER_ID,
       undefined,
     );
+  });
+
+  it('driver summary answers the aggregate for the JWT subject only', async () => {
+    const res = await request(h.app, 'GET', '/api/driver/summary', h.driver);
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.json).toEqual({ date: '2026-11-30', deliveredJobs: 1, revenueCents: 4400, avgLeadSec: 1200 });
+    expect(h.service.driverSummary).toHaveBeenCalledTimes(1);
+    expect(h.service.driverSummary).toHaveBeenCalledWith(DRIVER_ID);
+  });
+
+  it('driver summary rejects anonymous and every non-DRIVER role (ADMIN does not bypass)', async () => {
+    for (const token of [undefined, h.owner, h.admin, h.customer]) {
+      const res = await request(h.app, 'GET', '/api/driver/summary', token);
+      expect(res.status).toBe(token ? HttpStatus.FORBIDDEN : HttpStatus.UNAUTHORIZED);
+      if (token) expect(res.json.error.code).toBe('FORBIDDEN');
+      else expect(res.json.error.code).toBe('UNAUTHORIZED');
+    }
+    expect(h.service.driverSummary).not.toHaveBeenCalled();
   });
 
   it('driver routes reject non-driver roles, malformed UUIDs, and junk statuses before service', async () => {
