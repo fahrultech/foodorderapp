@@ -30,6 +30,19 @@ never will — destructive traffic stays in its own scenario (below).
   Content-Length on the capture — that header is the honest wire-size
   signal (k6 decompresses at the JS layer).
 
+- `ops/load-test-private-replay.js` — the AUTHENTICATED private-read
+  replay scenario (session 152, Phase 18 #2): per-VU signup, then two
+  bearer captures (`/users/me/favorites`, `/reviews/my` — the exact
+  privateCacheTargetOf whitelist, drift-pinned in the contract test)
+  followed by two `If-None-Match` replays each, which MUST be 304 with
+  zero body bytes. The arm collapses BYTES, not SQL (the handler runs on
+  every leg — the honest contract), so the run measures the browser-side
+  revalidation economy: with REPLAYS_PER_ITERATION=2 the steady-state
+  shape is exactly 2 full bodies per 4 collapsed ones per iteration
+  (`private_full` / `private_304` counters). Read-only; aborts loudly if
+  the captures answer without a strong ETag + `Cache-Control: private,
+  no-cache` (e.g. `HTTP_CACHE_TTL_SEC=0` turns both cache arms off).
+
 - `ops/load-test-write.js` — the WRITE LADDER over the cached+compressed
   stack (session 121, Phase 12): anonymous cache-whitelisted browse GET ->
   signup -> order create -> payment intent -> capture -> receipt. Contracts:
@@ -60,6 +73,7 @@ With k6 installed:
 BASE_URL=http://127.0.0.1:4000/api PROFILE=smoke k6 run ops/load-test.js
 BASE_URL=http://127.0.0.1:4000/api PROFILE=load k6 run ops/load-test.js
 BASE_URL=http://127.0.0.1:4000/api PROFILE=smoke k6 run ops/load-test-conditional.js
+BASE_URL=http://127.0.0.1:4000/api PROFILE=smoke k6 run ops/load-test-private-replay.js   # per-VU signup -> bearer replay
 BASE_URL=http://127.0.0.1:4000/api RUN_TAG=k128demo PROFILE=smoke k6 run ops/load-test-mixed.js  # RUN_TAG required (lowercase alnum)
 BASE_URL=http://127.0.0.1:4100/api PROFILE=smoke k6 run ops/load-test-write.js   # scratch rig!
 ```

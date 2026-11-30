@@ -974,12 +974,19 @@
   gained FO-SEED4 as the demo driver's delivered job so the card is
   non-empty on a fresh seed; 114 suites/1724 tests, live smoke 26/26,
   e2e 151/151 green.)
-- [ ] Perf: authenticated private-read caching audit — /users/me/favorites
+- [x] Perf: authenticated private-read caching audit — /users/me/favorites
   and /reviews/my answer identical bytes between writes but ship
   uncacheable today; decide `private + ETag` per route (cacheTargetOf
   extension rules from sessions 103/125), measure the 304 collapse with
   an authed k6 replay leg, and pin the invalidation contract so a write
-  can never serve a stale heart list.
+  can never serve a stale heart list. (2026-11-30, session 152; decided
+  STORE-FREE revalidation — strong ETag over live bytes +
+  `private, no-cache`, invalidation-true-by-construction (no version
+  table, no per-identity store); third `revalidations` arm, `eligible`
+  denominator kept pure; 10 specs, live smoke 31/31 incl. write-leg +
+  cross-identity + query-logger handler proof; k6
+  `load-test-private-replay.js` 268x304/134x200 exact 2:1, contract
+  drift-pinned against the whitelist source.)
 - [ ] Ops: slow-statement capture — sample long statements
   (`log_min_duration_sample`) into an `ops/` report the alert-scan can
   consume; first-class the three session-150 plans as the regression

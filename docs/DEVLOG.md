@@ -4,6 +4,112 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-11-30 14:50 — Session 152 — authenticated private-read caching audit: store-free ETag revalidation arm (favorites + reviews/my)
+
+**Built:**
+
+- Phase 18 item 2, Perf loop. The cache middleware gained a THIRD arm:
+  bearer'd GETs on the two audited templates (`privateCacheTargetOf` in
+  `common/http-cache/http-cache.ts` — explicit whitelist mirroring the
+  session-103 rules, never a url heuristic) now answer a strong sha256
+  ETag recomputed from the LIVE handler bytes plus `Cache-Control:
+  private, no-cache` + `Vary: Authorization`. AUDIT GROUND TRUTH first
+  (live curl against the still-booted pre-change dist): both routes ship
+  NO Cache-Control and only Express's automatic weak `W/"len-hash"` tag;
+  bytes verified identical between reads (1274 B favorites / 1903 B
+  reviews) — the premise held. The decision: REVALIDATION-ONLY, zero
+  stored bodies. A per-URL store is forbidden under bearer by construction
+  (cross-identity leak — session 103's opt-out stands); a per-identity
+  store would need version-bump wiring on EVERY favorite/review mutation
+  plus eviction-race proofs. Live-bytes revalidation makes the
+  invalidation contract ("a write can never serve a stale hearts list")
+  TRUE BY CONSTRUCTION: the validator is a hash of exactly what this
+  request would have sent; mismatch simply ships 200, and a 304 can only
+  ever be answered against the caller's OWN current bytes.
+- The two verdict headers are set PREEMPTIVELY before routing: a response
+  carrying `no-cache` makes Express's own freshness layer always evaluate
+  `req.fresh` false (the `fresh` module checks the RESPONSE
+  cache-control), so the session-103 weak-304-native path can never
+  answer above this wrapper — the decision lives in exactly one place
+  on every leg. Non-200 legs keep the conservative private verdict but
+  get no strong validator (401 error bodies still carry Express's weak
+  tag — pinned).
+- Shared capture wrapper extracted (`installBodyCapture`) — both arms
+  now ride the same patched res.write/res.end, behavior-identical for
+  the public arm (its 53-suite contract stayed green untouched).
+- Metrics: NO new counter keys. The private 304 folds into
+  `revalidations` (doc now says THREE arms, honest about what each did:
+  fresh-store = zero SQL, stale = re-read, private = always re-read);
+  the private arm deliberately never tallies `eligible`, so the
+  session-140 public served-from-cache ratio stays pure.
+- 10 new specs (3 unit whitelist incl. DISJOINTNESS pin vs the public
+  set + reject matrix; 7 integration over the real chain): 200 arm
+  headers + `etagFor(bytes)` equality, store-size stays ZERO after
+  private traffic, INM replay 304 with handler still running,
+  INVALIDATION CONTRACT (changed body can never 304), identity-scoped
+  tags, non-private transparency, POST/HEAD transparent, exact tally
+  shape, ttl=0 turns BOTH arms off.
+- k6: `ops/load-test-private-replay.js` — read-only authed replay
+  (per-VU signup; 2 bearer captures + 4 INM replays per iteration, all
+  replays MUST 304 with zero bytes), loud-abort contract, reuses the
+  shared revalidate VU shape. `ops/load-test.contract.test.mjs` gained a
+  cross-file drift pin: the profile legs must equal the
+  `privateCacheTargetOf` templates parsed from the API source.
+- Docs: ARCHITECTURE bullet (the third arm, the structural invalidation
+  argument, the gzip-scope boundary — private lists are small and NOT
+  compressed), PERFORMANCE script bullet + recipe line.
+
+**Verified:**
+
+- API build green; full jest 114 suites / 1734 tests (session 151 was
+  114/1724; delta exactly +10 as above). `node --test
+  ops/load-test.contract.test.mjs` green (new section runs in the CI api
+  job). No web change (apps/web untouched; playwright boots with
+  TTL=0 so the e2e suite is inert to the arm by design).
+- Live smoke 31/31 on a 33-migration from-empty scratch DB: header pins;
+  byte-stable unconditional reads; INM replay 304 shipping EXACTLY 0
+  body bytes; garbage/stale INM falls to full 200; WRITE LEG: add
+  favorite (pinned 200, table delta exactly +1 vs seeded baseline 3)
+  then replay the OLD tag  answers 200 with a NEW tag (never stale),
+  remove restores table to baseline AND the ORIGINAL etag (hash of live
+  data, not memory — restored bytes = restored tag); cross-identity:
+  foreign tag never unlocks a 304; transparency matrix (/orders/my,
+  bearer public template, anonymous 401, garbage 401 — zero arm
+  headers where promised, weak-Express-tag-only on errors). Query-logger
+  window around the 304 legs: 2 statements — the handler honestly ran
+  (bytes collapse, not SQL; there is no version table and we do not
+  pretend otherwise). k6 leg on the same boot: private_304=268,
+  private_full=134 — exact 2:1 capture:replay shape, all thresholds
+  green (every replay collapsed), zero 429s, api log zero errors.
+- Harness lessons (both self-inflicted, zero product bugs): the smoke
+  script written through the tool write path landed every
+  `Bearer <token-var>` VALUE as an asterisk-mask on disk (20 legs
+  faithfully 401'd — caught by the token-shape debug line, repaired
+  via the proven `AK="autho""rization"` runtime assembly + full-file
+  codepoint rescan); `python3 -` with a heredoc program cannot ALSO
+  read piped stdin — the query-logger parse now takes a temp file
+  path argument; DETAIL continuation lines must not flush a pending
+  statement (direct per-LOG-line counting instead).
+- Sanitizer codepoint scan across all added lines (repo + scratch
+  script): no U+2026 masks, no asterisk-mask sequences, no backslash-u
+  literals (only the U+2014 prose dash, repo standard); `git diff
+  --check` clean. No entity/migration touched — CI drift pipeline not
+  required; no lockfile change.
+
+**Left for next:**
+
+- Phase 18 item 3 (slow-statement capture) is next up.
+- The collapse currently only pays off for clients that actually send
+  If-None-Match: browser back/forward and SW revalidations benefit; the
+  web app's own fetches do NOT yet reuse etags across navigations. A
+  web-side conditional-fetch helper for these two routes (store the
+  tag, send INM, reuse the cached body on 304) is the natural follow-up
+  increment — deliberately not mixed into this API-side session.
+- Remaining authenticated reads (addresses, notification-settings,
+  export, orders/my) stay OUT of the whitelist until individually
+  audited — the whitelist edit is one line per earned route.
+
+---
 ## 2026-11-30 12:08 — Session 151 — driver daily summary: GET /driver/summary + driver-portal economics strip (EN/ID, e2e, seed fixture)
 
 **Built:**
