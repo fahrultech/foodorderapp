@@ -50,9 +50,19 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   size=768 npx jest --silent --maxWorkers=2` 114 suites / 1744 tests,
   delta 0 vs session 154.
 - Bundle budget gate on the fresh `next build`: all 7 pinned routes
-  within budget at +39..+42 B margin (uniform = the known local-vs-CI
-  phantom band; /favorites is not a pinned route and this change is
-  page-local), so no table adoption.
+  within budget locally at +39..+42 B margin — but the margin is the
+  local-vs-CI phantom, NOT CI headroom: the first CI run went RED
+  (+1..+3 B on the five enumerated rows; the orders pair truncated from
+  the annotation feed as usual). In-path stash/pop A/B isolated the
+  cause: UNIFORM +10 B across all seven routes — a page-local import
+  edge (StockBadge default + the Menu-namespace hook use on an unpinned
+  route) still reshuffles the shared chain layout (session-132 class).
+  Re-adopted the five enumerated rows to the failing run's exact CI
+  numbers and the two truncated rows to the run's local absolute plus
+  the observed offset band's TOP (+44, band measured +42..+44 on the
+  known legs) in docs/PERFORMANCE.md — lesson recorded: a web change
+  pays the A/B BEFORE claiming table safety, even when it only touches
+  an unpinned route.
 - Sanitizer scan: added lines and both touched files codepoint-clean
   for U+2026 masks, asterisk-mask sequences and literal backslash-u
   escapes; `git diff --check` clean.

@@ -712,13 +712,13 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 135955 |
-| `/restaurants/[id]` | 139027 |
-| `/cart` | 139491 |
-| `/checkout` | 142518 |
-| `/map` | 137194 |
-| `/orders/[id]` | 163872 |
-| `/orders/my` | 145104 |
+| `/` | 135956 |
+| `/restaurants/[id]` | 139030 |
+| `/cart` | 139494 |
+| `/checkout` | 142521 |
+| `/map` | 137197 |
+| `/orders/[id]` | 163876 |
+| `/orders/my` | 145108 |
 
 Session-149 adoption (server buy-again plan): IN-PATH stash/pop A/B measured
 a UNIFORM +47 B on all seven routes (the 3-key OrderAgain catalog addition
@@ -740,6 +740,18 @@ UNIFORM +18 B on all seven routes, reproduced identically across both arms
 (lib/api driverSummary method + 7 Portal catalog keys riding the shared
 chain — session-132 class, pre-funded whole per session-138/140). Adopted
 rows = prior CI-measured rows + 18 per the session-149 doctrine.
+Session-155 adoption (favorites grouping): the first CI gate on the change
+went RED (+1..+3 B) even though the edit was PAGE-LOCAL to an UNPINNED route.
+In-path stash/pop A/B proved the cause: UNIFORM +10 B on ALL seven routes —
+a new import edge (StockBadge default + Menu-namespace hook use) reshuffled
+the shared chain layout (session-132 class: the table is never page-local
+safe without the A/B, and a positive LOCAL margin on the table's rows is NOT
+evidence of CI headroom — the local-vs-CI phantom hides the sign). Adopted:
+the five enumerated rows to run 46413522203's exact CI numbers (measured
+budget-over +1 for `/`, +3 for the other four); the two TRUNCATED rows
+(session-132 feed limit again) to the failing run's local-absolute + the
+observed offset band's TOP (+42..+44 measured across the five known legs):
+orders/[id] 163832+44=163876, orders/my 145064+44=145108.
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run

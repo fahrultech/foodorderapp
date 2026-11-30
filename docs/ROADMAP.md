@@ -1036,8 +1036,10 @@
   (read-only/seed-safe): EN groups + counts + pills + disabled Add, EN
   honest empty, ID localized chrome (Habis / Tinggal N lagi / N
   hidangan); full e2e 154/154 green on a fresh re-seed, API build + jest
-  114 suites/1744 tests delta 0, bundle gate all 7 routes +39..42 B
-  margin, sanitizer scan clean.)
+  114 suites/1744 tests delta 0; CI bundle gate went red first-run
+  (page-local import edge rides the shared chain: uniform +10 B
+  in-path A/B), table re-adopted to the failing run's numbers,
+  sanitizer scan clean.)
 
 ## Phase 19 — Owner money truth, disk floors & tracking depth (opened 2026-11-30, Phase 18 exhausted; from the Product / Perf / Ops / UX / Test evergreen loops)
 
