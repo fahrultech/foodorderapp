@@ -964,11 +964,16 @@
 
 ## Phase 18 — Driver economics, private-read caching & upgrade truth (opened 2026-11-30, Phase 17 exhausted; from the Product / Perf / Ops / UX / Test evergreen loops)
 
-- [ ] Product: driver daily summary — delivered-job count, revenue in
+- [x] Product: driver daily summary — delivered-job count, revenue in
   integer cents, and average accept-to-complete lead time for TODAY's
   assignments via `GET /driver/summary` (scoped strictly to the JWT
   subject, mirror the owner-digest money rules), web driver-portal card
-  EN/ID + e2e.
+  EN/ID + e2e. (2026-11-30, session 151; "accept-to-complete" pinned as
+  deliveringAt→completedAt — the driver's own two edges, no assignment
+  stamp exists on the order; one join-free aggregate (1 stmt live); seed
+  gained FO-SEED4 as the demo driver's delivered job so the card is
+  non-empty on a fresh seed; 114 suites/1724 tests, live smoke 26/26,
+  e2e 151/151 green.)
 - [ ] Perf: authenticated private-read caching audit — /users/me/favorites
   and /reviews/my answer identical bytes between writes but ship
   uncacheable today; decide `private + ETag` per route (cacheTargetOf

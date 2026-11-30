@@ -698,13 +698,13 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 135937 |
-| `/restaurants/[id]` | 139009 |
-| `/cart` | 139473 |
-| `/checkout` | 142500 |
-| `/map` | 137176 |
-| `/orders/[id]` | 163854 |
-| `/orders/my` | 145086 |
+| `/` | 135955 |
+| `/restaurants/[id]` | 139027 |
+| `/cart` | 139491 |
+| `/checkout` | 142518 |
+| `/map` | 137194 |
+| `/orders/[id]` | 163872 |
+| `/orders/my` | 145104 |
 
 Session-149 adoption (server buy-again plan): IN-PATH stash/pop A/B measured
 a UNIFORM +47 B on all seven routes (the 3-key OrderAgain catalog addition
@@ -720,6 +720,12 @@ re-adopted to the run's CI number per session-145 (only the genuinely-over
 row moves; untouched rows keep their headroom). `/orders/[id]` fell off the
 (truncated) annotation feed but provably fits the uniform shift: local
 163804 + 48..50 <= budget 163854.
+
+Session-151 adoption (driver daily summary): IN-PATH stash/pop A/B measured a
+UNIFORM +18 B on all seven routes, reproduced identically across both arms
+(lib/api driverSummary method + 7 Portal catalog keys riding the shared
+chain — session-132 class, pre-funded whole per session-138/140). Adopted
+rows = prior CI-measured rows + 18 per the session-149 doctrine.
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run

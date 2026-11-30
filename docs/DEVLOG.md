@@ -4,6 +4,89 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-11-30 12:08 — Session 151 — driver daily summary: GET /driver/summary + driver-portal economics strip (EN/ID, e2e, seed fixture)
+
+**Built:**
+
+- Phase 18 opener, Product loop. `OrdersService.driverSummary(driverId, now)`
+  is ONE join-free QueryBuilder aggregate (COUNT(1) / COALESCE SUM(totalCents)
+  / AVG of EXTRACT(EPOCH FROM completedAt - deliveringAt) with a
+  `CASE WHEN deliveringAt IS NOT NULL` guard, session-144 doctrine):
+  delivered-job count, integer-cents revenue and average accept-to-complete
+  lead time for the CURRENT server-local day. "Accept-to-complete" pinned as
+  deliveringAt to completedAt — the driver's own two edges; the order entity
+  carries no assignment timestamp, inventing one was out of scope.
+- Money rules mirror the owner digest (session 147): COMPLETED status only,
+  SUM(totalCents), integers end to end; rows with NULL completedAt are
+  excluded by the half-open window predicate itself. Day bounds use the
+  date-ctor idiom (local midnight to NEXT midnight, not +86_400_000 ms).
+- `DriverSummaryController` at GET /api/driver/summary behind
+  JwtAuthGuard + DriverOnlyGuard (ADMIN does NOT bypass; scope is the JWT
+  subject, never a query input — zero query params, so the session-87
+  query-surface registry is untouched). Typed `DriverSummaryResponse`
+  swagger model; swagger.spec registered the controller in CONTROLLERS +
+  expected + bearer + SUCCESS (count pin 81 to 82) + ERRORS in one pass.
+- Seed fixture: FO-SEED4 (Warung, 2x Nasi Goreng 1800 + Es Teh 500 + 300
+  fee = 4400 cents, deliveringAt ago(25) to completedAt ago(5) = exactly
+  1200 s) is now assigned to the demo driver, so a fresh seed makes the
+  card honest and non-empty; seed-driver.spec pins the fixture. The change
+  consumes NO once-per-seed state: no new rows, no status moves.
+- Web: static economics strip on /driver (three cells: delivered jobs,
+  revenue via formatPrice, lead minutes with an honest "no data yet" arm)
+  — auxiliary by design: a failed summary fetch renders a small status
+  strip and NEVER gates or blanks the inbox (the loadFailed contract
+  belongs to the list alone); refetched on mount, on Refresh, and after
+  every successful driver status advance. Zero focusable elements added,
+  so the focus-skip-a11y tab pins are untouched. 7 new Portal keys EN/ID
+  (surgical text-line inserts; strict re-parse with duplicate-key veto and
+  EN/ID ICU-token parity proven programmatically).
+- e2e `driver-summary.spec.ts` (3 tests, READ-ONLY by design so
+  zz-driver-portal keeps FO-SEED3): API payload exact-equals the seeded
+  aggregate AND the card mirrors it ('$44.00', '20 min'); ADMIN 403
+  envelope; ID locale strip ('Pekerjaan selesai', '20 menit').
+
+**Verified:**
+
+- API build green; full jest 114 suites / 1724 tests (session 150 was
+  114/1718; delta is exactly +6: 4 service aggregate specs + 2 HTTP
+  surface specs). Service specs use a tx-faithful fake computing the
+  aggregate from the same rows the SQL sees and returning pg-shaped STRING
+  numerics (NULL AVG arm included); the no-join/CASE/enum-as-bound-param
+  statement shape is pinned.
+- Live smoke 26/26 on a 33-migration from-empty scratch DB: wire shape
+  exactly 4 keys; day-window proven LIVE (UPDATE the seeded row's
+  completedAt to yesterday -> jobs/revenue drop to 0/null, restore to
+  deliveringAt+20min -> back to 1/4400/1200); driver mark-delivered bump
+  via the real PATCH edges -> 2 jobs / 7700 cents / lead 600; query logger
+  window: EXACTLY 1 statement, join-free; order_status_audits delta
+  exactly 2 (summary reads wrote nothing); live docs-json carries the
+  /api/driver/summary GET with the DriverSummaryResponse $ref + bearer
+  security; admin overview + driver inbox unaffected. One smoke-script fix
+  mid-run: the bracketing marker SELECTs log into their own window (harness
+  bug, not product) — markers now excluded from the count.
+- Full e2e 151/151 green (148 -> 151) on fresh seed, config's default
+  reporters: the fixture-timing gate ran OK over this run's results.json.
+- Web build green. Bundle A/B (in-path stash/pop, both arms reproduced):
+  UNIFORM +18 B on all seven budget routes (lib/api method + Portal keys
+  ride the shared chain, session-132 class) — table pre-funded +18 x7 per
+  session-138/140, documented in PERFORMANCE.md.
+- Sanitizer codepoint scan across all added diff lines: no U+2026 masks,
+  no asterisk-mask sequences, no backslash-u literals (the only non-ASCII
+  in added lines is the U+2014 prose dash, repo standard); `git diff --check`
+  clean. No entity/migration touched, so the
+  CI drift pipeline was not required this session.
+
+**Left for next:**
+
+- Phase 18 item 2 (authenticated private-read caching audit) is next up.
+- The strip refetches only on driver-side transitions; an ADMIN/CUSTOMER
+  completing a driver-edges order (admin backdoor status write) leaves it
+  stale until the next mount/Refresh — a 15s silent poll companion or a
+  feed-triggered refetch would close that, deliberately not paid for now.
+- If a CI bundle gate lands red by a few bytes, re-adopt per session-145
+  (only genuinely-over rows).
+
+---
 ## 2026-11-30 09:55 — Session 150 — list-surface query-logger audit: three composite b-trees + join-free feed COUNT (live plans before/after)
 
 **Built:**
