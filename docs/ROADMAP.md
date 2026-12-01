@@ -1083,13 +1083,30 @@
   side-read contract verbatim (unavailable never pages — live-proven);
   jest 116/1798 (+10), clean-env ops node:test 39/39, live drill 28/28 on
   a 34-migration scratch DB with a 20M tmpfs mount.
-- [ ] UX: order tracking map — the tracking page shows a status timeline
+- [x] UX: order tracking map — the tracking page shows a status timeline
   but no delivery context; add a compact read-only Leaflet map (reuse
   the session-70 client-only chunk pattern, no clustering needed for one
   pin) plotting the restaurant and the drop-off address with the driver
   status badge, EN/ID chrome + a states-audit empty branch (no coords →
   honest note, never the offline card). No driver GPS today — static
   endpoints only.
+  ✅ 2026-12-01 session 159: SCOPED-DOWN honestly — the model has NO
+  drop-off coordinates anywhere (address book + order store free-text
+  snapshots; no geocoder), so the card plots the restaurant pin (rides
+  the receipt wire, ZERO extra API reads) + the drop-off as a TEXT line;
+  a second pin would be fabricated geography. Status badge = existing
+  short timeline words (no new status keys). New OrderRouteMap client-
+  only pair (session-70 pattern, async chunk off First Load), empty
+  branch for off-map restaurants (seeded Bowl House proves it live),
+  offline restore skips the card; 4 catalog keys x2 locales (EN/ID
+  e2e-proven), bundle table pre-funded +36 uniform / +1,417 receipt;
+  e2e tracking-map 3/3 green, full suite green x2 on fresh seed.
+  - [ ] Follow-up: drop-off PIN once the data model earns one — optional
+    `latitude`/`longitude` on `delivery_addresses` (class-validator DTO
+    bounds mirroring the restaurant CHECKs) + a coordinate snapshot
+    copied onto the order at create + map the new field on checkout;
+    the receipt card then plots both pins (fitBounds degenerate case =
+    session-70 single-pin idiom).
 - [ ] Test: flake-net — wire a bounded re-run policy for the three
   seed-absolute specs (admin/owner-analytics/zz-driver-portal) into the
   e2e job so a state-consuming failure re-seeds and retries ONCE, and

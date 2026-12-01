@@ -98,6 +98,20 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   the SSR card gates on the same wire truth, so a status flip surfaces
   via the live feed's router.refresh with zero client-chunk growth.
   Only the driver's FIRST name token ever leaves the API on this surface.
+- **The receipt route map plots restaurant truth only** (session 159,
+  `components/OrderRouteMap(.View).tsx`): the tracking page's compact
+  read-only Leaflet card reads the restaurant's nullable `latitude`/
+  `longitude` straight off the receipt wire (entity passthrough — ZERO
+  extra API reads) and mounts ONLY when both are numbers (session-70
+  `ssr:false` split, async chunk invisible to First Load). The drop-off is
+  a TEXT line, never a pin: address book and order store free-text
+  snapshots and NOTHING in the model carries drop-off coordinates — a
+  second pin would be fabricated geography (same doctrine excludes driver
+  GPS: static endpoints only). An off-map restaurant (null/null pin
+  columns, e.g. seeded Bowl House) renders the honest-note empty branch —
+  a data gap is never dressed as the offline-restore card, and the whole
+  card is skipped on the `offline` restore render (tiles need network;
+  Phase 15 static-receipt contract).
 - **Map pins are a coordinate PAIR** — `restaurants.latitude/longitude`
   (WGS84 decimal degrees, nullable, DB CHECKs `-90..90` / `-180..180` mirror
   the DTO bounds). The partner rule lives in `RestaurantsService`:

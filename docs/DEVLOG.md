@@ -4,6 +4,92 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-12-01 19:39 — Session 159 — tracking-page route map: receipt plots the restaurant pin straight off the existing wire (ZERO API reads) + a TEXT drop-off line — the two-pin reading of the roadmap was ground-truthed impossible (no drop-off coordinates exist anywhere in the model), so the map tells coordinate truth only; off-map restaurants get the honest-note branch, never the offline card
+
+**Built:**
+
+- Phase 19 item 4 (UX loop), WEB-ONLY increment — `git status` proves
+  zero `apps/api` files touched (jest baseline 116/1798 rides over),
+  zero entities/migrations/DTOs (drift gate n-a, swagger untouched).
+  PREMISE CHECK before writing: the roadmap's "plotting the restaurant
+  AND the drop-off address" cannot be a two-pin map — the address book
+  stores free-text, the order copies a TEXT snapshot, the city registry
+  carries no coordinates and there is no geocoder. A drop-off pin would
+  be fabricated geography; the card instead plots the restaurant pin
+  (the receipt's restaurant relation is entity passthrough — live-proved
+  `GET /orders/:id` already returns `latitude`/`longitude`, zero extra
+  SQL) and shows the drop-off as a text line. Follow-up item added to
+  the ROADMAP for a real drop-off pin once the model carries coords.
+- New `components/OrderRouteMap.tsx` + `OrderRouteMapView.tsx`: the
+  session-70 client-only pair (next/dynamic ssr:false, skeleton with
+  role=status; Leaflet's chunk is ASYNC and invisible to First Load per
+  the session-90 manifest truth). CircleMarker (SVG path, emerald ink,
+  white stroke — no image markers, no tile requests beyond static OSM
+  tiles; no driver GPS by design).
+- `ReceiptBody.tsx` route card: heading + compact status badge reusing
+  the EXISTING timeline short words (tl* keys — zero new status strings);
+  pin branch (map + 'From {name}' + drop-off line); honest-note empty
+  branch for null/absent coords (a data gap is never dressed as the
+  offline card); whole card skipped on the offline restore render
+  (tiles need network — Phase 15 static-receipt contract).
+- Catalog: FIVE new Order keys x EN/ID, surgical text inserts, strict
+  re-parse with duplicate-key veto + EN/ID key parity + ICU token match.
+  FIX SHIPPED AS PART OF THIS SESSION: the first cut reused
+  `Order.deliveringTo` for the map-card line and the FULL suite caught
+  it — shared specs walk the items-card line with
+  getByText('Delivering to:').locator('..') strict locators and found
+  TWO elements (guest-order-smoke:115, storefront-i18n-checkout-id:120
+  strict-mode violations). The map card got its OWN label
+  (routeMapDropOff) so the old string stays unique. Lesson: a receipt
+  must never duplicate an existing pinned label.
+- `lib/api.ts`: Order.restaurant type widened with latitude/longitude
+  (type-only, documents the passthrough).
+- e2e `tests/tracking-map.spec.ts` (3 tests): SSR-vs-hydration split
+  (raw HTML carries the card, never leaflet-interactive/tile URLs),
+  exactly ONE SVG pin, drop-off address text, EN badge 'Placed'; the
+  empty branch via a live-created guest order at the seeded off-map
+  Bowl House (the seed's only null/null pin — honest note, zero
+  .leaflet-container, zero offline banner); ID chrome ('Rute', 'Dari
+  Warung Nusantara', 'Diantar ke lokasi:', badge 'Dibuat', and the old
+  'Diantar ke:' stays count-1).
+- Docs: PERFORMANCE bundle table adopted up-front (+36 uniform / +1,417
+  receipt, see adoption note), ARCHITECTURE gained the route-map truth
+  bullet, ROADMAP ticked with the scope-down decision record.
+
+**Verified:**
+
+- apps/web `npm run build` green.
+- IN-PATH stash/pop A/B: UNIFORM +36 B on all seven budget rows
+  (messages shared-chain class) + page-local +1,417 B on
+  `/orders/[id]` (4-key tree); the post-fix rebuild (5th key) measured
+  BYTE-IDENTICAL untouched rows, +7 on the receipt. Two derivations of
+  the adoption agree to the byte (local + per-row phantom offsets
+  +42..44 = prior + 36). Local gate OK on all 7 rows.
+- Targeted e2e: tracking-map 3/3; post-fix combined rerun
+  (tracking-map + guest-order-smoke + storefront-i18n-checkout-id)
+  7/7.
+- FULL suite x2 on fresh seeds: 159/159 green each (156 → 159, +3).
+  Run 1 of the PREVIOUS batch showed 156/3 — the two strict-locator
+  collisions above plus admin 13-vs-10 orders, the last one PROVEN to
+  be the session-94 probe residue (targeted runs between the seed and
+  the suite consume the once-per-seed state; reseed + the admin pin
+  passed).
+- Sanitizer scan: 143 added lines + 3 untracked files codepoint-checked
+  for U+2026 / asterisk masks / backslash-u escapes — zero hits; git
+  diff --check clean.
+- No live smoke beyond the e2e trio: the increment touches ZERO API
+  code (the wire it rides on was curl-verified at session HEAD; the
+  restaurant-relation passthrough was read live on the dev DB receipt).
+
+**Left for next sessions:**
+
+- CI confirmation that the +36/+1,417 bundle adoption holds (one
+  documented re-adopt cycle if a CI number lands over).
+- Drop-off PIN once the address book carries coordinates (ROADMAP
+  follow-up under the ticked item).
+- Popup 'view menu' link from the pin — deliberately skipped to keep
+  the card read-only and compact.
+
 ## 2026-12-01 16:09 — Session 158 — disk-floor alert + size-based log-retention policy: ops/disk-usage.mjs probe, alert-scan merges `disk_usage` as the second host side-read (session-153 contract verbatim), LOGGING.md caps the PG log by SIZE (ground-truth: Debian's weekly policy was time-based, one busy week measured 141 MB raw)
 
 **Built:**
