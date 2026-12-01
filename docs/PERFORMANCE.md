@@ -762,6 +762,7 @@ seven routes (the messages-JSON shared-chain class of session-132/137/140).
 Pre-funded per session-138/140: every budget row +13 (local-adopted delta
 on the CI-measured rows); a CI re-measure of a few bytes is one documented
 re-adopt cycle if it lands.
+CONFIRMED GREEN first-try: CI run 46570223287 all five jobs success (bundle-budget +13 adoption held every route within budget, both PG15/PG16 drift checks zero, E2E 156 incl. zz-owner-payouts). No second re-adopt cycle was needed.
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run
