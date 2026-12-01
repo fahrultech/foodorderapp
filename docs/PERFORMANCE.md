@@ -716,13 +716,13 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 136005 |
-| `/restaurants/[id]` | 139079 |
-| `/cart` | 139543 |
-| `/checkout` | 142570 |
-| `/map` | 137246 |
-| `/orders/[id]` | 165312 |
-| `/orders/my` | 145157 |
+| `/` | 136010 |
+| `/restaurants/[id]` | 139084 |
+| `/cart` | 139548 |
+| `/checkout` | 142575 |
+| `/map` | 137250 |
+| `/orders/[id]` | 165317 |
+| `/orders/my` | 145162 |
 
 Session-149 adoption (server buy-again plan): IN-PATH stash/pop A/B measured
 a UNIFORM +47 B on all seven routes (the 3-key OrderAgain catalog addition
@@ -789,7 +789,22 @@ the single over row to this run's CI number 165312 (session-145 rule —
 untouched rows keep their exact-hit headroom). WEB GATE CONFIRMED GREEN
 on the re-adopt (run 46639779669 web job success; that run's E2E job
 flaked on a docs-only tree — the code-identical first run passed 159/159,
-local repeats x3 green).
+local repeats x3 green; the NEXT run 46641882318 E2E came back 159/159
+GREEN exactly as predicted for a retries:0 flake — the flake-net roadmap
+item owns the re-seed-retry policy this exposed).
+WOBBLE RE-ADOPT (run 46641882318): the SAME web content measured UNIFORM
++5 B on every enumerated route (webpack runtime hash flipped 10bd5a33->
+5e5ae0fe between runs 2 and 3, sizes identical — a byte-for-byte
+docs-only-diff CI run pair, session-120 wobble CLASS with a newly-proven
+mechanism: the build itself is not deterministic at the +/-5 B level
+across runners even with toolchain pins reported identical — node
+v22.23.5 zlib 1.3.1-e00f703 on both legs). Exact-hit rows have ZERO
+headroom against that wobble, so every row moves to run 46641882318's
+number (the five enumerated at their measured +5; the two order rows the
+TRUNCATED feed omitted — session-132 class — to their uniform-class
+projections 165312+5 and 145157+5). This is not re-measuring downward
+into a wobble — it adopts the TOP of the observed CI wobble band as
+headroom, per the session-155 band-top doctrine.
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run

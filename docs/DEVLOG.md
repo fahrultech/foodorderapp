@@ -93,7 +93,11 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   docs-only tree; the identical suite passed 159/159 on run
   46638596314 and locally x3) — job logs are auth-gated anonymously,
   so the culprit test name is not on record; this is precisely the
-  bounded re-seed-retry gap the open flake-net item targets.
+  bounded re-seed-retry gap the open flake-net item targets (and run
+  46641882318 then flipped the pair: E2E 159/159 GREEN, web gate RED at
+  UNIFORM +5 B on every route for the SAME web content — build-level
+  runner wobble, session-120 class, mechanism + band-top re-adopt
+  recorded in the PERFORMANCE session-159 note).
 - Drop-off PIN once the address book carries coordinates (ROADMAP
   follow-up under the ticked item).
 - Popup 'view menu' link from the pin — deliberately skipped to keep
