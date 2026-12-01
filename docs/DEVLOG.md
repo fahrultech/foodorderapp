@@ -97,7 +97,10 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   46641882318 then flipped the pair: E2E 159/159 GREEN, web gate RED at
   UNIFORM +5 B on every route for the SAME web content — build-level
   runner wobble, session-120 class, mechanism + band-top re-adopt
-  recorded in the PERFORMANCE session-159 note).
+  recorded in the PERFORMANCE session-159 note). FINAL STATE: run
+  46643134875 on the band-top adoption — ALL FIVE JOBS GREEN (API
+  116/1798 untouched, e2e 159/159, both drift gates zero, web bundle
+  gate inside the re-adopted budgets).
 - Drop-off PIN once the address book carries coordinates (ROADMAP
   follow-up under the ticked item).
 - Popup 'view menu' link from the pin — deliberately skipped to keep
