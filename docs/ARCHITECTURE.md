@@ -1064,6 +1064,19 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   deploys swap in a Redis-backed `RateLimitStore` behind the same interface
   (guard/decorators/response contract unchanged).
 
+- **Payout economics are admin-exclusive and private (session 156).**
+  `restaurants.commissionBps` is a `select:false` column: no default read —
+  public detail, lists, owner profile PATCH responses — ever carries it (the
+  live smoke pins the key's ABSENCE on GET /restaurants/:id). Minting ledger
+  rows (`POST /restaurants/:id/payouts/close`) and setting the rate
+  (`PATCH /restaurants/:id/payouts/commission`) are `@Roles(UserRole.ADMIN)`
+  routes, deliberately kept OUT of the owner-editable profile PATCH so an
+  owner can never zero their own commission. Owners READ only their own
+  ledger through the session-98 getOwned ladder (404 no-oracle / 403 foreign /
+  admin bypass). Each ledger row freezes its own money triangle at close
+  time — a later rate change can never rewrite history, and the append-only
+  shape (no update/delete route exists) keeps the ledger audit-grade.
+
 ## Auth (Phase 1)
 
 - **Access token**: JWT signed with `JWT_SECRET`, TTL `JWT_ACCESS_TTL` (default
@@ -1308,6 +1321,7 @@ restaurants(1)──(N)promo_codes  (restaurantId nullable: null = platform-wide
 promo_codes(1)──(N)promo_usages  (append-only redemption ledger: one row per consumed discount — the caps are counted on this table, never a mutable counter; promoId FK ON DELETE CASCADE, orderId FK ON DELETE CASCADE + UNIQUE (an order redeems at most one code once), userId FK ON DELETE SET NULL (GDPR erasure keeps the total count alive), discountCents integer-cents snapshot CHECK >= 0; indexed (promoId) and (promoId, userId))
 orders(1)──(N)payments  (payments.orderId FK ON DELETE CASCADE; payer payments.userId FK ON DELETE SET NULL — audit row survives user deletion; providerRef UNIQUE nullable (null only when intent creation itself failed); amountCents = server snapshot of orders.totalCents at intent time; status enum pending|succeeded|failed|refunded; refundedCents/refundedAt accumulate refunds on the same row, CHECK 0..amountCents; indexed (orderId, createdAt) for the per-order history list)
 payments(1)──(N)payment_refunds  (refund audit ledger — one append-only row per LANDED refund, written in the same transaction as the payment-row CAS update; paymentId FK ON DELETE CASCADE, indexed (paymentId, createdAt) for the chronological read; providerRefundRef varchar(128) snapshot — nullable, deliberately NOT unique: a schema rule must never reject a refund the provider already executed; amountCents > 0 CHECK; refundedAfterCents running balance; actingAdminId FK SET NULL + actingAdminEmail JWT snapshot for attribution outliving the account)
+restaurants(1)──(N)restaurant_payouts  (APPEND-ONLY payout ledger — one row per manually CLOSED accounting period [periodStart, periodEnd) over orders.completedAt; grossCents/commissionCents/netCents integer cents with the DB-CHECKed net == gross − commission triangle and commission frozen at close time from restaurants.commissionBps (integer basis points 0..3000 CHECK, DEFAULT 0, column `select:false` so it NEVER rides a default/public read); orderIds jsonb snapshot with CHECK orderCount == jsonb_array_length(orderIds); restaurantId FK ON DELETE CASCADE, closedById FK ON DELETE SET NULL (audit survives account erasure); UNIQUE (restaurantId, periodStart, periodEnd) + service-side OVERLAP refusal under a FOR UPDATE lock on the restaurant ⇒ no completed order can ever ride two payouts; zero-order windows close as honest empty rows; no update/delete path exists anywhere)
 
 Roles: `customer` (default), `owner`, `admin`. Owner-only routes guarded by `JwtAuthGuard` + `RolesGuard` (`@Roles(UserRole.OWNER)`); ADMIN bypasses `@Roles`. Owners create/update only their own restaurants (`PATCH /restaurants/:id` returns 403 unless caller owns the row). `slug`/`rating`/`ownerId` are not owner-writable — slug auto-derived and de-duplicated (`-2`, `-3`…) at create.
 Multi-city scope is registry-backed: public `GET /cities` returns active cities; owner restaurant create/update accepts a validated active `cityId` and atomically stores both the FK and display-name snapshot. `GET /restaurants?city=` matches the registry slug or name (case-insensitive), with a legacy text fallback only for rows whose `cityId` is null.

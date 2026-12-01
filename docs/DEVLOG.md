@@ -4,6 +4,101 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-12-01 11:40 — Session 156 — owner payout ledger: append-only restaurant_payouts + commissionBps, ADMIN close-period with a double-count refuse, OWNER read, analytics-page card
+
+**Built:**
+
+- Phase 19 item 1 (Product loop), API + web. Migration
+  `1796089200000-AddPayoutLedger`: `restaurants.commissionBps` (integer basis
+  points, DEFAULT 0 so every seeded/legacy row closes net == gross, DB CHECK
+  0..3000) and `restaurant_payouts` — the append-only ledger. Money triangle
+  is DB-enforced (`netCents = grossCents - commissionCents`,
+  `0 <= commissionCents <= grossCents`), and the order snapshot is CHECK'd as
+  a jsonb ARRAY with `orderCount = jsonb_array_length(orderIds)`. The ledger
+  has NO update/delete path anywhere in the API.
+- `PayoutsService.closePeriod` (ADMIN-only `POST /restaurants/:id/payouts/close`,
+  201): sums COMPLETED orders in the HALF-OPEN window
+  [periodStart, periodEnd) over completedAt, freezes commission at the
+  CURRENT commissionBps (round-half-up, integer cents), stores the id
+  snapshot + closedById. Double-count refusal, layered: an OVERLAPPING window
+  409s before any SUM work, both checks run under a FOR UPDATE lock on the
+  restaurant row (an unlocked overlap check is advisory theatre), the UNIQUE
+  (restaurantId, periodStart, periodEnd) triple is the concurrent-race
+  backstop, and a racing 23505 maps to the same 409. `GET
+  /restaurants/:id/payouts` (OWNER/admin-bypass via the session-98 getOwned
+  ladder) serves the full ledger newest-close-first — join-free aggregates
+  ONLY (session 144: QueryBuilders, never the eager-relation repo API).
+- `PATCH /restaurants/:id/payouts/commission` (ADMIN-only): owners cannot
+  zero their own commission. `commissionBps` carries `select:false`, so it
+  never reaches ANY default read — the public restaurant payload carries no
+  commission contract (pinned live: GET /restaurants/:id has no
+  commissionBps key).
+- Web: `/dashboard/analytics` gained a payout card (a THIRD independent
+  fetch — a failed ledger read degrades only itself, session 85/91 rule;
+  honest-empty from a SUCCESSFUL fetch, loud error card from a failure).
+  `lib/api.listRestaurantPayouts`, 9 new Portal keys EN+ID. `seed.ts` TRUNCATE
+  list extended with restaurant_payouts (ledger starts EMPTY per seed).
+- `e2e/tests/zz-owner-payouts.spec.ts` (2 tests): admin-only gates + honest
+  empty ledger + full junk-window DTO fence (missing/non-ISO/inverted/future,
+  all write NOTHING), then admin close -> owner card renders the frozen
+  triangle against the LIVE all-time gross baseline (zz-driver-portal may
+  complete orders earlier in the run, so the seeded number is stale).
+- Drive-by test-health fix: `promos.service.spec.ts` "valid payload carries
+  the window" pinned hard dates 2026-11-01..2026-12-01 and became a
+  time-bomb — it RED on clean HEAD today (verified via git stash, BEFORE my
+  work). Re-anchored to now-1d / now+30d; the contract under test ("the
+  window is echoed") is date-agnostic.
+
+**Verified:**
+
+- API: `npm run build` clean; full jest **116 suites / 1780 tests green**
+  (+2 suites / +36 tests vs the session-155 count of 114/1744):
+  payouts.service.spec (25 unit: money math incl. half-up, frozen-at-close,
+  400/404/409 refusals, zero-order close, raw-JSON snapshot decode, view
+  shape), payouts-http.spec (12 live-HTTP: ladder, admin exclusivity,
+  production-pipe DTO fence, 201/200 status pins, envelope codes). The two
+  contract harnesses updated IN STEP: swagger.spec (+3 ops, +3 bearer,
+  +3 SUCCESS -> 85, +3 ERRORS; op-count gate green) and the uuid ParseUUIDPipe
+  sweep (+3 routes, services never called on malformed ids).
+- Live scratch-DB smoke **46/46 PASS** (fresh seed, full migration chain from
+  empty, boot on :4156): ladder (401 anon / 403 customer / 403 OWNER-close /
+  403 owner-commission / 404 / 400), fresh-ledger honest-empty, commission
+  250 bps echo, close gross/commission/net/orderCount against psql ground
+  truth + snapshot set == completed-order id set (jq -cS), re-close SAME
+  window 409 with ZERO extra rows, overlapping-shifted 409, disjoint
+  zero-order honest close, list newest-first, and a BOUNDS DRILL that pins
+  half-open semantics EXACTLY (pinned an order's completedAt to a wall-clock
+  instant, window ending AT the instant excludes it, window starting AT the
+  instant includes it), public payload carries no commissionBps, all four
+  new CHECKs reject raw-SQL bypasses, docs-json registers all three ops.
+- Drift gate (post migration EDIT — the initial DDL shipped `createdAt` as
+  timestamptz, which the entity-vs-chain diff caught against the house
+  `@CreateDateColumn` convention `TIMESTAMP DEFAULT now()`): regenerated
+  DriftCheck on a freshly migrated scratch DB, the four workflow filter
+  regexes applied — **zero real changes**; generated file removed; dist
+  drift count 0. Dev DB column reconciled to the shipped type.
+- Web: `next build` clean. Bundle gate: IN-PATH stash/pop A/B measured a
+  UNIFORM +13 B across all seven rows (messages-JSON shared-chain class) —
+  pre-funded the table (+13) + session note (per session-138/140, not
+  page-local safe: the edit is an UNPINNED route). Full e2e **156 passed**
+  (5.7m, +2 tests) against a fresh seed; the payout spec re-passed standalone
+  after the dev-DB column reconciliation.
+- Sanitizer scan: staged added lines codepoint-clean for U+2026 masks,
+  asterisk-mask sequences and literal backslash-u escapes; `git diff
+  --check` clean.
+
+**Left for next sessions:**
+
+- The ledger read returns the COMPLETE list (no paging): payouts are only
+  minted by manual closes, so a restaurant accrues a handful of rows per
+  year. If closes ever go scheduled, a page/limit pair must be registered in
+  the query-surface-audit REGISTRY first.
+- No payout rail anywhere (internal accounting, as scoped): the admin close
+  surface today is API-only. An ADMIN close UI + an owner download-the-statement
+  (CSV) pass are natural Phase 19 follow-ups.
+- Commission rate changes are append-only in EFFECT (future closes only):
+  there is no commissionBps history table. If disputes need "what rate was
+  live on date X", that wants an audit column or a small history table.
 ## 2026-11-30 19:55 — Session 155 — favorites list grouping: per-restaurant sections, stock pills on rows, honest-empty testid (web-only, zero new message keys)
 
 **Built:**

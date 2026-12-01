@@ -1043,7 +1043,7 @@
 
 ## Phase 19 — Owner money truth, disk floors & tracking depth (opened 2026-11-30, Phase 18 exhausted; from the Product / Perf / Ops / UX / Test evergreen loops)
 
-- [ ] Product: owner payout ledger — a `restaurant_payouts` append-only
+- [x] Product: owner payout ledger — a `restaurant_payouts` append-only
   table (period start/end, gross Cents, commission Cents, net Cents,
   snapshot of the completed-order ids in the window) written by a manual
   ADMIN close-period route + `GET /restaurants/:id/payouts` OWNER/ADMIN
@@ -1053,6 +1053,7 @@
   the join-free count idiom (session 144). No payout rail — internal
   accounting only. jest + live smoke (close → ledger rows → net math →
   re-close refuses double-count) + one e2e owner card.
+  ✅ 2026-12-01 session 156: append-only ledger + ADMIN close (overlap-refuse under row lock, frozen cents triangle, DB CHECKs) + OWNER/admin read + ADMIN commission rate (select:false, never public) + analytics card + e2e; live smoke 46/46, full jest 1780 green, drift gate zero.
 - [ ] Perf: owner analytics cache-target extension — `/restaurants/:id/
   analytics` and the owner order-inbox list currently bypass the response
   cache; decide `private` + ETag per route against the session-103/125
