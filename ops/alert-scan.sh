@@ -8,7 +8,9 @@
 #   0 = healthy      — cron stays silent
 #   1 = ALERTING     — error_budget / p95_latency / route_key_overflow /
 #                      snapshot_stale / rate_limit_pressure /
-#                      restock_repair_backlog / email_delivery_failure fired;
+#                      restock_repair_backlog / email_delivery_failure /
+#                      cache_saturation fired, or the slow-statements /
+#                      disk-usage side-reports went ALERTING;
 #                      cron MAILTO (or systemd's OnFailure= unit) notifies
 #   2 = scan broken  — API unreachable, bad credentials, unexpected shape
 #
@@ -39,6 +41,15 @@
 #     read never changes the exit code — it rides slowStatements in JSON)
 #   ALERT_SCAN_SLOW_SCRIPT   override path to the analyzer script
 #     (default: repo ops/slow-statements.mjs)
+#   ALERT_SCAN_DISK_USAGE    "off" skips the disk-floor side-read
+#     (Phase 19 session 158: the scan runs `node ops/disk-usage.mjs
+#     --json` after the HTTP verdict; an alerting report merges
+#     disk_usage into firingRules and forces exit 1; an unavailable
+#     read never changes the exit code — it rides diskUsage in JSON)
+#   ALERT_SCAN_DISK_SCRIPT   override path to the disk probe
+#     (default: repo ops/disk-usage.mjs)
+#   DISK_USAGE_PATHS / DISK_USED_PCT_MAX / DISK_FREE_MB_MIN
+#     disk probe knobs — see the header of ops/disk-usage.mjs
 #   PG_LOG_FILE / SLOW_DB / SLOW_MS_MIN / SLOW_MS_ALERT / SLOW_SINCE_HOURS
 #     analyzer knobs — see the header of ops/slow-statements.mjs
 #

@@ -1,0 +1,32 @@
+# FoodOrder PostgreSQL cluster log — SIZE-based retention (session 158).
+#
+# Debian ships /etc/logrotate.d/postgresql-common with a TIME-based policy
+# (weekly, rotate 10). On this fleet a busy week measures 141 MB raw
+# (live 2026-12-01: postgresql-16-main.log.1), so time-based retention lets
+# one interval balloon while old generations age out slowly. Install this
+# drop-in INSTEAD (same glob - both files would fight over the log):
+#
+#   sudo cp ops/logrotate/foodorder-postgresql /etc/logrotate.d/foodorder-postgresql
+#   sudo rm /etc/logrotate.d/postgresql-common
+#   sudo logrotate -d /etc/logrotate.d/foodorder-postgresql   # dry-run review
+#   sudo logrotate -f /etc/logrotate.d/foodorder-postgresql   # apply once
+#
+# Worst-case footprint: the live log until the daily cron sees it past
+# 64M (a spike within one day is unbounded - that gap is exactly what the
+# disk_usage floor alert in alert-scan catches) + 1 delayed-uncompressed
+# generation + 8 compressed. The slow-statement SAMPLE (session 153,
+# ops/enable-slow-sampling.sh) is what caps the generator's volume.
+#
+# copytruncate: the Debian wrapper's collector keeps the fd open; truncate
+# + copy is the only safe shape without a postrotate signal dance. slow-
+# statements.mjs tail-reads the current file, so rotation is transparent.
+/var/log/postgresql/*.log {
+    size 64M
+    rotate 8
+    copytruncate
+    compress
+    delaycompress
+    notifempty
+    missingok
+    su root adm
+}

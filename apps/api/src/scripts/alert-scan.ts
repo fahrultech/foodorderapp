@@ -16,7 +16,7 @@ import { spawnSync } from 'child_process';
  *   1 = ALERTING (any rule fires: error_budget / p95_latency /
  *     route_key_overflow / snapshot_stale / rate_limit_pressure /
  *     restock_repair_backlog / email_delivery_failure / cache_saturation /
- *     slow_statements)
+ *     slow_statements / disk_usage)
  *     — cron/systemd mail transport notifies
  *   2 = the SCAN itself failed      — API down, bad creds, unexpected shape
  *
@@ -29,6 +29,14 @@ import { spawnSync } from 'child_process';
  * this host, no DATABASE_URL) is the history side-read's doctrine: the
  * observability gap never changes the exit code — it rides the stdout JSON
  * as slowStatements.status so a silent detector can be spotted, not felt.
+ *
+ * Phase 19 (session 158) applies the SAME side-read contract a second
+ * time: `node ops/disk-usage.mjs --json` measures the filesystems behind
+ * the log/data paths (size caps in docs/LOGGING.md are the promise, this
+ * is the proof). An alerting disk verdict merges `disk_usage` into
+ * firingRules and forces exit 1; an unavailable read (no configured path
+ * measurable) rides diskUsage.status and NEVER pages. Both side-reads run
+ * only AFTER the HTTP verdict and can only escalate ok -> alerting.
  *
  * Exit 1 vs exit 2 is the point: "the building is on fire" and "the smoke
  * detector is broken" must not page the same way.
@@ -49,6 +57,12 @@ import { spawnSync } from 'child_process';
  *     degrades to "unavailable" on hosts without the cluster log)
  *   ALERT_SCAN_SLOW_SCRIPT   override path to ops/slow-statements.mjs
  *     (default: repo-relative; the stdout JSON then carries slowStatements)
+ *   ALERT_SCAN_DISK_USAGE    "off" (also 0/false/no) skips the disk-floor
+ *     side-read entirely (Phase 19 session 158; default run)
+ *   ALERT_SCAN_DISK_SCRIPT   override path to ops/disk-usage.mjs
+ *     (default: repo-relative; the stdout JSON then carries diskUsage)
+ *   DISK_USAGE_PATHS / DISK_USED_PCT_MAX / DISK_FREE_MB_MIN
+ *     probe knobs — see the header of ops/disk-usage.mjs
  *
  * Escalation reads GET /admin/alerts/history (Phase 11 Ops: the persisted
  * verdict series) ONLY when the live verdict is alerting — a healthy poll
@@ -72,6 +86,8 @@ export interface ScanConfig {
   escalateAfter: number;
   /** Phase 18 (session 153): run the slow-statements side-read? Default ON. */
   slowStatements: boolean;
+  /** Phase 19 (session 158): run the disk-floor side-read? Default ON. */
+  diskUsage: boolean;
 }
 
 export const DEFAULT_SCAN_BASE_URL = 'http://localhost:4000/api';
@@ -111,6 +127,26 @@ export interface SlowVerdict {
 }
 
 export type SlowProbe = () => SlowVerdict;
+
+/**
+ * Phase 19 (session 158): the disk-floor side-read verdict shape — the
+ * same SLIM contract as SlowVerdict (the per-path numbers live in the
+ * ops/disk-usage.mjs report itself; the scan carries only what paging
+ * needs and what proves the detector spoke).
+ */
+export interface DiskVerdict {
+  status: 'ok' | 'alerting' | 'unavailable';
+  /** Highest used-percent across measured paths; null = nothing measured. */
+  worstUsedPct?: number | null;
+  /** Lowest free MiB across measured paths; null = nothing measured. */
+  minFreeMb?: number | null;
+  /** Paths that crossed a bound (ALERT). */
+  firingPaths?: string[];
+  /** Why the read is unavailable (no path measurable, bad JSON). */
+  error?: string;
+}
+
+export type DiskProbe = () => DiskVerdict;
 
 /** Repo-relative ops/slow-statements.mjs (same depth from src/ and dist/). */
 export function defaultSlowScriptPath(): string {
@@ -166,6 +202,63 @@ export function defaultSlowProbe(scriptPath?: string): SlowVerdict {
   };
 }
 
+/** Repo-relative ops/disk-usage.mjs (same src/dist depth rule as the slow probe). */
+export function defaultDiskScriptPath(): string {
+  return join(__dirname, '..', '..', '..', '..', 'ops', 'disk-usage.mjs');
+}
+
+/**
+ * Runs the disk probe as a child (env pass-through: it reads
+ * DISK_USAGE_PATHS / DISK_USED_PCT_MAX / DISK_FREE_MB_MIN itself; the
+ * report carries paths and sizes only — never anything secret).
+ * exit 0 -> ok, exit 1 -> alerting, anything else (missing script,
+ * unparseable JSON, spawn failure) -> unavailable — never a page.
+ */
+export function defaultDiskProbe(scriptPath?: string): DiskVerdict {
+  const script = scriptPath || defaultDiskScriptPath();
+  if (!existsSync(script)) {
+    return { status: 'unavailable', error: `disk-usage script not found: ${script}` };
+  }
+  let res: ReturnType<typeof spawnSync>;
+  try {
+    res = spawnSync(process.execPath, [script, '--json'], {
+      encoding: 'utf8',
+      timeout: 30_000,
+      env: process.env,
+    });
+  } catch (err) {
+    return { status: 'unavailable', error: `spawn failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  if (res.error) {
+    return { status: 'unavailable', error: `spawn failed: ${res.error.message}` };
+  }
+  const lines = String(res.stdout || '').trim().split('\n');
+  let parsed: {
+    worstUsedPct?: unknown;
+    minFreeMb?: unknown;
+    firingPaths?: unknown;
+    error?: unknown;
+  };
+  try {
+    parsed = JSON.parse(lines[lines.length - 1] || '');
+  } catch {
+    return { status: 'unavailable', error: 'disk-usage report was not parsable JSON' };
+  }
+  const firing = Array.isArray(parsed.firingPaths) ? (parsed.firingPaths as string[]) : [];
+  const slim: Pick<DiskVerdict, 'worstUsedPct' | 'minFreeMb' | 'firingPaths'> = {
+    worstUsedPct: typeof parsed.worstUsedPct === 'number' ? parsed.worstUsedPct : null,
+    minFreeMb: typeof parsed.minFreeMb === 'number' ? parsed.minFreeMb : null,
+    firingPaths: firing,
+  };
+  if (res.status === 0) return { status: 'ok', ...slim };
+  if (res.status === 1) return { status: 'alerting', ...slim };
+  return {
+    status: 'unavailable',
+    ...slim,
+    error: typeof parsed.error === 'string' ? parsed.error : `report exited ${res.status}`,
+  };
+}
+
 /** Missing credentials are a CONFIG error (exit 2), never a silent poll. */
 export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error: string } {
   const email = (env.ALERT_SCAN_EMAIL ?? '').trim();
@@ -179,6 +272,8 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
   }
   const base = (env.ALERT_SCAN_BASE_URL ?? DEFAULT_SCAN_BASE_URL).trim().replace(/\/+$/, '');
   const slowOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_SLOW_STATEMENTS ?? '').trim());
+  // Phase 19 (session 158): same explicit-off policy as the slow side-read.
+  const diskOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_DISK_USAGE ?? '').trim());
   return {
     base,
     email,
@@ -186,6 +281,7 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
     timeoutMs: positiveInt(env.ALERT_SCAN_TIMEOUT_MS, DEFAULT_SCAN_TIMEOUT_MS),
     escalateAfter: positiveInt(env.ALERT_SCAN_ESCALATE_AFTER, DEFAULT_ESCALATE_AFTER),
     slowStatements: !slowOff,
+    diskUsage: !diskOff,
   };
 }
 
@@ -201,6 +297,8 @@ export interface ScanOutcome {
   streakError?: string;
   /** Phase 18 (session 153): slow-statements side-read verdict, when run. */
   slowStatements?: SlowVerdict;
+  /** Phase 19 (session 158): disk-floor side-read verdict, when run. */
+  diskUsage?: DiskVerdict;
   /** Human-readable failure (missing env, HTTP status, transport, shape). */
   error?: string;
 }
@@ -228,6 +326,7 @@ export async function runScan(
   cfg: ScanConfig,
   fetchFn: FetchLike = fetch as unknown as FetchLike,
   slowProbe?: SlowProbe,
+  diskProbe?: DiskProbe,
 ): Promise<ScanOutcome> {
   const attempt = async <T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const ctrl = new AbortController();
@@ -313,10 +412,34 @@ export async function runScan(
         }
       }
     }
+    // Phase 19 (session 158): disk-floor side-read. IDENTICAL contract to
+    // the slow merge above: escalates ok -> alerting ONLY (rule name
+    // `disk_usage`), never degrades a fire, and an unavailable read (no
+    // configured path measurable) or a THROWING probe (folds into
+    // 'unavailable') changes nothing but the JSON field — a broken or
+    // blind observer must not turn the scan into a crash or a page.
+    let diskUsage: DiskVerdict | undefined;
+    if (cfg.diskUsage && diskProbe) {
+      try {
+        diskUsage = diskProbe();
+      } catch (err) {
+        diskUsage = {
+          status: 'unavailable',
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+      if (diskUsage.status === 'alerting') {
+        status = 'alerting';
+        if (!firingRules.includes('disk_usage')) {
+          firingRules = [...firingRules, 'disk_usage'];
+        }
+      }
+    }
     const effective = { status, firingRules };
     const slowField = slowStatements ? { slowStatements } : {};
+    const diskField = diskUsage ? { diskUsage } : {};
 
-    if (status === 'ok') return { exitCode: 0, report: effective, ...slowField };
+    if (status === 'ok') return { exitCode: 0, report: effective, ...slowField, ...diskField };
     // Alerting branch: escalation side-read (Phase 11) — the persisted
     // verdict series tells a first fire from a chronic one. NEVER an
     // exit-code change: a broken history read means escalation is UNKNOWN,
@@ -353,6 +476,7 @@ export async function runScan(
       escalated,
       ...(streakError ? { streakError } : {}),
       ...slowField,
+      ...diskField,
     };
   } catch (err) {
     return { exitCode: 2, error: `alert-scan: alerts request failed: ${err instanceof Error ? err.message : err}` };
@@ -372,6 +496,8 @@ async function main(): Promise<void> {
     // Phase 18 (session 153): slow-statements side-read unless opted out;
     // the probe itself degrades to 'unavailable' on hosts without the log.
     cfg.slowStatements ? () => defaultSlowProbe(process.env.ALERT_SCAN_SLOW_SCRIPT) : undefined,
+    // Phase 19 (session 158): disk-floor side-read unless opted out.
+    cfg.diskUsage ? () => defaultDiskProbe(process.env.ALERT_SCAN_DISK_SCRIPT) : undefined,
   );
   if (outcome.report) {
     // Machine-parsable one-line summary on stdout (same contract style as
@@ -390,6 +516,9 @@ async function main(): Promise<void> {
         // Phase 18 (session 153): the slow side-read verdict whenever the
         // probe ran — including 'unavailable' (spotted, never felt).
         ...(outcome.slowStatements ? { slowStatements: outcome.slowStatements } : {}),
+        // Phase 19 (session 158): the disk side-read verdict whenever the
+        // probe ran — including 'unavailable' (spotted, never felt).
+        ...(outcome.diskUsage ? { diskUsage: outcome.diskUsage } : {}),
       }),
     );
     if (outcome.escalated) {

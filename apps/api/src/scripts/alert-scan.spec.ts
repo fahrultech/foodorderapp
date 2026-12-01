@@ -1,8 +1,11 @@
 import {
   DEFAULT_ESCALATE_AFTER,
   DEFAULT_SCAN_TIMEOUT_MS,
+  defaultDiskProbe,
+  defaultDiskScriptPath,
   defaultSlowProbe,
   defaultSlowScriptPath,
+  DiskVerdict,
   resolveScanConfig,
   runScan,
   ScanConfig,
@@ -16,6 +19,7 @@ const CFG: ScanConfig = {
   timeoutMs: 1000,
   escalateAfter: 3,
   slowStatements: true,
+  diskUsage: true,
 };
 
 /** Stub server: records calls, replays canned responses in order. */
@@ -342,7 +346,104 @@ describe('runScan — slow-statements side-read (Phase 18, session 153)', () => 
   });
 });
 
-describe('resolveScanConfig — slowStatements flag', () => {
+describe('runScan — disk-floor side-read (Phase 19, session 158)', () => {
+  const healthy = [
+    ok({ access_token: 'tok-1' }),
+    ok({ status: 'ok', firingRules: [] }),
+    ok({ streak: { alerting: 1, currentStatus: 'alerting' } }),
+  ];
+
+  it('disk alerting on an HTTP-ok verdict PAGES: exit 1, merged rule, escalation read still runs', async () => {
+    const { calls, fn } = stubFetch(healthy);
+    const probe = (): DiskVerdict => ({
+      status: 'alerting',
+      worstUsedPct: 93.4,
+      minFreeMb: 60.5,
+      firingPaths: ['/mnt/drill'],
+    });
+    const outcome = await runScan(CFG, fn as never, undefined, probe);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report).toEqual({ status: 'alerting', firingRules: ['disk_usage'] });
+    expect(outcome.diskUsage).toMatchObject({ status: 'alerting', worstUsedPct: 93.4, minFreeMb: 60.5 });
+    expect(outcome.diskUsage!.firingPaths).toEqual(['/mnt/drill']);
+    expect(calls).toHaveLength(3);
+    expect(outcome.streakAlerting).toBe(1);
+    expect(outcome.escalated).toBe(false);
+  });
+
+  it('disk ok leaves the healthy verdict untouched but rides the JSON', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    const outcome = await runScan(CFG, fn as never, undefined, () => ({ status: 'ok', minFreeMb: 9000 }));
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report).toEqual({ status: 'ok', firingRules: [] });
+    expect(outcome.diskUsage).toEqual({ status: 'ok', minFreeMb: 9000 });
+  });
+
+  it('slow + disk alerting on an HTTP-alerting verdict MERGE both rules without duplicating', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'alerting', firingRules: ['error_budget', 'slow_statements', 'disk_usage'] }),
+      ok({ streak: { alerting: 9, currentStatus: 'alerting' } }),
+    ]);
+    const outcome = await runScan(
+      CFG,
+      fn as never,
+      () => ({ status: 'alerting', slowCount: 1 }),
+      () => ({ status: 'alerting', firingPaths: ['/mnt/drill'] }),
+    );
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report!.firingRules).toEqual(['error_budget', 'slow_statements', 'disk_usage']);
+    expect(outcome.slowStatements!.status).toBe('alerting');
+    expect(outcome.diskUsage!.status).toBe('alerting');
+  });
+
+  it('disk unavailable NEVER changes the exit code (session-153 side-read doctrine)', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    const outcome = await runScan(CFG, fn as never, undefined, () => ({
+      status: 'unavailable',
+      error: 'no configured path measurable',
+    }));
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report!.firingRules).toEqual([]);
+    expect(outcome.diskUsage!.error).toMatch(/no configured path/);
+  });
+
+  it('a THROWING disk probe folds into unavailable — the scan never crashes', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    const outcome = await runScan(CFG, fn as never, undefined, () => {
+      throw new Error('disk spawn exploded');
+    });
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.diskUsage).toMatchObject({ status: 'unavailable', error: 'disk spawn exploded' });
+  });
+
+  it('cfg.diskUsage=false skips the disk probe entirely', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    let ran = false;
+    const outcome = await runScan(
+      { ...CFG, diskUsage: false },
+      fn as never,
+      undefined,
+      () => {
+        ran = true;
+        return { status: 'alerting' };
+      },
+    );
+    expect(ran).toBe(false);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.diskUsage).toBeUndefined();
+  });
+
+  it('slow probe still works when NO disk probe is passed (signature stays additive)', async () => {
+    const { fn } = stubFetch([ok({ access_token: 'tok-1' }), ok({ status: 'ok', firingRules: [] })]);
+    const outcome = await runScan(CFG, fn as never, () => ({ status: 'alerting', slowCount: 1 }));
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report).toEqual({ status: 'alerting', firingRules: ['slow_statements'] });
+    expect(outcome.diskUsage).toBeUndefined();
+  });
+});
+
+describe('resolveScanConfig — side-read flags', () => {
   const base = { ALERT_SCAN_EMAIL: 'a@b.c', ALERT_SCAN_PASSWORD: 'x' };
 
   it('defaults ON (the report degrades to unavailable off-host)', () => {
@@ -358,6 +459,32 @@ describe('resolveScanConfig — slowStatements flag', () => {
     expect(resolveScanConfig({ ...base, ALERT_SCAN_SLOW_STATEMENTS: 'maybe' })).toMatchObject({
       slowStatements: true,
     });
+  });
+
+  it('diskUsage defaults ON and ALERT_SCAN_DISK_USAGE off/0/false/no disables (junk keeps)', () => {
+    expect(resolveScanConfig(base)).toMatchObject({ diskUsage: true });
+    for (const v of ['off', 'OFF', '0', 'false', 'no']) {
+      expect(resolveScanConfig({ ...base, ALERT_SCAN_DISK_USAGE: v })).toMatchObject({
+        diskUsage: false,
+      });
+    }
+    expect(resolveScanConfig({ ...base, ALERT_SCAN_DISK_USAGE: 'maybe' })).toMatchObject({
+      diskUsage: true,
+    });
+  });
+});
+
+describe('defaultDiskProbe — spawn contract (no side effects here)', () => {
+  it('resolves the script repo-relative (same depth rule as the slow probe)', () => {
+    const p = defaultDiskScriptPath();
+    expect(p.endsWith(['ops', 'disk-usage.mjs'].join('/'))).toBe(true);
+    expect(p.split('/').filter((s) => s === 'apps/api' || s.length === 0).length).toBeLessThanOrEqual(1);
+  });
+
+  it('a missing script is UNAVAILABLE before any spawn', () => {
+    const verdict = defaultDiskProbe('/nonexistent/ops/disk-usage.mjs');
+    expect(verdict.status).toBe('unavailable');
+    expect(verdict.error).toMatch(/not found/);
   });
 });
 

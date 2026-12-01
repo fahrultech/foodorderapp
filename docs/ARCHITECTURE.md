@@ -936,6 +936,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   `ops/alert-scan.sh` → `src/scripts/alert-scan.ts` whose exit codes split
   `0 healthy · 1 alerting · 2 scan broken` so a broken smoke detector never
   pages like a fire. systemd examples: `ops/systemd/foodorder-alert-scan.*`.
+  The poller also merges HOST-level side-reads behind ONE contract (session
+  153 `slow-statements.mjs` -> `slow_statements`, session 158
+  `disk-usage.mjs` -> `disk_usage`, docs/LOGGING.md): run AFTER the HTTP
+  verdict, an ALERTING report adds the rule name to `firingRules` and
+  forces exit 1 on top of an otherwise-healthy poll, an UNAVAILABLE read
+  (off-host log, no measurable path, unparseable report, throwing probe)
+  rides the stdout JSON field and NEVER changes the exit code — a silent
+  detector must be spotted, not felt; both are opt-out knobs
+  (`ALERT_SCAN_SLOW_STATEMENTS`/`ALERT_SCAN_DISK_USAGE` = off/0/false/no).
   Since session 112 verdicts are a PERSISTED time series:
   `AlertVerdictsService` reuses that same tick and appends one
   `alert_verdicts` row per metrics-snapshot tick (migration 29th — status
