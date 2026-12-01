@@ -25,8 +25,10 @@ import {
  *   matches If-None-Match answers 304 without sending the bytes (the DB
  *   read already happened — honest, that is what TTL expiry means).
  *
- * PRIVATE arm — bearer'd GET on the two whitelisted private templates
- * (`privateCacheTargetOf`: /api/users/me/favorites, /api/reviews/my).
+ * PRIVATE arm — bearer'd GET on the whitelisted private templates
+ * (`privateCacheTargetOf`: /api/users/me/favorites, /api/reviews/my, and
+ * the uuid-gated owner portal pair /api/restaurants/:id/orders +
+ * /api/restaurants/:id/orders/analytics — session 157).
  * Deliberately STORE-FREE: no body is ever keyed into HttpCacheStore, so
  * a cross-identity leak is impossible BY CONSTRUCTION and the invalida-
  * tion contract ("a write can never serve a stale hearts list") holds by
@@ -181,9 +183,10 @@ export function createHttpCacheMiddleware(options: HttpCacheMiddlewareOptions) {
     }
     if (req.headers.authorization !== undefined) {
       // Bearer opts out of the STORE (session 103). The ONLY bearer'd
-      // reads that see any cache header are the two private whitelist
-      // templates, and only as store-free revalidation (session 152):
-      // every other authenticated route stays byte-transparent.
+      // reads that see any cache header are the private whitelist
+      // templates (four since session 157), and only as store-free
+      // revalidation (session 152): every other authenticated route
+      // stays byte-transparent.
       const privateTarget = privateCacheTargetOf(requestPath(req));
       if (!privateTarget) {
         next();
@@ -256,9 +259,10 @@ export function createHttpCacheMiddleware(options: HttpCacheMiddlewareOptions) {
   };
 
   /**
-   * Store-free ETag revalidation for the two private read templates
-   * (session 152). Handler ALWAYS runs; the only thing this arm decides
-   * is whether the freshly computed bytes are sent or just validated.
+   * Store-free ETag revalidation for the private read templates
+   * (session 152; owner portal pair added session 157). Handler ALWAYS
+   * runs; the only thing this arm decides is whether the freshly
+   * computed bytes are sent or just validated.
    */
   function servePrivateRevalidation(req: Request, res: Response, next: NextFunction): void {
     // Preemptive before routing: `no-cache` pins req.fresh=false in

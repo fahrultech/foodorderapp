@@ -88,27 +88,57 @@ export function cacheTargetOf(path: string): CacheTarget | null {
 }
 
 /**
- * Private-read REVALIDATION whitelist (session 152, Phase 18 #2).
+ * Private-read REVALIDATION whitelist (session 152, Phase 18 #2; owner
+ * portal reads added session 157, Phase 19 #2).
  *
- * The two authenticated list reads whose bytes are stable between writes
- * — the favorites heart list and the caller's own reviews. They join NO
- * store: `HttpCacheService` never keys these routes, so one identity's
- * bytes can never be served to another (the cross-user leak class the
- * session-103 bearer opt-out exists to prevent stays impossible BY
- * CONSTRUCTION). The middleware only stamps a strong ETag recomputed
- * from the live handler bytes plus `Cache-Control: private, no-cache`,
- * so an If-None-Match replay that still matches costs zero body bytes
- * and a write in between CANNOT produce a stale 304 — the validator is
- * always a hash of exactly what this request would have sent.
+ * The authenticated reads whose bytes are stable between writes — the
+ * favorites heart list, the caller's own reviews, and the two OWNER
+ * portal reads (per-restaurant analytics aggregates and the order-inbox
+ * list). They join NO store: `HttpCacheService` never keys these routes,
+ * so one identity's bytes can never be served to another (the cross-user
+ * leak class the session-103 bearer opt-out exists to prevent stays
+ * impossible BY CONSTRUCTION). The middleware only stamps a strong ETag
+ * recomputed from the live handler bytes on every request, so an
+ * If-None-Match replay that still matches costs zero body bytes and a
+ * write in between CANNOT produce a stale 304 — the validator is always
+ * a hash of exactly what this request would have sent.
+ *
+ * DECISION (session 157): the roadmap floated a STORE with write-through
+ * invalidation on the shared order-event bus for the inbox. Rejected — a
+ * per-identity store needs a version bump on EVERY inbox-affecting
+ * mutation (create, every status edge, payment, assignment) plus
+ * eviction-race proofs, and one missed bus event serves stale OWNER money
+ * truth. Store-free live-bytes revalidation makes the invalidation
+ * contract true BY CONSTRUCTION: the collapse measured here is BYTES
+ * (body skipped on match), never SQL (the handler always runs) — the
+ * same honest boundary session 152 recorded.
  *
  * Like the public whitelist this is EXPLICIT templates, never a url
  * heuristic: these ARE the controller templates (`@Controller('users')
- * @Get('me/favorites')`, `@Controller('reviews') @Get('my')`). Other
- * private reads (addresses, notification-settings, export, orders/my)
- * are deliberately NOT here — audit in later sessions if they earn it.
+ * @Get('me/favorites')`, `@Controller('reviews') @Get('my')`, and the
+ * real owner pair `@Controller('restaurants/:id/orders')` with `@Get()`
+ * + `@Get('analytics')` — NOTE the analytics route is
+ * `/api/restaurants/:id/orders/analytics`, the controller prefix nests
+ * it under the inbox). The restaurant templates are uuid-gated for the
+ * same reason `cacheTargetOf` gates the detail route: the `:id` param is
+ * pipe-validated downstream, and a whitelist that accepted
+ * `/api/restaurants/<junk>/...` would stamp arm headers on 400/404 error
+ * bodies. The sibling `/api/restaurants/:id/orders/stream` (SSE) is
+ * STRICTLY EXCLUDED — the exact-tail walk rejects anything beyond the
+ * three owner-leg templates, so the streaming response can never be
+ * body-captured and hung. (Nest's own SSE default carries the prefix
+ * 'private, no-cache, ...' — an arm signature check must match the
+ * EXACT arm value, never a substring.)
+ * Other private reads (addresses, notification-settings, export,
+ * orders/my, the driver inbox) are deliberately NOT here — audit in
+ * later sessions if they earn it.
  */
 export interface PrivateCacheTarget {
-  routePath: '/api/users/me/favorites' | '/api/reviews/my';
+  routePath:
+    | '/api/users/me/favorites'
+    | '/api/reviews/my'
+    | '/api/restaurants/:id/orders'
+    | '/api/restaurants/:id/orders/analytics';
 }
 
 export function privateCacheTargetOf(path: string): PrivateCacheTarget | null {
@@ -118,6 +148,21 @@ export function privateCacheTargetOf(path: string): PrivateCacheTarget | null {
   }
   if (trimmed === '/api/reviews/my') {
     return { routePath: '/api/reviews/my' };
+  }
+  if (trimmed.startsWith('/api/restaurants/')) {
+    const rest = trimmed.slice('/api/restaurants/'.length);
+    const slash = rest.indexOf('/');
+    if (slash === -1) return null; // the PUBLIC detail template, not this one
+    const seg = rest.slice(0, slash);
+    if (!UUID_RE.test(seg)) return null; // :id is uuid-gated, junk segments never arm
+    const tail = rest.slice(slash + 1);
+    // EXACT tails only: 'orders/stream' (SSE), 'orders/<uuid>/...' or any
+    // deeper sub-path must never enter the capture wrapper.
+    if (tail === 'orders') return { routePath: '/api/restaurants/:id/orders' };
+    if (tail === 'orders/analytics') {
+      return { routePath: '/api/restaurants/:id/orders/analytics' };
+    }
+    return null;
   }
   return null;
 }

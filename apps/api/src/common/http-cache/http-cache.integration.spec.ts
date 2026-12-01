@@ -1,8 +1,9 @@
 import * as http from 'http';
 import { Writable } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import { Controller, Get, INestApplication, Module, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { Controller, Get, INestApplication, MessageEvent, Module, NotFoundException, Param, Post, Query, Sse } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { Observable, of } from 'rxjs';
 import type { Logger as PinoInstance } from 'pino';
 import { createHttpLoggingMiddleware } from '../logging/http-logging';
 import { createRootLogger, PinoLoggerService } from '../logging/pino-logger';
@@ -33,9 +34,21 @@ import { createHttpCacheMiddleware } from './http-cache.middleware';
 const RID = '2f4a5b6c-7d8e-4f90-8a1b-2c3d4e5f6071';
 const OTHER_RID = '3a5b6c7d-8e9f-4a01-9b2c-3d4e5f607182';
 
-const calls = { list: 0, detail: 0, menu: 0, search: 0, cuisines: 0, favorites: 0, myReviews: 0 };
+const calls = {
+  list: 0,
+  detail: 0,
+  menu: 0,
+  search: 0,
+  cuisines: 0,
+  favorites: 0,
+  myReviews: 0,
+  inbox: 0,
+  ownerAnalytics: 0,
+  stream: 0,
+};
 let version = 1; // flip to change every body WITHOUT re-booting
 let pv = 1; // private-probe body version (session 152 describes only)
+let ov = 1; // owner-portal probe body version (session 157 describe only)
 
 @Controller('restaurants')
 class RestaurantsProbeController {
@@ -99,7 +112,42 @@ class ReviewsProbeController {
   }
 }
 
-@Module({ controllers: [RestaurantsProbeController, SearchProbeController, UsersProbeController, ReviewsProbeController] })
+/**
+ * Session 157 twin of the real RestaurantOrdersController templates:
+ * GET /restaurants/:id/orders (inbox), GET /restaurants/:id/analytics, and
+ * the SSE sibling GET /restaurants/:id/orders/stream which MUST stay out
+ * of the private arm (a body-captured event stream never ends).
+ */
+@Controller('restaurants/:id/orders')
+class OwnerOrdersProbeController {
+  @Get()
+  inbox(@Param('id') id: string): Record<string, unknown> {
+    calls.inbox += 1;
+    return { items: [{ id: 'ord-1', v: ov }], total: 1, page: 1, limit: 20, counts: {}, rid: id };
+  }
+
+  @Get('analytics')
+  analytics(@Param('id') id: string): Record<string, unknown> {
+    calls.ownerAnalytics += 1;
+    return { grossRevenueCents: 1000 * ov, completedOrderCount: ov, peakHourUtc: 12, hourly: [], rid: id };
+  }
+
+  @Sse('stream')
+  stream(): Observable<MessageEvent> {
+    calls.stream += 1;
+    return of({ type: 'hello', data: { rid: 'probe' } } as MessageEvent);
+  }
+}
+
+@Module({
+  controllers: [
+    RestaurantsProbeController,
+    SearchProbeController,
+    UsersProbeController,
+    ReviewsProbeController,
+    OwnerOrdersProbeController,
+  ],
+})
 class ProbeModule {}
 
 interface FullResponse {
@@ -871,6 +919,143 @@ describe('private-read ETag revalidation — live chain (session 152)', () => {
       // against that weak tag — that is NOT this feature and must not be
       // confused with the private arm; with the feature off we pin only
       // "we touched nothing".
+    } finally {
+      await off.app.close();
+    }
+  });
+});
+
+describe('owner portal private revalidation — live chain (session 157)', () => {
+  let app: INestApplication;
+  let registry: RequestMetricsRegistry;
+  let store: HttpCacheStore;
+  const BEARER = { authorization: 'Bearer unit-*-jwt' };
+
+  beforeAll(async () => {
+    ({ app, registry, store } = await bootChain(60, 0, 50));
+    for (const k of Object.keys(calls)) calls[k as keyof typeof calls] = 0;
+    ov = 1;
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('bearer inbox read: 200 + strong ETag over the live bytes + private, no-cache; store stays empty', async () => {
+    const c0 = calls.inbox;
+    const first = await request(app, 'GET', `/api/restaurants/${RID}/orders`, BEARER);
+    expect(first.status).toBe(200);
+    expect(first.headers.etag).toMatch(STRONG_ETAG_RE);
+    expect(first.headers.etag).toBe(etagFor(first.bytes)); // validator == THIS body
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    expect(String(first.headers.vary ?? '').toLowerCase()).toContain('authorization');
+    expect(calls.inbox).toBe(c0 + 1);
+    expect(store.size).toBe(0); // STORE-FREE: owner bytes never enter the URL-keyed store
+  });
+
+  it('analytics INM replay: 304 zero body bytes; handler STILL ran (bytes collapse, not SQL)', async () => {
+    const first = await request(app, 'GET', `/api/restaurants/${RID}/orders/analytics`, BEARER);
+    expect(first.status).toBe(200);
+    expect(first.headers.etag).toBe(etagFor(first.bytes));
+    const c0 = calls.ownerAnalytics;
+    const reval = await request(app, 'GET', `/api/restaurants/${RID}/orders/analytics`, {
+      ...BEARER,
+      'if-none-match': first.headers.etag!,
+    });
+    expect(reval.status).toBe(304);
+    expect(reval.bytes.length).toBe(0);
+    expect(reval.headers.etag).toBe(first.headers.etag);
+    expect(reval.headers['content-length']).toBeUndefined();
+    expect(reval.headers['content-type']).toBeUndefined();
+    expect(calls.ownerAnalytics).toBe(c0 + 1); // the aggregate query ran; only bytes collapsed
+    expect(store.size).toBe(0);
+  });
+
+  it('INVALIDATION CONTRACT: a completed order (body change) can NEVER 304 the inbox', async () => {
+    const before = await request(app, 'GET', `/api/restaurants/${RID}/orders`, BEARER);
+    expect(before.status).toBe(200);
+    ov = 2; // a new order landed between the two reads
+    try {
+      const after = await request(app, 'GET', `/api/restaurants/${RID}/orders`, {
+        ...BEARER,
+        'if-none-match': before.headers.etag!,
+      });
+      expect(after.status).toBe(200); // NEVER 304
+      expect(after.headers.etag).not.toBe(before.headers.etag);
+      expect(JSON.parse(after.body).items[0].v).toBe(2); // fresh rows, not the client's stale copy
+    } finally {
+      ov = 1;
+    }
+  });
+
+  it('SSE sibling /orders/stream stays FULLY TRANSPARENT (capture would hang the stream)', async () => {
+    const c0 = calls.stream;
+    const res = await request(app, 'GET', `/api/restaurants/${RID}/orders/stream`, BEARER);
+    expect(res.status).toBe(200);
+    expect(calls.stream).toBe(c0 + 1);
+    // Nest's own SSE default is EXACTLY 'private, no-cache, no-store,
+    // must-revalidate, max-age=0, no-transform' (@nestjs/core sse-stream.js)
+    // — its prefix collides with the arm signature, so the honest pin is
+    // the FULL Nest value (the arm's exact 'private, no-cache' would prove
+    // a capture) plus the ABSENCE of a strong ETag the arm would stamp.
+    expect(res.headers['cache-control']).toBe(
+      'private, no-cache, no-store, must-revalidate, max-age=0, no-transform',
+    );
+    expect(res.headers.etag).toBeUndefined(); // the arm never validated this body
+    expect(String(res.headers['content-type'] ?? '')).toContain('text/event-stream');
+    expect(res.body).toContain('event: hello'); // bytes flowed, nothing buffered
+    expect(store.size).toBe(0);
+  });
+
+  it('non-uuid and deeper segments on the owner templates are header-free', async () => {
+    const junk = await request(app, 'GET', '/api/restaurants/meta/orders', BEARER); // probe has no pipe: 200, but NO arm headers
+    expect(junk.status).toBe(200);
+    expect(junk.headers['cache-control']).toBeUndefined();
+    expect(junk.headers.etag).toMatch(/^W\//); // Express's own weak tag only
+
+    const deeper = await request(app, 'GET', `/api/restaurants/${RID}/orders/anything`, BEARER); // 404
+    expect(deeper.status).toBe(404);
+    expect(deeper.headers['cache-control']).toBeUndefined(); // whitelist gate: not even the 404 leg
+
+    const anon = await request(app, 'GET', `/api/restaurants/${RID}/orders/analytics`); // no bearer -> public rules: not a target
+    expect(anon.headers['cache-control']).toBeUndefined();
+    expect(anon.headers.etag).toMatch(/^W\//);
+  });
+
+  it('owner 304s tally revalidations ONLY; eligible denominator stays pure', async () => {
+    const t = await bootChain(60, 0, 50);
+    try {
+      const B = { authorization: 'Bearer unit-*-jwt' };
+      const cap = await request(t.app, 'GET', `/api/restaurants/${RID}/orders`, B);
+      expect(cap.status).toBe(200);
+      expect(t.registry.snapshot().totals.cache).toEqual({
+        hits: 0,
+        stores: 0,
+        evictions: 0,
+        revalidations: 0,
+        eligible: 0, // capture leg tallies NOTHING (session-152 arm rule)
+      });
+      const reval = await request(t.app, 'GET', `/api/restaurants/${RID}/orders`, {
+        ...B,
+        'if-none-match': cap.headers.etag!,
+      });
+      expect(reval.status).toBe(304);
+      expect(t.registry.snapshot().totals.cache.revalidations).toBe(1);
+      expect(t.registry.snapshot().totals.cache.eligible).toBe(0);
+      expect(t.registry.snapshot().totals.cache.stores).toBe(0);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('HTTP_CACHE_TTL_SEC=0 turns the owner legs off too', async () => {
+    const off = await bootChain(0, 0, 50);
+    try {
+      const leg = await request(off.app, 'GET', `/api/restaurants/${RID}/orders/analytics`, {
+        authorization: 'Bearer unit-*-jwt',
+      });
+      expect(leg.status).toBe(200);
+      expect(leg.headers['cache-control']).toBeUndefined();
+      expect(leg.headers.etag).toMatch(/^W\//);
     } finally {
       await off.app.close();
     }

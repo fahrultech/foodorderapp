@@ -65,8 +65,11 @@ describe('cacheTargetOf — the EXPLICIT whitelist', () => {
   });
 });
 
-describe('privateCacheTargetOf — the store-free private revalidation whitelist (session 152)', () => {
-  it('covers exactly the two audited authenticated list reads (+ trailing slash)', () => {
+describe('privateCacheTargetOf — the store-free private revalidation whitelist (sessions 152 + 157)', () => {
+  const RID = '2f4a5b6c-7d8e-4f90-8a1b-2c3d4e5f6071';
+  const RID_UPPER = '2F4A5B6C-7D8E-4F90-8A1B-2C3D4E5F6071';
+
+  it('covers the two audited identity reads + the owner portal pair (+ trailing slash)', () => {
     expect(privateCacheTargetOf('/api/users/me/favorites')).toEqual({
       routePath: '/api/users/me/favorites',
     });
@@ -74,10 +77,30 @@ describe('privateCacheTargetOf — the store-free private revalidation whitelist
       routePath: '/api/users/me/favorites',
     });
     expect(privateCacheTargetOf('/api/reviews/my')).toEqual({ routePath: '/api/reviews/my' });
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/orders`)).toEqual({
+      routePath: '/api/restaurants/:id/orders',
+    });
+    // the REAL analytics route nests under the inbox controller prefix
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/orders/analytics`)).toEqual({
+      routePath: '/api/restaurants/:id/orders/analytics',
+    });
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/orders/`)).toEqual({
+      routePath: '/api/restaurants/:id/orders',
+    });
+    // uuid test is case-insensitive (ParseUUIDPipe accepts both; the
+    // template rides req.path verbatim so casing never splits a bucket).
+    expect(privateCacheTargetOf(`/api/restaurants/${RID_UPPER}/orders/analytics`)).toEqual({
+      routePath: '/api/restaurants/:id/orders/analytics',
+    });
   });
 
   it('is DISJOINT from the public store whitelist', () => {
-    for (const p of ['/api/users/me/favorites', '/api/reviews/my']) {
+    for (const p of [
+      '/api/users/me/favorites',
+      '/api/reviews/my',
+      `/api/restaurants/${RID}/orders`,
+      `/api/restaurants/${RID}/orders/analytics`,
+    ]) {
       expect(cacheTargetOf(p)).toBeNull();
       expect(privateCacheTargetOf(p)).not.toBeNull();
     }
@@ -91,6 +114,28 @@ describe('privateCacheTargetOf — the store-free private revalidation whitelist
     expect(privateCacheTargetOf('/api/reviews/my/extra')).toBeNull();
     expect(privateCacheTargetOf('/api/reviews')).toBeNull();
     expect(privateCacheTargetOf('/api/restaurants')).toBeNull();
+  });
+
+  it('owner pair is uuid-gated and EXACT-tail (session 157 SSE hazard)', () => {
+    // bare detail and any non-uuid segment never arm (junk ids reach the
+    // ParseUUIDPipe 400 and must stay header-free)
+    expect(privateCacheTargetOf('/api/restaurants/2f4a5b6c')).toBeNull();
+    expect(privateCacheTargetOf('/api/restaurants/meta/orders')).toBeNull();
+    expect(privateCacheTargetOf('/api/restaurants/meta/orders/analytics')).toBeNull();
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}`)).toBeNull(); // PUBLIC template
+    // the SSE sibling: body capture would buffer the stream forever —
+    // strictest exclusion in this whitelist.
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/orders/stream`)).toBeNull();
+    // order-scoped sub-resources (status/driver PATCH/GET shapes)
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/orders/${RID}`)).toBeNull();
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/orders/anything/else`)).toBeNull();
+    // unknown tails on a valid uuid (incl. the non-existent flat analytics
+    // shape — the roadmap shorthand route, which the controller does NOT ship)
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/analytics`)).toBeNull();
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/menu`)).toBeNull();
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/payouts`)).toBeNull();
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/orders/analyticsx`)).toBeNull();
+    expect(privateCacheTargetOf(`/api/restaurants/${RID}/orders/analytics/deep`)).toBeNull();
   });
 });
 
