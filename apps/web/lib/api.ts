@@ -277,7 +277,13 @@ export interface Order {
     /** Receipt of the chosen options; null = no options / pre-options row. */
     optionSelections?: OrderOptionSelection[] | null;
   }>;
-  restaurant?: Pick<Restaurant, 'id' | 'name' | 'imageUrl' | 'cuisine'>;
+  /**
+   * Receipt-read restaurant relation (entity passthrough). `latitude`/
+   * `longitude` (nullable, session 70 pin columns) ride the same wire — the
+   * tracking-page route map (session 159) reads them from here, so the card
+   * costs NO extra API read; null/null = off the map = honest-note branch.
+   */
+  restaurant?: Pick<Restaurant, 'id' | 'name' | 'imageUrl' | 'cuisine' | 'latitude' | 'longitude'>;
   createdAt: string;
   /**
    * Status-step timestamps for the tracking timeline (API's orders entity).

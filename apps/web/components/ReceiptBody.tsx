@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { formatPrice, optionRowLabels, type Order } from '@/lib/api';
 import { saveCachedOrder } from '@/lib/order-cache';
 import OrderTimeline from '@/components/OrderTimeline';
+import OrderRouteMapView from '@/components/OrderRouteMapView';
 import OrderLiveFeed from '@/components/OrderLiveFeed';
 import RateOrderCard from '@/components/RateOrderCard';
 import OrderAgainButton from '@/components/OrderAgainButton';
@@ -70,6 +71,24 @@ export default function ReceiptBody({
     completed: t('pillCompleted'),
     cancelled: t('pillCancelled'),
   };
+  // Compact badge for the route card — the timeline's short step labels,
+  // no new message keys (session-93 reuse doctrine).
+  const STATUS_BADGE: Record<string, string> = {
+    pending: t('tlPlaced'),
+    confirmed: t('tlConfirmed'),
+    preparing: t('tlPreparing'),
+    delivering: t('tlOnTheWay'),
+    completed: t('tlDelivered'),
+    cancelled: t('tlCancelled'),
+  };
+  // Route map render gate: REAL numbers only (the restaurant entity's
+  // nullable pin columns pass through the receipt wire untouched). A null
+  // lat/lng is a data gap -> the honest-note empty branch below.
+  const routePin =
+    typeof order.restaurant?.latitude === 'number' &&
+    typeof order.restaurant?.longitude === 'number'
+      ? { lat: order.restaurant.latitude, lng: order.restaurant.longitude }
+      : null;
 
   useEffect(() => {
     if (persist) saveCachedOrder(order);
@@ -150,6 +169,62 @@ export default function ReceiptBody({
           </div>
         )}
       </div>
+
+      {/* Tracking-page delivery context (Phase 19 UX, session 159): compact
+          read-only route map of the restaurant + the drop-off text line.
+          Offline restore skips the whole card — tiles need the network and
+          the cached view is a STATIC receipt (Phase 15 contract). */}
+      {!offline && (
+        <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-bold">{t('routeMapTitle')}</h2>
+            <span
+              className="shrink-0 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold"
+              data-testid="route-map-badge"
+            >
+              {STATUS_BADGE[order.status] ?? order.status}
+            </span>
+          </div>
+          {routePin ? (
+            <div data-testid="route-map">
+              <div className="mt-3">
+                <OrderRouteMapView
+                  restaurantName={order.restaurant?.name ?? t('restaurantFallback')}
+                  latitude={routePin.lat}
+                  longitude={routePin.lng}
+                />
+              </div>
+              <p className="mt-3 text-sm text-stone-500">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full align-middle"
+                  style={{ backgroundColor: '#059669' }}
+                  aria-hidden
+                />{' '}
+                {t('routeMapFrom', {
+                  name: order.restaurant?.name ?? t('restaurantFallback'),
+                })}
+              </p>
+              <p className="mt-1 text-sm text-stone-500" data-testid="route-map-dropoff">
+                {/* OWN label text, NOT Order.deliveringTo — the items card
+                    below already pins 'Delivering to:' and shared specs walk
+                    it with getByText strict locators; a duplicate string on
+                    one page breaks them (session 159 first full run). */}
+                <strong className="text-stone-700">{t('routeMapDropOff')}</strong>{' '}
+                {order.deliveryAddress}
+              </p>
+            </div>
+          ) : (
+            <p
+              className="mt-1 text-sm text-stone-500"
+              data-testid="route-map-empty"
+            >
+              {t('routeMapNoCoords', {
+                name: order.restaurant?.name ?? t('restaurantFallback'),
+              })}
+            </p>
+          )}
+        </div>
+      )}
 
       {!offline && order.status === 'completed' && (
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5">

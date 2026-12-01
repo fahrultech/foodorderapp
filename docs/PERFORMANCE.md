@@ -716,13 +716,13 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 135969 |
-| `/restaurants/[id]` | 139043 |
-| `/cart` | 139507 |
-| `/checkout` | 142534 |
-| `/map` | 137210 |
-| `/orders/[id]` | 163889 |
-| `/orders/my` | 145121 |
+| `/` | 136005 |
+| `/restaurants/[id]` | 139079 |
+| `/cart` | 139543 |
+| `/checkout` | 142570 |
+| `/map` | 137246 |
+| `/orders/[id]` | 165306 |
+| `/orders/my` | 145157 |
 
 Session-149 adoption (server buy-again plan): IN-PATH stash/pop A/B measured
 a UNIFORM +47 B on all seven routes (the 3-key OrderAgain catalog addition
@@ -767,6 +767,20 @@ Pre-funded per session-138/140: every budget row +13 (local-adopted delta
 on the CI-measured rows); a CI re-measure of a few bytes is one documented
 re-adopt cycle if it lands.
 CONFIRMED GREEN first-try: CI run 46570223287 all five jobs success (bundle-budget +13 adoption held every route within budget, both PG15/PG16 drift checks zero, E2E 156 incl. zz-owner-payouts). No second re-adopt cycle was needed.
+Session-159 adoption (tracking-page route map): IN-PATH stash/pop A/B
+measured a UNIFORM +36 B on all seven routes (five Order-namespace
+catalog keys x two locales riding the shared chain — session-132/137/140
+class) PLUS +1,424 B page-local on `/orders/[id]` (ReceiptBody route card
++ the dynamic wrapper; the OrderRouteMap Leaflet chunk itself is ASYNC —
+render-time only, invisible to the manifest sum, session-90 gate).
+Adopted rows = prior CI-measured numbers +36 (six untouched routes) and
++1,417 total on `/orders/[id]`; the two derivations agree to the byte —
+local-new + the per-row path-phantom offsets measured this session
+(+42 cart, +43 home/restaurants/map, +44 checkout and the two order
+routes) equal prior + 36 exactly, and the post-fix rebuild (extra
+routeMapDropOff key) measured BYTE-IDENTICAL on the six untouched rows
+with +7 B page-local on the receipt. A CI
+re-measure of a few bytes is one documented re-adopt cycle if it lands.
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run
