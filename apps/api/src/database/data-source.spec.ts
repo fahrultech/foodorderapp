@@ -6,6 +6,7 @@ import { DeliveryAddress } from '../users/delivery-address.entity';
 import { RefreshToken } from '../auth/refresh-token.entity';
 import { Restaurant } from '../restaurants/restaurant.entity';
 import { RestaurantHours } from '../restaurants/restaurant-hours.entity';
+import { RestaurantPayout } from '../restaurants/restaurant-payout.entity';
 import { MenuItem } from '../menu/menu-item.entity';
 import { MenuOptionGroup } from '../menu/menu-option-group.entity';
 import { MenuOptionChoice } from '../menu/menu-option-choice.entity';
@@ -31,10 +32,10 @@ describe('database/data-source', () => {
     expect(dataSourceOptions.migrationsRun).toBe(true);
   });
 
-  it('registers exactly the twenty-three entities and a ts/js migration glob', () => {
-    expect(dataSourceOptions.entities).toHaveLength(23);
+  it('registers exactly the twenty-four entities and a ts/js migration glob', () => {
+    expect(dataSourceOptions.entities).toHaveLength(24);
     expect(dataSourceOptions.entities).toEqual(
-      expect.arrayContaining([User, Favorite, DeliveryAddress, RefreshToken, City, Restaurant, RestaurantHours, MenuItem, MenuOptionGroup, MenuOptionChoice, Order, OrderItem, OrderStatusAudit, Review, PromoCode, PromoUsage, Payment, PaymentRefund, PushSubscription, OwnerDigestLog, FeatureFlag, MetricsSnapshotRow, AlertVerdictRow]),
+      expect.arrayContaining([User, Favorite, DeliveryAddress, RefreshToken, City, Restaurant, RestaurantHours, RestaurantPayout, MenuItem, MenuOptionGroup, MenuOptionChoice, Order, OrderItem, OrderStatusAudit, Review, PromoCode, PromoUsage, Payment, PaymentRefund, PushSubscription, OwnerDigestLog, FeatureFlag, MetricsSnapshotRow, AlertVerdictRow]),
     );
     expect(dataSourceOptions.migrations).toHaveLength(1);
     expect(dataSourceOptions.migrations[0]).toMatch(/migrations\/\*\.\{ts,js\}$/);

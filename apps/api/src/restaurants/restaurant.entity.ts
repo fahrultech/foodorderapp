@@ -94,6 +94,16 @@ export class Restaurant {
   avgPrepMinutes: number;
 
   /**
+   * Platform commission in INTEGER BASIS POINTS (0..3000, DB CHECK mirrors
+   * the DTO bounds; session 156). `select: false` keeps it out of EVERY
+   * default read — public restaurant payloads never carry the commission
+   * contract. Only two paths touch it: the ADMIN-only close-period payout
+   * math (explicit projection) and an ADMIN PATCH of this restaurant.
+   */
+  @Column({ type: 'int', default: 0, select: false })
+  commissionBps: number;
+
+  /**
    * LEGACY manual toggle — the ONLY open signal for restaurants WITHOUT a
    * `restaurant_hours` schedule. Once the weekly schedule has rows,
    * `isOpenNow` is derived from it (see open-hours.ts) and this column stops

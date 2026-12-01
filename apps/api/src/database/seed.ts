@@ -133,9 +133,11 @@ async function main() {
 
   // Full reset (orders reference menu items etc.). `refresh_tokens` is listed
   // explicitly even though the users FK cascade would clear it — a seeded DB
-  // must never keep live sessions from a previous run.
+  // must never keep live sessions from a previous run. Same explicit-erase
+  // doctrine for `restaurant_payouts` (session 156): the ledger must start
+  // EMPTY on a fresh seed, never carry closes from a previous run.
   await dataSource.query(
-    'TRUNCATE TABLE user_favorites, delivery_addresses, reviews, order_items, orders, promo_usages, promo_codes, menu_items, restaurant_hours, restaurants, cities, refresh_tokens, users RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE restaurant_payouts, user_favorites, delivery_addresses, reviews, order_items, orders, promo_usages, promo_codes, menu_items, restaurant_hours, restaurants, cities, refresh_tokens, users RESTART IDENTITY CASCADE',
   );
 
   const restaurantRepo = dataSource.getRepository(Restaurant);

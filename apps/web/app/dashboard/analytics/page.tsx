@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import PortalTabs from '@/components/PortalTabs';
 import { useAuth } from '@/lib/auth';
 import { api, formatPrice } from '@/lib/api';
-import type { Restaurant, RestaurantAnalytics, RestaurantMetricsSnapshot } from '@/lib/api';
+import type { Restaurant, RestaurantAnalytics, RestaurantMetricsSnapshot, PayoutLedger } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
 import { useTranslations } from 'next-intl';
 
@@ -48,6 +48,8 @@ export default function AnalyticsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<RestaurantAnalytics | null>(null);
   const [traffic, setTraffic] = useState<RestaurantMetricsSnapshot | null>(null);
+  const [payouts, setPayouts] = useState<PayoutLedger | null>(null);
+  const [payoutsError, setPayoutsError] = useState<string | null>(null);
   const [trafficError, setTrafficError] = useState<string | null>(null);
   const [trafficLoading, setTrafficLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -134,6 +136,36 @@ export default function AnalyticsPage() {
         setTrafficError(res.message);
       }
       setTrafficLoading(false);
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, isOwnerish, selectedId, reloadKey, getAccessToken, logout]);
+
+  // Payout ledger (session 156): a THIRD independent fetch on this page —
+  // the same degradation rule as traffic (a failed ledger read never blanks
+  // revenue, and revenue failures never blank the ledger). Bearer-only, so
+  // the anonymous response cache is structurally out of play.
+  useEffect(() => {
+    if (status !== 'signedIn' || !isOwnerish || !selectedId) {
+      setPayouts(null);
+      setPayoutsError(null);
+      return;
+    }
+    let alive = true;
+    setPayouts(null);
+    setPayoutsError(null);
+    void (async () => {
+      const res = await authedCall(getAccessToken, logout, (token) =>
+        api.listRestaurantPayouts(token, selectedId),
+      );
+      if (!alive) return;
+      if (res.ok) {
+        setPayouts(res.data);
+      } else if (res.kind === 'error') {
+        setPayoutsError(res.message);
+      }
     })();
     return () => {
       alive = false;
@@ -298,6 +330,63 @@ export default function AnalyticsPage() {
           </section>
         </>
       ) : null}
+
+      {/* Payout ledger card (session 156): closed accounting periods for the
+          selected restaurant, newest first. Zero rows from a SUCCESSFUL read
+          is an honest empty state (session 91 doctrine); a FAILED read says so
+          loudly. Money is integer cents rendered through formatPrice. */}
+      {selectedId && payouts && (
+        <section
+          className="mt-6 rounded-2xl border border-stone-200 bg-white p-5"
+          aria-label={t('anPayoutsHeading')}
+          data-testid="payouts-card"
+        >
+          <h2 className="text-lg font-bold">{t('anPayoutsHeading')}</h2>
+          <p className="text-sm text-stone-500">{t('anPayoutsBody')}</p>
+          {payouts.items.length === 0 ? (
+            <p className="mt-4 text-sm text-stone-400" data-testid="payouts-empty">
+              {t('anPayoutsEmpty')}
+            </p>
+          ) : (
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full border-collapse text-sm" aria-label={t('anPayoutsHeading')}>
+                <thead>
+                  <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-400">
+                    <th scope="col" className="px-2 py-2">{t('anThPeriod')}</th>
+                    <th scope="col" className="px-2 py-2 text-right">{t('anThGross')}</th>
+                    <th scope="col" className="px-2 py-2 text-right">{t('anThCommission')}</th>
+                    <th scope="col" className="px-2 py-2 text-right">{t('anThNet')}</th>
+                    <th scope="col" className="px-2 py-2 text-right">{t('anThOrdersCount')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payouts.items.map((payout) => (
+                    <tr key={payout.id} className="border-b border-stone-100 last:border-0" data-testid="payouts-row">
+                      <th scope="row" className="whitespace-nowrap px-2 py-2 text-left font-semibold text-stone-700">
+                        {payout.periodStart.slice(0, 10)} – {payout.periodEnd.slice(0, 10)}
+                      </th>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatPrice(payout.grossCents)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatPrice(payout.commissionCents)}</td>
+                      <td className="px-2 py-2 text-right font-bold tabular-nums">{formatPrice(payout.netCents)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{payout.orderCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+      {selectedId && payoutsError && (
+        <div
+          role="alert"
+          className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-800"
+          data-testid="payouts-load-error"
+        >
+          <p className="font-bold">{t('payoutsLoadError')}</p>
+          <p className="mt-1 text-sm">{payoutsError}</p>
+        </div>
+      )}
 
       {/* Traffic section degrades LOUD but only itself (session 85/91 rule:
           a failed load never silently hides — and never claims "no data"

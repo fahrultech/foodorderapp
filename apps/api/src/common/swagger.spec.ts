@@ -38,6 +38,8 @@ import { PaymentsService } from '../payments/payments.service';
 import { RestaurantsController } from '../restaurants/restaurants.controller';
 import { RestaurantMetricsController } from '../restaurants/restaurant-metrics.controller';
 import { RestaurantsService } from '../restaurants/restaurants.service';
+import { PayoutsController } from '../restaurants/payouts.controller';
+import { PayoutsService } from '../restaurants/payouts.service';
 import { RestaurantReviewsController, ReviewsController } from '../reviews/reviews.controller';
 import { ReviewsService } from '../reviews/reviews.service';
 import { UsersController } from '../users/users.controller';
@@ -81,6 +83,7 @@ const CONTROLLERS = [
   PromosAdminController,
   RestaurantsController,
   RestaurantMetricsController,
+  PayoutsController,
   RestaurantReviewsController,
   ReviewsController,
   UsersController,
@@ -102,6 +105,7 @@ const mockedProviders = [
   { provide: MenuService, useValue: empty() },
   { provide: MenuOptionService, useValue: empty() },
   { provide: RestaurantsService, useValue: empty() },
+  { provide: PayoutsService, useValue: empty() },
   { provide: ReviewsService, useValue: empty() },
   { provide: UsersService, useValue: empty() },
   { provide: FavoritesService, useValue: empty() },
@@ -194,6 +198,9 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}', 'patch'],
       ['/restaurants/{id}/hours', 'patch'],
       ['/restaurants/{id}/metrics', 'get'],
+      ['/restaurants/{id}/payouts', 'get'],
+      ['/restaurants/{id}/payouts/close', 'post'],
+      ['/restaurants/{id}/payouts/commission', 'patch'],
       ['/restaurants/{restaurantId}/menu', 'get'],
       ['/restaurants/{restaurantId}/menu', 'post'],
       ['/menu/items/{id}', 'patch'],
@@ -306,6 +313,9 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}/usages', 'get'],
       ['/restaurants/{id}/hours', 'patch'],
       ['/restaurants/{id}/metrics', 'get'],
+      ['/restaurants/{id}/payouts', 'get'],
+      ['/restaurants/{id}/payouts/close', 'post'],
+      ['/restaurants/{id}/payouts/commission', 'patch'],
       ['/menu/items/{itemId}/options/groups', 'post'],
       ['/menu/items/{itemId}/options/groups/{groupId}', 'patch'],
       ['/menu/items/{itemId}/options/groups/{groupId}', 'delete'],
@@ -424,6 +434,9 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}', 'patch', 200, 'ref:RestaurantResponse'],
       ['/restaurants/{id}/hours', 'patch', 200, 'ref:RestaurantHoursViewResponse'],
       ['/restaurants/{id}/metrics', 'get', 200, 'ref:RestaurantMetricsResponse'],
+      ['/restaurants/{id}/payouts', 'get', 200, 'ref:PayoutListResponse'],
+      ['/restaurants/{id}/payouts/close', 'post', 201, 'ref:RestaurantPayoutResponse'],
+      ['/restaurants/{id}/payouts/commission', 'patch', 200, 'ref:CommissionResponse'],
       ['/restaurants/{restaurantId}/menu', 'get', 200, 'array:MenuItemResponse'],
       ['/restaurants/{restaurantId}/menu', 'post', 201, 'ref:MenuItemResponse'],
       ['/menu/items/{id}', 'patch', 200, 'ref:MenuItemResponse'],
@@ -479,7 +492,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}/usages', 'get', 200, 'ref:PromoUsageListResponse'],
       ['/search', 'get', 200, 'ref:SearchResultsResponse'],
     ];
-    expect(SUCCESS.length).toBe(82);
+    expect(SUCCESS.length).toBe(85);
     for (const [path, method, code, kind] of SUCCESS) {
       const res = doc.paths[P(path)]?.[method]?.responses?.[String(code)];
       if (!res) throw new Error(`${method} ${path}: no ${code} response documented`);
@@ -581,6 +594,9 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}', 'patch', [400, 401, 403, 404, 409]],
       ['/admin/promos/{id}/usages', 'get', [400, 401, 403, 404]],
       ['/restaurants/{id}/metrics', 'get', [400, 401, 403, 404]],
+      ['/restaurants/{id}/payouts', 'get', [400, 401, 403, 404]],
+      ['/restaurants/{id}/payouts/close', 'post', [400, 401, 403, 404, 409]],
+      ['/restaurants/{id}/payouts/commission', 'patch', [400, 401, 403, 404]],
       ['/search', 'get', [400]],
       ['/menu/items/{itemId}/options/groups', 'post', [400, 401, 403, 404]],
       ['/menu/items/{itemId}/options/groups/{groupId}', 'patch', [400, 401, 403, 404]],

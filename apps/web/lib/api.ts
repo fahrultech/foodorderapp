@@ -342,6 +342,31 @@ export interface RestaurantOrdersPage extends MyOrdersPage {
   counts: Record<OrderStatus, number>;
 }
 
+/**
+ * One closed payout period (Phase 19, session 156) — a row of the APPEND-ONLY
+ * ledger minted by an ADMIN close-period call. Money is integer cents; the
+ * triangle net == gross - commission is DB-CHECK-enforced server-side.
+ */
+export interface RestaurantPayoutRow {
+  id: string;
+  restaurantId: string;
+  /** ISO bounds of the HALF-OPEN window over orders.completedAt. */
+  periodStart: string;
+  periodEnd: string;
+  grossCents: number;
+  commissionCents: number;
+  netCents: number;
+  orderCount: number;
+  orderIds: string[];
+  closedById: string | null;
+  createdAt: string;
+}
+
+export interface PayoutLedger {
+  items: RestaurantPayoutRow[];
+  total: number;
+}
+
 export interface RestaurantAnalytics {
   grossRevenueCents: number;
   completedOrderCount: number;
@@ -982,6 +1007,15 @@ export const api = {
    */
   getRestaurantMetrics: (accessToken: string, restaurantId: string) =>
     request<RestaurantMetricsSnapshot>(`/restaurants/${restaurantId}/metrics`, {
+      headers: bearer(accessToken),
+    }),
+  /**
+   * Payout ledger for an owned restaurant (session 156): closed periods,
+   * newest first. OWNER required (admins bypass; foreign -> 403, unknown ->
+   * 404); rows are frozen snapshots - a close is never rewritten afterwards.
+   */
+  listRestaurantPayouts: (accessToken: string, restaurantId: string) =>
+    request<PayoutLedger>(`/restaurants/${restaurantId}/payouts`, {
       headers: bearer(accessToken),
     }),
   /**

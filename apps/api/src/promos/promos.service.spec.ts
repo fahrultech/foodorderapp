@@ -314,8 +314,12 @@ describe('PromosService.preview — checkout endpoint shape', () => {
   });
 
   it('valid payload carries the window + remaining redemptions', async () => {
-    const starts = new Date('2026-11-01T00:00:00.000Z');
-    const expires = new Date('2026-12-01T00:00:00.000Z');
+    // WINDOW ANCHORED TO NOW (session 156 fix): the original fixture pinned
+    // hard dates 2026-11-01..2026-12-01, which turned this test into a
+    // time-bomb that self-destructed at the midnight past its `expiresAt`.
+    // The contract under test is "the window is echoed", not "these dates".
+    const starts = new Date(Date.now() - 86_400_000);
+    const expires = new Date(Date.now() + 30 * 86_400_000);
     const { service } = build(
       [promo({ startsAt: starts, expiresAt: expires, maxTotalUsages: 3 })],
       [usage({ orderId: 'o-1' }), usage({ orderId: 'o-2' })],

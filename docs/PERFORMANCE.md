@@ -712,13 +712,13 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 135956 |
-| `/restaurants/[id]` | 139030 |
-| `/cart` | 139494 |
-| `/checkout` | 142521 |
-| `/map` | 137197 |
-| `/orders/[id]` | 163876 |
-| `/orders/my` | 145108 |
+| `/` | 135969 |
+| `/restaurants/[id]` | 139043 |
+| `/cart` | 139507 |
+| `/checkout` | 142534 |
+| `/map` | 137210 |
+| `/orders/[id]` | 163889 |
+| `/orders/my` | 145121 |
 
 Session-149 adoption (server buy-again plan): IN-PATH stash/pop A/B measured
 a UNIFORM +47 B on all seven routes (the 3-key OrderAgain catalog addition
@@ -754,6 +754,14 @@ observed offset band's TOP (+42..+44 measured across the five known legs):
 orders/[id] 163832+44=163876, orders/my 145064+44=145108. CONFIRMED GREEN: run
 46415092637 passed every job on the adoption commit (the two band-top rows
 came in within budget, no second cycle).
+Session-156 adoption (owner payout ledger web card): the edit is
+PAGE-LOCAL to the UNPINNED /dashboard/analytics route + lib/api type/method
++ nine Portal catalog keys, but per the session-155 lesson the table is
+never assumed safe: IN-PATH stash/pop A/B measured a UNIFORM +13 B on all
+seven routes (the messages-JSON shared-chain class of session-132/137/140).
+Pre-funded per session-138/140: every budget row +13 (local-adopted delta
+on the CI-measured rows); a CI re-measure of a few bytes is one documented
+re-adopt cycle if it lands.
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run

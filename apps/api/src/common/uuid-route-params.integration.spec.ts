@@ -23,6 +23,8 @@ import { OrderPaymentsController, PaymentsController } from '../payments/payment
 import { PaymentsService } from '../payments/payments.service';
 import { RestaurantsController } from '../restaurants/restaurants.controller';
 import { RestaurantsService } from '../restaurants/restaurants.service';
+import { PayoutsController } from '../restaurants/payouts.controller';
+import { PayoutsService } from '../restaurants/payouts.service';
 import { RestaurantReviewsController, ReviewsController } from '../reviews/reviews.controller';
 import { ReviewsService } from '../reviews/reviews.service';
 import { UsersController } from '../users/users.controller';
@@ -94,6 +96,11 @@ function mocks() {
       create: jest.fn(async () => ({ id: 'x' })),
     } as unknown as OrdersService,
     events: { stream: () => EMPTY } as unknown as OrderEventsService,
+    payouts: {
+      listForRestaurant: jest.fn(async () => ({ items: [], total: 0 })),
+      closePeriod: jest.fn(async () => ({})),
+      setCommission: jest.fn(async () => ({})),
+    } as unknown as PayoutsService,
     restaurants: {
       // null for the "valid but unknown" pass-through probes → the public
       // GET /restaurants/:id controller turns that into its documented 404.
@@ -151,6 +158,7 @@ const CONTROLLERS = [
   DriverOrdersController,
   PromosController,
   RestaurantsController,
+  PayoutsController,
   RestaurantReviewsController,
   ReviewsController,
   UsersController,
@@ -223,6 +231,7 @@ describe('uuid route params — ParseUUIDPipe sweep (live HTTP, production pipes
         { provide: OrdersService, useValue: m.orders },
         { provide: OrderEventsService, useValue: m.events },
         { provide: RestaurantsService, useValue: m.restaurants },
+        { provide: PayoutsService, useValue: m.payouts },
         { provide: ReviewsService, useValue: m.reviews },
         { provide: UsersService, useValue: m.users },
         { provide: FavoritesService, useValue: m.favorites },
@@ -291,6 +300,11 @@ describe('uuid route params — ParseUUIDPipe sweep (live HTTP, production pipes
       { driverId: null }],
     ['PATCH', (id) => `/api/driver/orders/${id}/status?status=delivering`, m.orders.setStatusForDriver as jest.Mock],
     ['GET', (id) => `/api/restaurants/${id}/orders/stream`, m.orders.assertStreamAccess as jest.Mock],
+    ['GET', (id) => `/api/restaurants/${id}/payouts`, m.payouts.listForRestaurant as jest.Mock],
+    ['POST', (id) => `/api/restaurants/${id}/payouts/close`, m.payouts.closePeriod as jest.Mock,
+      { periodStart: '2026-10-01T00:00:00Z', periodEnd: '2026-10-31T00:00:00Z' }],
+    ['PATCH', (id) => `/api/restaurants/${id}/payouts/commission`, m.payouts.setCommission as jest.Mock,
+      { commissionBps: 250 }],
     ['GET', (id) => `/api/restaurants/${id}/reviews`, m.reviews.listForRestaurant as jest.Mock],
     ['PATCH', (id) => `/api/reviews/${id}`, m.reviews.update as jest.Mock, { rating: 5 }],
     ['DELETE', (id) => `/api/reviews/${id}`, m.reviews.remove as jest.Mock],
