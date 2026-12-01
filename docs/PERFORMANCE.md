@@ -31,14 +31,18 @@ never will — destructive traffic stays in its own scenario (below).
   signal (k6 decompresses at the JS layer).
 
 - `ops/load-test-private-replay.js` — the AUTHENTICATED private-read
-  replay scenario (session 152, Phase 18 #2): per-VU signup, then two
-  bearer captures (`/users/me/favorites`, `/reviews/my` — the exact
+  replay scenario (session 152, Phase 18 #2; owner portal pair added
+  session 157, Phase 19 #2): per-VU signup + one seed-owner login with
+  the restaurant id discovered via GET /restaurants/mine, then four
+  bearer captures (`/users/me/favorites`, `/reviews/my`, and the owner
+  pair `/restaurants/{rid}/orders` + `/restaurants/{rid}/orders/analytics`
+  — the exact
   privateCacheTargetOf whitelist, drift-pinned in the contract test)
   followed by two `If-None-Match` replays each, which MUST be 304 with
   zero body bytes. The arm collapses BYTES, not SQL (the handler runs on
   every leg — the honest contract), so the run measures the browser-side
   revalidation economy: with REPLAYS_PER_ITERATION=2 the steady-state
-  shape is exactly 2 full bodies per 4 collapsed ones per iteration
+  shape is exactly 4 full bodies per 8 collapsed ones per iteration
   (`private_full` / `private_304` counters). Read-only; aborts loudly if
   the captures answer without a strong ETag + `Cache-Control: private,
   no-cache` (e.g. `HTTP_CACHE_TTL_SEC=0` turns both cache arms off).
@@ -1252,6 +1256,37 @@ slow-only fire -> exit 1 with `slow_statements` merged over an HTTP-healthy
 verdict, ok leg -> exit 0 + `slowStatements.status=ok`, off leg -> field
 absent. Unit contracts live in `ops/slow-statements.test.mjs` (9, CI api
 job) and the merge matrix in `alert-scan.spec.ts` (+10).
+
+## Owner portal replay legs under the private arm — December 1, 2026 (session 157)
+
+The session-152 private-replay profile grew the owner portal pair (Phase
+19 #2): `GET /api/restaurants/:id/orders` and `GET /api/restaurants/:id/
+orders/analytics` joined `privateCacheTargetOf` as the third and fourth
+store-free revalidation templates. Decision recorded in ARCHITECTURE.md:
+live-bytes ETag revalidation instead of a per-identity store with
+event-bus write-through invalidation — the collapse is BYTES (the handler
+re-runs, ~4 statements per inbox 304, query-logger-proven), and a stale
+304 is structurally impossible on OWNER money surfaces.
+
+Measured run (`PROFILE=smoke`, 1 VU x 15 s, scratch DB on the shipped
+TTL=60 default, auth buckets relaxed, `--summary-export`):
+
+| metric | value | reading |
+| --- | --- | --- |
+| iterations | 57 | 1-VU constant loop |
+| private_full (captures) | 228 | EXACTLY 4/iteration — proves all four legs ran |
+| private_304 (collapsed replays) | 456 | EXACTLY 2:1 vs captures (REPLAYS_PER_ITERATION=2) |
+| http_reqs | 688 | 456 replays + 228 captures (signup/login/mine ride per-VU bootstrap) |
+| checks | 2,737 passes / 0 fails | every replay 304 + zero body + tag echo |
+| http_req_failed | 0 | — |
+| private_capture_ms p95 | 8.96 ms | full-body serialization legs |
+| private_replay_ms p95 | 9.72 ms | handler still runs (SQL) — bytes collapse only |
+| data_received | 532,458 B | owner list+analytics bodies collapse to 0 B headers-only legs |
+
+Steady-state byte economy: 8 of every 12 ladder responses ship ZERO body
+bytes (the 304 ceiling of this profile), and the owner dashboard's 10 s
+poll + post-SSE-event refetch — the highest-frequency authenticated reads
+in the app — are exactly the traffic shaped like the replay legs.
 
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 

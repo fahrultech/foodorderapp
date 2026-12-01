@@ -1054,12 +1054,22 @@
   accounting only. jest + live smoke (close → ledger rows → net math →
   re-close refuses double-count) + one e2e owner card.
   ✅ 2026-12-01 session 156: append-only ledger + ADMIN close (overlap-refuse under row lock, frozen cents triangle, DB CHECKs) + OWNER/admin read + ADMIN commission rate (select:false, never public) + analytics card + e2e; live smoke 46/46, full jest 1780 green, drift gate zero.
-- [ ] Perf: owner analytics cache-target extension — `/restaurants/:id/
+- [x] Perf: owner analytics cache-target extension — `/restaurants/:id/
   analytics` and the owner order-inbox list currently bypass the response
   cache; decide `private` + ETag per route against the session-103/125
   cacheTargetOf rules (write-through invalidation on the shared event
   bus so a new order can never serve a stale inbox), measure the 304
   collapse with an authed k6 replay leg, pin the invalidation contract.
+  ✅ 2026-12-01 session 157: store-free revalidation arm (session-152
+  pattern) extended with the owner pair — real templates are
+  `/api/restaurants/:id/orders` + `/api/restaurants/:id/orders/analytics`
+  (analytics nests under the inbox prefix); event-bus write-through
+  INVALIDATION REJECTED as a decision record (live-bytes hashing is
+  stale-304-free by construction; the collapse is bytes, never SQL —
+  query-logger-proven); uuid-gated, SSE sibling `/orders/stream`
+  strictly excluded; +8 specs (116/1788), live smoke 39/39 incl. real
+  order-create + complete-ladder invalidation, k6 owner legs measured
+  228 captures : 456 304s / 2,737 checks / 0 fails (PERFORMANCE.md).
 - [ ] Ops: log-retention & disk-floor alert — the PG16 cluster log and
   the slow-statements capture grow unbounded today; add a size-based
   rotation policy doc + a `disk_usage` alert rule to alert-scan (exit 1

@@ -4,6 +4,112 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-12-01 12:20 — Session 157 — owner portal cache targets: privateCacheTargetOf grows the inbox + analytics pair (store-free revalidation, SSE-safe), k6 replay legs measured
+
+**Built:**
+
+- Phase 19 item 2 (Perf loop), API + ops + docs, zero web. `privateCache
+  TargetOf` (`common/http-cache/http-cache.ts`) went from the two audited
+  identity reads to FOUR explicit templates: `GET /api/restaurants/:id/
+  orders` (owner inbox) and `GET /api/restaurants/:id/orders/analytics`
+  joined `/users/me/favorites` + `/reviews/my`. GROUND TRUTH caught the
+  roadmap's shorthand lie: the analytics route NESTS under the inbox
+  controller prefix (`@Controller('restaurants/:id/orders')` +
+  `@Get('analytics')`) — a whitelist built against the `/restaurants/:id/
+  analytics` shape would have armed nothing while looking correct; the
+  first integration run's honest 404s pinned it.
+- DECISION (recorded in ARCHITECTURE.md): the item floated a STORE with
+  write-through invalidation on the order-event bus "so a new order can
+  never serve a stale inbox". Rejected in favor of the session-152
+  store-free arm: a per-identity store needs a version bump on EVERY
+  inbox-affecting mutation (create, every status edge, payment,
+  assignment) plus eviction-race proofs, and one missed bus event serves
+  stale OWNER money truth. Live-bytes hashing keeps the invalidation
+  contract true by CONSTRUCTION — zero wiring, zero stale-304 class.
+  The owner pair is UUID-gated on `:id` (junk segments reach the
+  ParseUUIDPipe 400 and must never carry arm headers) and matched on
+  EXACT tails only: the SSE sibling `/orders/stream` stays OUT — a body
+  capture would buffer a never-ending event stream forever. Nest's own
+  SSE default header (`@nestjs/core` sse-stream.js) starts with the SAME
+  `private, no-cache` prefix, so every arm-presence check in the new
+  specs compares the EXACT arm value, never a substring.
+- Both response bodies were AUDITED for determinism first (the arm is
+  worthless over volatile fields): `findForRestaurant` and
+  `analyticsForRestaurant` are pure DB-derived (entities, QB aggregates)
+  — no now()-derived field anywhere, unlike e.g. relative-eta reads;
+  nothing else in the two templates needed a change.
+- Metrics: NO new counter keys (session-152 doctrine holds) — owner 304s
+  fold into `revalidations` (still THREE arms), the private legs never
+  tally `eligible`, the public served-from-cache ratio stays pure. The
+  restaurant attribution dimension (session 98/125) rides unchanged:
+  inbox/analytics are 2xx-mint + 3xx-top-up rows on the restaurant
+  bucket; the live smoke pinned the row EXACTLY (2xx=3, 3xx=3, 4xx=2 at
+  that flow point).
+- 8 new unit/integration specs: whitelist matrix (real nested analytics
+  template, uuid gating, upper-case uuid, trailing slash, the flat
+  non-existent `/restaurants/:id/analytics` shape REJECTED, stream +
+  deeper sub-paths REJECTED) + a full live-chain describe over the real
+  middleware order: 200 arm headers with etag == sha256(bytes), 304
+  zero-wire-body replay with the handler still running, the INVALIDATION
+  CONTRACT (body change can never 304), SSE frames flow untouched with
+  Nest's EXACT default header and no strong validator, the transparency
+  matrix (/restaurants/mine, junk id 400, deeper 404, anon 401, customer
+  403 keeps the preemptive verdict but Express's WEAK tag only, garbage
+  INM falls to 200, POST transparent), exact tally purity, TTL=0 off.
+- k6: `ops/load-test-private-replay.js` gained the owner pair — per-VU
+  seed-owner login + restaurant id discovered via the transparent
+  `/restaurants/mine` (seed ids are runtime-minted, nothing hardcoded),
+  then the same capture/replay ladder; legs refactored into one shared
+  `runLadder`. `ops/load-test.contract.test.mjs` re-pinned the whitelist
+  to the FOUR-route set AND hardened its own parser: the loose quoted-
+  string scan harvested `'/api/restaurants/'` out of the matcher's own
+  code and RED the drift gate — the pin now parses `routePath: '...'`
+  return literals, so implementation strings can never leak in.
+
+**Verified:**
+
+- API `npm run build` green; full jest **116 suites / 1788 tests** (+8
+  vs session 156's 1780, all in the two http-cache specs; the session-152
+  53-suite contract untouched). `node --test ops/load-test.contract.
+  test.mjs` green (4-route pin + placeholder-leg derivation from the API
+  source). No entity/migration touched — drift gate N/A by rule.
+- Live scratch-DB smoke **39/39 PASS** (34-migration from-empty, boot on
+  :4157, TTL=60 default): every header pin, the 304s measured as ZERO
+  WIRE BYTES via `size_download` (first burn hit the session-103 curl -o
+  stale-file trap — fixed by truncating + using the wire counter),
+  invalidation via a REAL order create + the full admin status ladder to
+  completed (analytics gross cross-checked against psql SUM), the SSE
+  leg streaming `event: hello` with Nest's exact header, and the
+  query-logger window proving the 304 leg RE-READ (4 statements — the
+  honest bytes-not-SQL boundary; the GUC leg needs SUPERUSER: the app
+  role's `ALTER DATABASE ... SET log_statement` dies with 42501 — first
+  burn's 0-statement FAIL was that, not a product miss).
+- k6 `PROFILE=smoke` on a fresh 34-migration scratch boot: 57 iterations,
+  private_full 228 (EXACTLY 4/iteration — all four legs ran), private_304
+  456 (EXACTLY 2:1), 2,737 checks / 0 fails, http_req_failed 0, replay
+  p95 9.72 ms vs capture p95 8.96 ms, data_received 532,458 B. Steady
+  state: 8 of every 12 ladder responses ship zero body. Recorded as a
+  new PERFORMANCE.md section; the collapse ceiling is the profile's own
+  REPLAYS:CAPTURES shape.
+- No web change: playwright boots TTL=0 (arm inert by design), zero
+  message-key edits, bundle table untouched.
+
+**Left for next sessions:**
+
+- The dashboard poller + tracking live-feed could SEND the If-None-Match
+  (client-side validator cache) to actually spend the collapse today
+  only curl/k6/browsers (back/forward) do. A `fetch304` helper holding
+  last-tag-per-URL in the portal hooks is the natural web twin.
+- Remaining private-read audit candidates (driver inbox `/driver/orders`,
+  `/orders/my`, addresses) — each needs the same determinism audit first
+  (`/orders/my` embeds nothing volatile but the history pages re-sort;
+  `/restaurants/:id/reviews` carries recomputed aggregates).
+- The k6 owner legs log in as the seed-fixed owner: a CI profile that
+  REUSES the same account concurrently with other profiles could trip
+  the auth limiter if run un-isolated (the scratch rig keeps one
+  profile per run — unchanged rule).
+
+---
 ## 2026-12-01 11:40 — Session 156 — owner payout ledger: append-only restaurant_payouts + commissionBps, ADMIN close-period with a double-count refuse, OWNER read, analytics-page card
 
 **Built:**

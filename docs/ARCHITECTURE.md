@@ -995,35 +995,53 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   just list/detail; `ops/load-test.contract.test.mjs` pins every replay
   shape against the `cacheTargetOf` template set.
 - **Private reads get STORE-FREE ETag revalidation** (session 152,
-  Phase 18 #2): `GET /api/users/me/favorites` and `GET /api/reviews/my`
-  with a bearer ride a THIRD arm of the same cache middleware —
-  `privateCacheTargetOf` is an explicit two-template whitelist mirroring
-  the session-103 rule (never a url heuristic). NOTHING is ever stored:
-  the validator is sha256 of THIS request's freshly computed bytes, so
-  the arm is invalidation-free BY CONSTRUCTION — a write can never serve
-  a stale hearts list, one identity's bytes can never be keyed against
-  another (the URL-keyed store stays bearer-free), and a replay whose
-  tag mismatches simply ships 200 with the fresh body. Headers on a JSON
-  200: strong `ETag` + `Cache-Control: private, no-cache` + `Vary:
+  Phase 18 #2; owner portal pair added session 157, Phase 19 #2):
+  `GET /api/users/me/favorites`, `GET /api/reviews/my`, and the owner
+  pair `GET /api/restaurants/:id/orders` + `GET /api/restaurants/:id/
+  orders/analytics` (the analytics route NESTS under the inbox controller
+  prefix — the roadmap's `/restaurants/:id/analytics` shorthand does not
+  exist) with a bearer ride a THIRD arm of the same cache middleware —
+  `privateCacheTargetOf` is an explicit four-template whitelist mirroring
+  the session-103 rule (never a url heuristic); the owner pair is
+  additionally UUID-gated on `:id` so junk segments (which reach the
+  ParseUUIDPipe 400) and the non-uuid `/restaurants/mine` never arm.
+  NOTHING is ever stored: the validator is sha256 of THIS request's
+  freshly computed bytes, so the arm is invalidation-free BY CONSTRUCTION
+  — a write can never serve a stale inbox or hearts list (session 157
+  DECISION: the roadmap floated a per-identity STORE with write-through
+  invalidation on the order-event bus; rejected — one missed bus event
+  would serve stale OWNER money truth, while live-bytes hashing makes the
+  stale-304 class structurally impossible with zero wiring), one
+  identity's bytes can never be keyed against another (the URL-keyed
+  store stays bearer-free), and a replay whose tag mismatches simply
+  ships 200 with the fresh body. Headers on a JSON 200: strong `ETag` +
+  `Cache-Control: private, no-cache` + `Vary:
   Authorization`; the two verdict headers are set PREEMPTIVELY before
   routing, which also pins Express's own freshness layer OFF (`no-cache`
   in the response makes `req.fresh` false — the session-103 weak-304
   race cannot answer above this wrapper). The handler ALWAYS runs: this
   arm collapses BODY BYTES, not SQL (the live query logger counted the
   statements inside a 304 window) — no server-side version table exists
-  and the docs do not pretend otherwise. `revalidations` is now THREE
+  and the docs do not pretend otherwise. The arm matches GETS ONLY and
+  EXACT tails — the SSE sibling `GET /api/restaurants/:id/orders/stream`
+  stays OUT (body-capturing a never-ending event stream would hang it;
+  Nest's own SSE default header starts with the same `private, no-cache`
+  PREFIX, so arm-presence checks must compare the EXACT arm value, never
+  a substring). `revalidations` is THREE
   arms (fresh-store, stale, private); the private arm never tallies
   `eligible`, so the public served-from-cache ratio stays pure. Every
   other bearer'd route stays byte-transparent exactly as before; other
   authenticated reads (addresses, notification-settings, export,
-  orders/my) are deliberate non-targets until audited. The gzip layer
+  orders/my, the driver inbox) are deliberate non-targets until audited. The gzip layer
   does NOT cover these routes (its scope is `cacheTargetOf` only — a
   documented, accepted boundary: private lists are small and identity-
   specific). `HTTP_CACHE_TTL_SEC=0` turns BOTH arms off — which is why
   the e2e boot (TTL=0) never sees private-arm headers, and
   `ops/load-test-private-replay.js` measures the collapse under the
   shipped default (contract-pinned against this whitelist in
-  `ops/load-test.contract.test.mjs`).
+  `ops/load-test.contract.test.mjs` — the pin parses the function's
+  `return { routePath: ... }` literals so code strings inside the
+  matcher can never drift into the template set).
 - **Browse gzip layer (`common/http-cache/browse-compression.ts`)** —
   registered BEFORE the cache middleware (the order IS the contract): it
   patches `res.end` first, so the bytes the cache serves straight from
