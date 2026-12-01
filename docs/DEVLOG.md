@@ -52,9 +52,9 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   .leaflet-container, zero offline banner); ID chrome ('Rute', 'Dari
   Warung Nusantara', 'Diantar ke lokasi:', badge 'Dibuat', and the old
   'Diantar ke:' stays count-1).
-- Docs: PERFORMANCE bundle table adopted up-front (+36 uniform / +1,417
-  receipt, see adoption note), ARCHITECTURE gained the route-map truth
-  bullet, ROADMAP ticked with the scope-down decision record.
+- Docs: PERFORMANCE bundle table adopted up-front (+36 uniform / +1,424
+  receipt), ARCHITECTURE gained the route-map truth bullet, ROADMAP
+  ticked with the scope-down decision record.
 
 **Verified:**
 
@@ -83,8 +83,13 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 **Left for next sessions:**
 
-- CI confirmation that the +36/+1,417 bundle adoption holds (one
-  documented re-adopt cycle if a CI number lands over).
+- CI FOLLOW-UP (run 46638596314): the +36 uniform adoption was
+  BYTE-EXACT (five untouched rows landed exactly at budget, /map 1 B
+  under; API/e2e/both drift jobs green). The receipt row went RED +6
+  (165,312 vs adopted 165,306) because the table row kept the pre-fix
+  +1,417 while the collision fix's extra key added +7 — re-adopted the
+  single over row to the run's CI number (session-145 cycle, full note
+  in PERFORMANCE).
 - Drop-off PIN once the address book carries coordinates (ROADMAP
   follow-up under the ticked item).
 - Popup 'view menu' link from the pin — deliberately skipped to keep

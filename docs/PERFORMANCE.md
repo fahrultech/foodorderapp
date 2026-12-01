@@ -721,7 +721,7 @@ their split decisions separately.
 | `/cart` | 139543 |
 | `/checkout` | 142570 |
 | `/map` | 137246 |
-| `/orders/[id]` | 165306 |
+| `/orders/[id]` | 165312 |
 | `/orders/my` | 145157 |
 
 Session-149 adoption (server buy-again plan): IN-PATH stash/pop A/B measured
@@ -781,6 +781,12 @@ routes) equal prior + 36 exactly, and the post-fix rebuild (extra
 routeMapDropOff key) measured BYTE-IDENTICAL on the six untouched rows
 with +7 B page-local on the receipt. A CI
 re-measure of a few bytes is one documented re-adopt cycle if it lands.
+CI FOLLOW-UP (run 46638596314): the +36 uniform prediction was BYTE-EXACT —
+five untouched rows measured exactly AT the adopted budgets, /map 1 B under.
+The receipt row went RED at 165312 vs 165306: the table kept the 4-key-era
++1,417 while the fix key added +7 that only the prose caught. Re-adopted
+the single over row to this run's CI number 165312 (session-145 rule —
+untouched rows keep their exact-hit headroom).
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run

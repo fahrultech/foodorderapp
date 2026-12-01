@@ -1098,8 +1098,8 @@
   short timeline words (no new status keys). New OrderRouteMap client-
   only pair (session-70 pattern, async chunk off First Load), empty
   branch for off-map restaurants (seeded Bowl House proves it live),
-  offline restore skips the card; 4 catalog keys x2 locales (EN/ID
-  e2e-proven), bundle table pre-funded +36 uniform / +1,417 receipt;
+  offline restore skips the card; 5 catalog keys x2 locales (EN/ID
+  e2e-proven), bundle table pre-funded +36 uniform (CI-BYTE-EXACT) / receipt re-adopted 165,312 after the +7 fix key;
   e2e tracking-map 3/3 green, full suite green x2 on fresh seed.
   - [ ] Follow-up: drop-off PIN once the data model earns one — optional
     `latitude`/`longitude` on `delivery_addresses` (class-validator DTO
