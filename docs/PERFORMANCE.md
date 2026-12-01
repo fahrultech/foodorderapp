@@ -786,7 +786,10 @@ five untouched rows measured exactly AT the adopted budgets, /map 1 B under.
 The receipt row went RED at 165312 vs 165306: the table kept the 4-key-era
 +1,417 while the fix key added +7 that only the prose caught. Re-adopted
 the single over row to this run's CI number 165312 (session-145 rule —
-untouched rows keep their exact-hit headroom).
+untouched rows keep their exact-hit headroom). WEB GATE CONFIRMED GREEN
+on the re-adopt (run 46639779669 web job success; that run's E2E job
+flaked on a docs-only tree — the code-identical first run passed 159/159,
+local repeats x3 green).
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run

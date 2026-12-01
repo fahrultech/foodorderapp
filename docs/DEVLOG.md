@@ -89,7 +89,11 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   (165,312 vs adopted 165,306) because the table row kept the pre-fix
   +1,417 while the collision fix's extra key added +7 — re-adopted the
   single over row to the run's CI number (session-145 cycle, full note
-  in PERFORMANCE).
+  in PERFORMANCE). The follow-up run's E2E job flaked (46639779669,
+  docs-only tree; the identical suite passed 159/159 on run
+  46638596314 and locally x3) — job logs are auth-gated anonymously,
+  so the culprit test name is not on record; this is precisely the
+  bounded re-seed-retry gap the open flake-net item targets.
 - Drop-off PIN once the address book carries coordinates (ROADMAP
   follow-up under the ticked item).
 - Popup 'view menu' link from the pin — deliberately skipped to keep
