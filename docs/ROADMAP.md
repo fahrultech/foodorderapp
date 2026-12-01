@@ -1070,11 +1070,19 @@
   strictly excluded; +8 specs (116/1788), live smoke 39/39 incl. real
   order-create + complete-ladder invalidation, k6 owner legs measured
   228 captures : 456 304s / 2,737 checks / 0 fails (PERFORMANCE.md).
-- [ ] Ops: log-retention & disk-floor alert — the PG16 cluster log and
+- [x] Ops: log-retention & disk-floor alert — the PG16 cluster log and
   the slow-statements capture grow unbounded today; add a size-based
   rotation policy doc + a `disk_usage` alert rule to alert-scan (exit 1
   over a floor, unavailable never pages) with a live drill that fills a
   scratch mount past the threshold.
+  ✅ 2026-12-01 session 158: premise corrected (Debian rotation EXISTS but
+  is time-based — one week measured 141 MB raw); size-based policy =
+  docs/LOGGING.md + ops/logrotate/foodorder-postgresql; probe
+  ops/disk-usage.mjs (strict pct-ceiling + free-floor arms, 0/1/2, honest
+  gap rows); alert-scan merges `disk_usage` behind the session-153
+  side-read contract verbatim (unavailable never pages — live-proven);
+  jest 116/1798 (+10), clean-env ops node:test 39/39, live drill 28/28 on
+  a 34-migration scratch DB with a 20M tmpfs mount.
 - [ ] UX: order tracking map — the tracking page shows a status timeline
   but no delivery context; add a compact read-only Leaflet map (reuse
   the session-70 client-only chunk pattern, no clustering needed for one

@@ -4,6 +4,87 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+## 2026-12-01 16:09 — Session 158 — disk-floor alert + size-based log-retention policy: ops/disk-usage.mjs probe, alert-scan merges `disk_usage` as the second host side-read (session-153 contract verbatim), LOGGING.md caps the PG log by SIZE (ground-truth: Debian's weekly policy was time-based, one busy week measured 141 MB raw)
+
+**Built:**
+
+- Phase 19 item 3 (Ops loop), API-scripts + ops + docs, zero web, zero
+  entities/migrations/DTOs (swagger stays 78, drift gate n-a). New
+  `ops/disk-usage.mjs` probe: statvfs per configured path, df-P-compatible
+  pairing (free = bavail, used = blocks-bfree so reserved blocks never
+  inflate the headroom), two STRICT arms — used% > `DISK_USED_PCT_MAX`
+  (default 85) or free MiB < `DISK_FREE_MB_MIN` (default 512) over
+  `DISK_USAGE_PATHS` (default the PG log + data dirs). Knob doctrine
+  identical to the ALERT_* ceilings (garbage/blank/negative falls back,
+  tightened 0 legal, and an empty-or-all-blank path list falls back to the
+  DEFAULTS rather than turning the detector into a silent no-op — caught
+  at selftest time). Missing/unreadable paths are honest gap rows, never
+  fabricated zeros; zero measured paths = exit 2 `unavailable`.
+- `src/scripts/alert-scan.ts` merges `disk_usage` as the SECOND host
+  side-read behind the session-153 contract verbatim: runs only AFTER the
+  HTTP verdict, can only escalate ok -> alerting (rule name appended
+  without duplicating), an `unavailable` read or a THROWING probe rides
+  `diskUsage` in the stdout JSON and NEVER changes the exit code;
+  `ALERT_SCAN_DISK_USAGE=off` opts out, `ALERT_SCAN_DISK_SCRIPT` overrides.
+  `runScan` gained an additive 4th arg — the slow-probe signature is
+  untouched (pinned by a test).
+- PREMISE CORRECTION (ground-truthed before writing): the roadmap's "grow
+  unbounded today" was half-stale — Debian ships
+  `/etc/logrotate.d/postgresql-common` (weekly, rotate 10, copytruncate),
+  but time-based bounds GENERATIONS not BYTES: measured live
+  `postgresql-16-main.log.1` = 141 MB of one hot week (idle weeks
+  compress to 5,370 B). `docs/LOGGING.md` records the size-based policy:
+  `ops/logrotate/foodorder-postgresql` (size 64M, rotate 8, copytruncate
+  for the Debian collector's open fd, su root adm so `slow-statements.mjs`
+  keeps its group read) installed INSTEAD of the shipped unit; the
+  journal cap (`SystemMaxUse=1G` example, measured 721 MB today); the
+  generator-side caps that already exist (`log_min_duration_sample` since
+  153; `BACKUP_KEEP=14` count-rotation for dumps); the residual
+  intraday-spike gap the alert exists to catch; a fire runbook.
+  ARCHITECTURE gained the consolidated host-side-read bullet (session 153
+  never recorded it there — grep proved).
+- CI: `ops/disk-usage.test.mjs` joins the api job's `node --test` line.
+
+**Verified:**
+
+- Build green; jest 116 suites / 1798 tests (+10: 7 runScan disk merges +
+  flag + 2 spawn-contract + additive-signature pin) vs session-157
+  baseline 116/1788.
+- CI-shape: `env -i` over all four ops node:test files = 39/39 green in a
+  clean env (the new file contributes 11; no TMPDIR, no real-disk
+  dependency — statfs/exists stub-injected).
+- Live drill 28/28 on a 34-migration from-empty scratch DB (seeded, API
+  :4110, 20 MiB tmpfs mount): control (off -> no `diskUsage` key, exit
+  0); pct arm ALONE (18/20M -> exit 1, `disk_usage` in firingRules,
+  worstUsedPct=90, HTTP verdict proven alone-ok); free arm ALONE (ceiling
+  100 + floor 30000 -> exit 1); ok arm (exit 0); UNAVAILABLE arm
+  (unmount+rmdir -> exit 0 with status=unavailable + named gap +
+  firingRules []) — the never-pages doctrine live-proven; direct probe
+  ladder 1/0/2 + garbage-knob fallback + human line; coexistence WITH the
+  slow side-read ON (both fields, exit 1); the full `ops/alert-scan.sh`
+  wrapper leg pages on the disk fire. Trap unmounted/removed the mount,
+  dropped the DB, killed the API (re-verified after: 0 mounts, 0 DBs).
+- Sanitizer scan of added lines + new files: no U+2026, no asterisk-mask
+  sequences, no backslash-u escapes (two legit prose ellipses in the new
+  doc ASCII-ized pre-commit); `git diff --check` clean.
+- Harness lessons (first drill run 23/28, ALL rig-side, zero product
+  bugs): (1) relative probe paths from an apps/api cwd are
+  module-not-found exit 1 masquerading as verdicts — the garbage-knob arm
+  PASSED VACUOUSLY before the fix (tightened arms must never accept an
+  exit code a broken rig could also emit); (2) a QUOTED assignment prefix
+  `"KEY""WORD"=v` only splits safely as an `env` ARGUMENT — as a bare
+  command prefix bash parses assignments syntactically pre-expansion and
+  `ALERT_SCAN_PASSWORD=junk` becomes a command NAME (exit 127).
+
+**Left for next sessions:**
+
+- INSTALLING the drop-in on this host (the doc carries the exact 4
+  commands; a repo session deliberately does not mutate
+  `/etc/logrotate.d`).
+- The bavail-below-bfree (reserved-blocks) pairing is unit-stub-only —
+  a loopback ext4 with reserved blocks would make it a live arm.
+
+---
 ## 2026-12-01 12:20 — Session 157 — owner portal cache targets: privateCacheTargetOf grows the inbox + analytics pair (store-free revalidation, SSE-safe), k6 replay legs measured
 
 **Built:**
