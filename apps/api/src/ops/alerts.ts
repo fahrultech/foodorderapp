@@ -95,6 +95,22 @@
  *     alerts"). WARNING severity like route_key_overflow: the cache is a
  *     performance layer, users still get correct answers — just slower and
  *     with more SQL.
+ *   - integrity_findings (session 164, Phase 20): the session-163 nightly
+ *     integrity scanner becomes a LIVE alert rule through the SAME
+ *     caller-supplied-observation doctrine as rules 4/6 — the ADMIN pull,
+ *     the persisted-verdict tick and the history live-verdict pass
+ *     `IntegrityFindingsObserver.input()`, which runs the SHARED
+ *     `runIntegrityAudit` over the DB, so a corruption the nightly cron
+ *     catches also lands on GET /admin/alerts, the verdict series and the
+ *     fold-derived escalation streak. TWO firing classes ride one rule id:
+ *     readable totalViolations STRICTLY above ALERT_INTEGRITY_MAX
+ *     (default 0 = any confirmed cross-table violation alerts — ERROR,
+ *     receipts/money invariants no longer hold) and the scanner's
+ *     BROKEN-PROBE veto (a probe that errored fires WARNING even at zero
+ *     readable violations: a broken detector must never read clean). An
+ *     UNREADABLE whole scan (observer throw) and the synchronous fold
+ *     line report honest NOT-evaluated verdicts — never a false fire,
+ *     never a fabricated zero.
  *
  * Cumulative-since-boot caveat inherited from the registry (session 85):
  * an early 5xx burst keeps the budget rule lit until traffic dilutes it.
@@ -118,7 +134,8 @@ export type AlertRuleId =
   | 'rate_limit_pressure'
   | 'restock_repair_backlog'
   | 'email_delivery_failure'
-  | 'cache_saturation';
+  | 'cache_saturation'
+  | 'integrity_findings';
 export type AlertSeverity = 'error' | 'warning';
 export type AlertStatus = 'ok' | 'alerting';
 
@@ -159,6 +176,33 @@ export interface RestockBacklogInput {
   graceMinutes: number;
   /** The count read FAILED — reported as "unreadable", never as a zero. */
   storeError?: boolean;
+}
+
+/**
+ * The integrity observation the `integrity_findings` rule needs
+ * (Phase 20, session 164). Supplied by the caller exactly like the
+ * snapshot_stale and restock_repair_backlog inputs: the ADMIN pull route,
+ * the persisted-verdict tick and the history live-verdict pass
+ * `IntegrityFindingsObserver.input()` (which runs the SHARED
+ * session-163 `runIntegrityAudit` — one implementation, so the alert
+ * number and the nightly cron number can never drift); the synchronous
+ * fold line has no DB handle and omits it.
+ *
+ * `violations` mirrors `IntegrityAuditReport.totalViolations` and
+ * `brokenProbes` mirrors the report's broken-probe class — the scanner's
+ * OWN doctrine ("a broken detector never reads clean") rides into the
+ * alert verdict as the rule's second firing class.
+ */
+export interface IntegrityFindingsInput {
+  /** Sum of readable violation rows across all probes; null when the
+   *  whole scan threw (unreadable) — never a fabricated zero. */
+  violations: number | null;
+  /** Probes whose own count arm errored (report status `broken`). */
+  brokenProbes: number;
+  /** Total probes evaluated — the honest denominator in the detail. */
+  probeCount: number;
+  /** Why the whole scan threw, when it did (observation honesty). */
+  scanError?: string;
 }
 
 export interface AlertThresholds {
@@ -213,6 +257,18 @@ export interface AlertThresholds {
    * meaning "any eviction alerts" (proving the chain / cap-honest fleets).
    */
   cacheEvictionsMax: number;
+  /**
+   * Maximum cross-table integrity violations the integrity_findings rule
+   * tolerates before firing (Phase 20, session 164). Default 0 = "any
+   * violation alerts": the session-163 scanner counts rows that break
+   * INVARIANTS the services promise (receipts that don't add up, orders
+   * without lines), so a non-zero count is confirmed corruption, not
+   * noise. Fires STRICTLY above; integer semantics (rows, not percent).
+   * A report with BROKEN probes fires regardless of this ceiling — the
+   * broken-detector veto is its own class and no threshold may silence
+   * it (same doctrine as the scanner's exit ladder).
+   */
+  integrityMaxViolations: number;
 }
 
 export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
@@ -257,6 +313,11 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
   // Tighten to 0 for "any eviction alerts" fleets. Tune with
   // ALERT_CACHE_EVICTIONS_MAX.
   cacheEvictionsMax: MAX_HTTP_CACHE_ENTRIES,
+  // Integrity (session 164): any confirmed violation alerts. The scanner
+  // reports ONLY predicate-proven corruption, so there is no "breathing"
+  // band to tolerate like the mail/pct rules; 5 is a legal loosened
+  // ceiling for fleets mid-repair. Tune with ALERT_INTEGRITY_MAX.
+  integrityMaxViolations: 0,
 };
 
 export interface AlertRuleResult {
@@ -365,6 +426,12 @@ export function resolveAlertThresholds(
     cacheEvictionsMax: Math.floor(
       thresholdNumber(env.ALERT_CACHE_EVICTIONS_MAX, DEFAULT_ALERT_THRESHOLDS.cacheEvictionsMax, 0),
     ),
+    // Integrity (session 164): whole-rows ceiling with the floor-0 policy
+    // (garbage/negative/blank fall back to 0, a fractional 2.9 floors to 2,
+    // 0 IS the default). The broken-probe veto is NOT gated by this value.
+    integrityMaxViolations: Math.floor(
+      thresholdNumber(env.ALERT_INTEGRITY_MAX, DEFAULT_ALERT_THRESHOLDS.integrityMaxViolations, 0),
+    ),
   };
 }
 
@@ -374,6 +441,7 @@ export function evaluateAlerts(
   thresholds: AlertThresholds = DEFAULT_ALERT_THRESHOLDS,
   freshness?: SnapshotFreshnessInput | null,
   restock?: RestockBacklogInput | null,
+  integrity?: IntegrityFindingsInput | null,
 ): AlertReport {
   const { totals } = snapshot;
 
@@ -583,6 +651,56 @@ export function evaluateAlerts(
         `ceiling (store cap ${MAX_HTTP_CACHE_ENTRIES})`;
   }
 
+  // ── rule 9: cross-table integrity findings (session-163 scanner, 164) ───
+  // Same caller-supplied-observation doctrine as rules 4/6: the fold line
+  // has no DB handle and reports an honest NOT-evaluated. A produced
+  // report carries TWO classes the scanner already separates: CONFIRMED
+  // violations (readable counts above the ceiling — real corruption,
+  // ERROR) and BROKEN PROBES (a probe could not run — the detector is
+  // broken, and a broken detector must never read clean: the veto fires
+  // WARNING even when every readable count is zero). An UNREADABLE scan
+  // (the whole audit threw) is neither a false fire nor a fabricated
+  // zero — not evaluated, with the error named.
+  let ifFiring = false;
+  let ifSeverity: AlertSeverity = 'warning';
+  let ifObserved: number | null = null;
+  let ifDetail: string;
+  if (!integrity) {
+    ifDetail = 'no integrity observation supplied — rule not evaluated';
+  } else if (integrity.violations === null) {
+    ifDetail =
+      `integrity scan UNREADABLE (${integrity.scanError ?? 'audit failed'}) — rule not ` +
+      `evaluated (a broken read never fabricates a zero, never fires on junk)`;
+  } else {
+    ifObserved = integrity.violations;
+    const over = integrity.violations > thresholds.integrityMaxViolations;
+    const broken = integrity.brokenProbes > 0;
+    ifFiring = over || broken;
+    ifSeverity = over ? 'error' : 'warning';
+    if (over && broken) {
+      ifDetail =
+        `${integrity.violations} cross-table violation(s) exceed the ` +
+        `${thresholds.integrityMaxViolations} ceiling AND ${integrity.brokenProbes}/` +
+        `${integrity.probeCount} probes errored — corruption confirmed and the scan ` +
+        `cannot certify the rest (GET /admin/integrity names both)`;
+    } else if (over) {
+      ifDetail =
+        `${integrity.violations} cross-table integrity violation(s) exceed the ` +
+        `${thresholds.integrityMaxViolations} ceiling — service-promise invariants ` +
+        `no longer hold; GET /admin/integrity lists the violating rows per probe`;
+    } else if (broken) {
+      ifDetail =
+        `${integrity.brokenProbes}/${integrity.probeCount} integrity probes ERRORED — ` +
+        `clean cannot be confirmed (the broken detector is the alert here, not the ` +
+        `data; ${integrity.violations} readable violations within the ` +
+        `${thresholds.integrityMaxViolations} ceiling)`;
+    } else {
+      ifDetail =
+        `${integrity.violations} cross-table violations within the ` +
+        `${thresholds.integrityMaxViolations} ceiling (${integrity.probeCount} probes clean)`;
+    }
+  }
+
   const rules: AlertRuleResult[] = [
     {
       id: 'error_budget',
@@ -647,6 +765,14 @@ export function evaluateAlerts(
       observed: csObserved,
       threshold: thresholds.cacheEvictionsMax,
       detail: csDetail,
+    },
+    {
+      id: 'integrity_findings',
+      firing: ifFiring,
+      severity: ifSeverity,
+      observed: ifObserved,
+      threshold: thresholds.integrityMaxViolations,
+      detail: ifDetail,
     },
   ];
 

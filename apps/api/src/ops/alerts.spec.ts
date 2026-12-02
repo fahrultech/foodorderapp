@@ -63,6 +63,7 @@ describe('resolveAlertThresholds', () => {
       emailMinAttempts: 5,
       emailFailurePctMax: 50,
       cacheEvictionsMax: 0,
+      integrityMaxViolations: 0,
     });
     expect(resolveAlertThresholds({ ALERT_5XX_RATE_PCT_MAX: '-0.1' }).fiveXxRatePctMax).toBe(0.5);
   });
@@ -159,7 +160,7 @@ describe('evaluateAlerts — error_budget', () => {
 
   it('zero threshold + min 1: a lone 5xx out of one request is a verdict', () => {
     const snap = registrySnapshot(many('GET /api/x', 1, 500, 10));
-    const report = evaluateAlerts(snap, { fiveXxRatePctMax: 0, p95MsMax: 100000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500 });
+    const report = evaluateAlerts(snap, { fiveXxRatePctMax: 0, p95MsMax: 100000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0 });
     expect(rule(report, 'error_budget')).toMatchObject({ firing: true, observed: 100 });
   });
 
@@ -243,7 +244,7 @@ describe('evaluateAlerts — snapshot_stale (session 109)', () => {
 
   it('no observation (the synchronous fold-line consumer): rule present, NOT firing, honest detail', () => {
     const report = evaluateAlerts(snap(999999));
-    expect(report.rules).toHaveLength(8);
+    expect(report.rules).toHaveLength(9);
     const s = rule(report, 'snapshot_stale');
     expect(s).toMatchObject({ firing: false, severity: 'warning', observed: null });
     expect(s.detail).toMatch(/not evaluated/);
@@ -346,7 +347,7 @@ describe('evaluateAlerts — rate_limit_pressure (session 123)', () => {
 
   it('rule is present FIFTH with default ceiling 5% and warning severity', () => {
     const report = evaluateAlerts(registrySnapshot(() => undefined));
-    expect(report.rules).toHaveLength(8);
+    expect(report.rules).toHaveLength(9);
     expect(report.rules[4].id).toBe('rate_limit_pressure');
     expect(report.rules[4]).toMatchObject({ firing: false, severity: 'warning', threshold: 5 });
   });
@@ -417,7 +418,7 @@ describe('evaluateAlerts — restock_repair_backlog (Phase 14)', () => {
 
   it('rule is present SIXTH with default ceiling 0 and warning severity', () => {
     const report = evaluateAlerts(snap());
-    expect(report.rules).toHaveLength(8);
+    expect(report.rules).toHaveLength(9);
     expect(report.rules[5].id).toBe('restock_repair_backlog');
     expect(report.rules[5]).toMatchObject({ firing: false, severity: 'warning', threshold: 0 });
   });
@@ -514,7 +515,7 @@ describe('evaluateAlerts — email_delivery_failure (session 134)', () => {
 
   it('rule is present SEVENTH with error severity and the default knobs', () => {
     const report = evaluateAlerts(mailSnap(() => undefined));
-    expect(report.rules).toHaveLength(8); // session 139 added the EIGHTH rule
+    expect(report.rules).toHaveLength(9); // session 139 added the EIGHTH rule
     expect(report.rules[6].id).toBe('email_delivery_failure');
     expect(report.rules[6]).toMatchObject({ firing: false, severity: 'error', threshold: 50 });
   });
@@ -641,7 +642,7 @@ describe('evaluateAlerts — cache_saturation (session 139)', () => {
 
   it('rule is present EIGHTH with default ceiling = store capacity and warning severity', () => {
     const report = evaluateAlerts(cacheSnap(() => undefined));
-    expect(report.rules).toHaveLength(8);
+    expect(report.rules).toHaveLength(9);
     expect(report.rules[7].id).toBe('cache_saturation');
     expect(report.rules[7]).toMatchObject({
       firing: false,
@@ -733,17 +734,17 @@ describe('evaluateAlerts — combinations', () => {
     for (const p of ['/a', '/b', '/c', '/d']) reg.record(`GET ${p}`, 500, 3000);
     // min sample 1: this is a tiny synthetic registry, the budget rule is
     // otherwise (correctly) gated for n=4.
-    const report = evaluateAlerts(reg.snapshot(), { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500 });
+    const report = evaluateAlerts(reg.snapshot(), { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0 });
     expect(report.status).toBe('alerting');
     expect(report.firingRules).toEqual(['error_budget', 'p95_latency', 'route_key_overflow']);
-    expect(report.rules).toHaveLength(8);
+    expect(report.rules).toHaveLength(9);
     expect(summarizeAlerts(report)).toEqual({
       status: 'alerting',
       firing: ['error_budget', 'p95_latency', 'route_key_overflow'],
     });
   });
 
-  it('all EIGHT rules can fire and the list stays in rule order', () => {
+  it('all NINE rules can fire and the list stays in rule order', () => {
     const reg = new RequestMetricsRegistry(3);
     for (const p of ['/a', '/b', '/c', '/d']) reg.record(`GET ${p}`, 500, 3000);
     // One guard-marked 429 (folds into `other` past the cap — the throttle
@@ -755,11 +756,14 @@ describe('evaluateAlerts — combinations', () => {
     // One eviction past a tightened cache ceiling (0) lights the
     // session-139 cache-saturation rule.
     reg.recordCache('evictions');
+    // A confirmed violation count above the tightened ceiling (0) lights
+    // the session-164 integrity rule too (supplied via the 5th arg).
     const report = evaluateAlerts(
       { ...reg.snapshot(), uptimeSec: 999999 },
-      { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 1, emailFailurePctMax: 0, cacheEvictionsMax: 0 },
+      { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 1, emailFailurePctMax: 0, cacheEvictionsMax: 0, integrityMaxViolations: 0 },
       { enabled: true, intervalSec: 300, lastCapturedAtMs: null },
       { backlog: 1, graceMinutes: 10 },
+      { violations: 3, brokenProbes: 0, probeCount: 10 },
     );
     expect(report.firingRules).toEqual([
       'error_budget',
@@ -770,6 +774,7 @@ describe('evaluateAlerts — combinations', () => {
       'restock_repair_backlog',
       'email_delivery_failure',
       'cache_saturation',
+      'integrity_findings',
     ]);
   });
 
@@ -780,5 +785,123 @@ describe('evaluateAlerts — combinations', () => {
     expect(report.uptimeSec).toBe(snap.uptimeSec);
     expect(report.thresholds).toEqual(DEFAULT_ALERT_THRESHOLDS);
     expect(summarizeAlerts(report)).toEqual({ status: 'ok', firing: [] });
+  });
+});
+
+describe('evaluateAlerts — integrity_findings (session 164)', () => {
+  const snap = () => registrySnapshot(() => undefined);
+
+  it('rule is present NINTH: quiet observation within the 0 ceiling reports ok', () => {
+    const report = evaluateAlerts(snap(), DEFAULT_ALERT_THRESHOLDS, null, null, {
+      violations: 0,
+      brokenProbes: 0,
+      probeCount: 10,
+    });
+    expect(report.rules[8].id).toBe('integrity_findings');
+    const r = rule(report, 'integrity_findings');
+    expect(r).toMatchObject({
+      firing: false,
+      severity: 'warning',
+      observed: 0,
+      threshold: 0,
+    });
+    expect(r.detail).toContain('within the 0 ceiling (10 probes clean)');
+    expect(report.status).toBe('ok');
+  });
+
+  it('fold line (no observation supplied): honest not-evaluated, never a false fire', () => {
+    const report = evaluateAlerts(snap());
+    expect(rule(report, 'integrity_findings')).toMatchObject({ firing: false, observed: null });
+    expect(rule(report, 'integrity_findings').detail).toMatch(
+      /no integrity observation supplied — rule not evaluated/,
+    );
+  });
+
+  it('confirmed violations above the default ceiling fire the ERROR class (any alerts)', () => {
+    const report = evaluateAlerts(snap(), DEFAULT_ALERT_THRESHOLDS, null, null, {
+      violations: 2,
+      brokenProbes: 0,
+      probeCount: 10,
+    });
+    const r = rule(report, 'integrity_findings');
+    expect(r).toMatchObject({ firing: true, severity: 'error', observed: 2, threshold: 0 });
+    expect(r.detail).toContain('2 cross-table integrity violation(s) exceed the 0 ceiling');
+    expect(report.firingRules).toEqual(['integrity_findings']);
+    expect(summarizeAlerts(report)).toEqual({
+      status: 'alerting',
+      firing: ['integrity_findings'],
+    });
+  });
+
+  it('fires STRICTLY above the ceiling: violations == ceiling stays quiet', () => {
+    const at = evaluateAlerts(
+      snap(),
+      { ...DEFAULT_ALERT_THRESHOLDS, integrityMaxViolations: 5 },
+      null,
+      null,
+      { violations: 5, brokenProbes: 0, probeCount: 10 },
+    );
+    expect(rule(at, 'integrity_findings')).toMatchObject({ firing: false, observed: 5 });
+    const over = evaluateAlerts(
+      snap(),
+      { ...DEFAULT_ALERT_THRESHOLDS, integrityMaxViolations: 5 },
+      null,
+      null,
+      { violations: 6, brokenProbes: 0, probeCount: 10 },
+    );
+    expect(rule(over, 'integrity_findings')).toMatchObject({ firing: true, observed: 6 });
+  });
+
+  it('broken-probe veto: fires WARNING at ZERO readable violations, and no ceiling silences it', () => {
+    const base = evaluateAlerts(snap(), DEFAULT_ALERT_THRESHOLDS, null, null, {
+      violations: 0,
+      brokenProbes: 1,
+      probeCount: 10,
+    });
+    const r = rule(base, 'integrity_findings');
+    expect(r).toMatchObject({ firing: true, severity: 'warning', observed: 0 });
+    expect(r.detail).toMatch(/1\/10 integrity probes ERRORED — clean cannot be confirmed/);
+    // A loosened violations ceiling must NOT mute the broken-detector class.
+    const loose = evaluateAlerts(
+      snap(),
+      { ...DEFAULT_ALERT_THRESHOLDS, integrityMaxViolations: 100 },
+      null,
+      null,
+      { violations: 0, brokenProbes: 3, probeCount: 10 },
+    );
+    expect(rule(loose, 'integrity_findings')).toMatchObject({ firing: true, severity: 'warning' });
+  });
+
+  it('broken veto WITH confirmed violations: error class, detail names both', () => {
+    const report = evaluateAlerts(snap(), DEFAULT_ALERT_THRESHOLDS, null, null, {
+      violations: 3,
+      brokenProbes: 2,
+      probeCount: 10,
+    });
+    const r = rule(report, 'integrity_findings');
+    expect(r).toMatchObject({ firing: true, severity: 'error', observed: 3 });
+    expect(r.detail).toContain('3 cross-table violation(s) exceed the 0 ceiling AND 2/10 probes errored');
+  });
+
+  it('unreadable whole scan: not evaluated with the error named — never a fabricated zero', () => {
+    const report = evaluateAlerts(snap(), DEFAULT_ALERT_THRESHOLDS, null, null, {
+      violations: null,
+      brokenProbes: 0,
+      probeCount: 10,
+      scanError: 'connection terminated',
+    });
+    const r = rule(report, 'integrity_findings');
+    expect(r).toMatchObject({ firing: false, observed: null, threshold: 0 });
+    expect(r.detail).toMatch(/integrity scan UNREADABLE \(connection terminated\) — rule not evaluated/);
+  });
+
+  it('ALERT_INTEGRITY_MAX parsing: integers pass, 2.9 floors, garbage/negative/blank fall back to 0', () => {
+    expect(resolveAlertThresholds({ ALERT_INTEGRITY_MAX: '7' }).integrityMaxViolations).toBe(7);
+    expect(resolveAlertThresholds({ ALERT_INTEGRITY_MAX: '2.9' }).integrityMaxViolations).toBe(2);
+    expect(resolveAlertThresholds({ ALERT_INTEGRITY_MAX: '0' }).integrityMaxViolations).toBe(0);
+    expect(resolveAlertThresholds({ ALERT_INTEGRITY_MAX: 'half' }).integrityMaxViolations).toBe(0);
+    expect(resolveAlertThresholds({ ALERT_INTEGRITY_MAX: '-1' }).integrityMaxViolations).toBe(0);
+    expect(resolveAlertThresholds({ ALERT_INTEGRITY_MAX: '' }).integrityMaxViolations).toBe(0);
+    expect(resolveAlertThresholds({}).integrityMaxViolations).toBe(0);
   });
 });

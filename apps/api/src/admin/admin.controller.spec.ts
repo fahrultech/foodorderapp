@@ -20,6 +20,7 @@ import { MetricsSnapshotRow } from '../common/metrics/metrics-snapshot.entity';
 import { AlertVerdictRow } from '../common/metrics/alert-verdict.entity';
 import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
+import { IntegrityFindingsObserver } from '../common/metrics/integrity-findings.observer';
 import { RequestMetricsRegistry } from '../common/metrics/request-metrics';
 import { DEFAULT_ALERT_THRESHOLDS, evaluateAlerts } from '../ops/alerts';
 import { INTEGRITY_INVARIANTS, runIntegrityAudit } from '../ops/integrity';
@@ -34,6 +35,9 @@ const BOOT_MS = Date.parse(BOOT_ISO);
 // EMPTY backlog (healthy repair chain). The route call pin below proves
 // the observation actually reaches the evaluator.
 const RESTOCK_BACKLOG_FIXTURE = { backlog: 0, graceMinutes: 10 };
+// Phase 20 (session 164): the fake integrity observation — the clean-seed shape
+// IntegrityFindingsObserver.input() derives from the shared scanner.
+const INTEGRITY_FINDINGS_FIXTURE = { violations: 0, brokenProbes: 0, probeCount: 10 };
 
 // Phase 20 (session 163): the fake IntegrityService's canned report — one
 // violation on the FIRST invariant, everything else readable and clean.
@@ -110,6 +114,9 @@ describe('AdminController HTTP', () => {
         // Phase 14 fake: the route's backlog observation (empty backlog —
         // the call-shape pin below proves the route PASSES it through).
         { provide: RestockBacklogObserver, useValue: { input: async () => RESTOCK_BACKLOG_FIXTURE } },
+        // Phase 20 fake: the route's integrity observation (clean scan —
+        // the call-shape pin below proves the route PASSES it through).
+        { provide: IntegrityFindingsObserver, useValue: { input: async () => INTEGRITY_FINDINGS_FIXTURE } },
         MetricsPersistenceService,
         AlertVerdictsService,
         JwtAuthGuard,
@@ -428,6 +435,7 @@ describe('AdminController HTTP', () => {
       emailMinAttempts: 5,
       emailFailurePctMax: 50,
       cacheEvictionsMax: 500,
+      integrityMaxViolations: 0,
     },
     rules: [
       {
@@ -497,6 +505,15 @@ describe('AdminController HTTP', () => {
         threshold: 500,
         detail: '0 cache-store evictions within the 500 ceiling (store cap 500)',
       },
+      // Session 164 added the NINTH rule + the integrity ceiling knob above.
+      {
+        id: 'integrity_findings',
+        firing: false,
+        severity: 'warning',
+        observed: 0,
+        threshold: 0,
+        detail: '0 cross-table violations within the 0 ceiling (10 probes clean)',
+      },
     ],
   };
 
@@ -540,6 +557,8 @@ describe('AdminController HTTP', () => {
         lastCapturedAtMs: BASE_ROW.capturedAt.getTime(),
       },
       RESTOCK_BACKLOG_FIXTURE,
+      // Phase 20 (session 164): the integrity observation rides the route.
+      INTEGRITY_FINDINGS_FIXTURE,
     );
   });
 

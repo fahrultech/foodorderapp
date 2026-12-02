@@ -6,6 +6,7 @@ import {
   AlertReport,
   AlertThresholds,
   evaluateAlerts,
+  IntegrityFindingsInput,
   resolveAlertThresholds,
   RestockBacklogInput,
   SnapshotFreshnessInput,
@@ -58,6 +59,9 @@ export class RequestMetricsService implements OnModuleDestroy {
       ALERT_EMAIL_MIN_ATTEMPTS: config.get<string>('ALERT_EMAIL_MIN_ATTEMPTS'),
       ALERT_EMAIL_FAILURE_PCT_MAX: config.get<string>('ALERT_EMAIL_FAILURE_PCT_MAX'),
       ALERT_CACHE_EVICTIONS_MAX: config.get<string>('ALERT_CACHE_EVICTIONS_MAX'),
+      // Phase 20 (session 164): the per-key mapping must list EVERY knob —
+      // the integration spec's sentinel probe fails CI if this is dropped.
+      ALERT_INTEGRITY_MAX: config.get<string>('ALERT_INTEGRITY_MAX'),
     });
     if (this.intervalSec > 0) {
       this.timer = setInterval(() => this.logSnapshot(), this.intervalSec * 1000);
@@ -117,12 +121,23 @@ export class RequestMetricsService implements OnModuleDestroy {
    * restock_repair_backlog rule the SAME way: RestockBacklogObserver.input()
    * from the pull route and the persisted-verdict tick; absent on the
    * synchronous fold line, which honestly reports the rule not-evaluated.
+   * The optional `integrity` observation (session 164) powers the
+   * integrity_findings rule identically: IntegrityFindingsObserver.input()
+   * (the shared session-163 scan) from the pull route and the verdict tick;
+   * absent on the synchronous fold line, which reports it not-evaluated.
    */
   alerts(
     freshness?: SnapshotFreshnessInput | null,
     restock?: RestockBacklogInput | null,
+    integrity?: IntegrityFindingsInput | null,
   ): AlertReport {
-    return evaluateAlerts(this.registry.snapshot(), this.alertThresholds, freshness, restock);
+    return evaluateAlerts(
+      this.registry.snapshot(),
+      this.alertThresholds,
+      freshness,
+      restock,
+      integrity,
+    );
   }
 
   logSnapshot(): void {
@@ -130,6 +145,10 @@ export class RequestMetricsService implements OnModuleDestroy {
     // so this lands as ONE structured line, same stream as access logs.
     // The compact `alerts` verdict (session 86) lets a log-based alerter
     // read the SAME rule engine as GET /admin/alerts — no second engine.
+    // The three DB-backed-observation rules (snapshot_stale,
+    // restock_repair_backlog, integrity_findings) honestly report
+    // not-evaluated here — the fold line is synchronous and holds no
+    // connection (session 164 carries the session-109/14 doctrine).
     const metrics = this.registry.snapshot();
     const alerts = summarizeAlerts(evaluateAlerts(metrics, this.alertThresholds));
     this.logger.log('request metrics snapshot', { event: 'request_metrics', metrics, alerts });

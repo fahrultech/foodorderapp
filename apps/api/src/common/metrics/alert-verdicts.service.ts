@@ -9,6 +9,7 @@ import {
   resolveSnapshotRetentionSec,
 } from './metrics-persistence.service';
 import { RequestMetricsService } from './request-metrics.service';
+import { IntegrityFindingsObserver } from './integrity-findings.observer';
 import { RestockBacklogObserver } from './restock-backlog.observer';
 import { blankToUndefined, clampToIntRange } from '../int-range';
 import { AlertReport } from '../../ops/alerts';
@@ -97,6 +98,7 @@ export class AlertVerdictsService implements OnModuleDestroy {
     private readonly metrics: RequestMetricsService,
     private readonly persistence: MetricsPersistenceService,
     private readonly restockBacklog: RestockBacklogObserver,
+    private readonly integrityFindings: IntegrityFindingsObserver,
     @InjectRepository(AlertVerdictRow)
     private readonly repo: Repository<AlertVerdictRow>,
   ) {
@@ -135,6 +137,7 @@ export class AlertVerdictsService implements OnModuleDestroy {
       const report = this.metrics.alerts(
         await this.persistence.freshnessInput(),
         await this.restockBacklog.input(),
+        await this.integrityFindings.input(),
       );
       await this.repo.save(
         this.repo.create({
@@ -212,6 +215,7 @@ export class AlertVerdictsService implements OnModuleDestroy {
     const live = this.metrics.alerts(
       await this.persistence.freshnessInput(),
       await this.restockBacklog.input(),
+      await this.integrityFindings.input(),
     );
     view.streak.currentStatus = live.status;
 

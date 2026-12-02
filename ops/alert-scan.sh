@@ -9,8 +9,9 @@
 #   1 = ALERTING     — error_budget / p95_latency / route_key_overflow /
 #                      snapshot_stale / rate_limit_pressure /
 #                      restock_repair_backlog / email_delivery_failure /
-#                      cache_saturation fired, or the slow-statements /
-#                      disk-usage side-reports went ALERTING;
+#                      cache_saturation / integrity_findings fired, or the
+#                      slow-statements / disk-usage side-reports went
+#                      ALERTING;
 #                      cron MAILTO (or systemd's OnFailure= unit) notifies
 #   2 = scan broken  — API unreachable, bad credentials, unexpected shape
 #

@@ -21,6 +21,7 @@ import { RequestMetricsService } from '../common/metrics/request-metrics.service
 import { MetricsPersistenceService } from '../common/metrics/metrics-persistence.service';
 import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
+import { IntegrityFindingsObserver } from '../common/metrics/integrity-findings.observer';
 
 @Controller('admin')
 @ApiTags('admin')
@@ -31,6 +32,7 @@ export class AdminController {
     private readonly persistence: MetricsPersistenceService,
     private readonly verdicts: AlertVerdictsService,
     private readonly restockBacklog: RestockBacklogObserver,
+    private readonly integrityFindings: IntegrityFindingsObserver,
     private readonly integrityAudit: IntegrityService,
   ) {}
 
@@ -99,10 +101,14 @@ export class AdminController {
       'from the registry totals, so the fold line carries it too) and cache_saturation ' +
       '(public-read HTTP-cache store evictions past ALERT_CACHE_EVICTIONS_MAX, default 500 = ' +
       'a full store capacity of overflow — the zero-SQL promise degrading; registry-derived, ' +
-      'warning severity). ' +
+      'warning severity) and integrity_findings (session 164: the shared session-163 ' +
+      'cross-table audit rides the verdict — readable violations past ALERT_INTEGRITY_MAX ' +
+      '(default 0 = any confirmed violation, error severity) fire, and a report with BROKEN ' +
+      'probes fires the warning veto class because a broken detector never reads clean; ' +
+      'evaluated from the same runIntegrityAudit the nightly cron runs). ' +
       'Cumulative-since-boot ' +
       'totals inherited from GET /admin/metrics; the periodic `request_metrics` fold line ' +
-      'carries the same verdict compactly (without the two DB-backed observations). ' +
+      'carries the same verdict compactly (without the three DB-backed observations). ' +
       'ADMIN only.',
   })
   @ApiOkResponse({ type: AdminAlertsReportResponse })
@@ -112,6 +118,7 @@ export class AdminController {
     return this.metrics.alerts(
       await this.persistence.freshnessInput(),
       await this.restockBacklog.input(),
+      await this.integrityFindings.input(),
     );
   }
 

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AlertVerdictRow } from './alert-verdict.entity';
 import { AlertVerdictsService } from './alert-verdicts.service';
+import { IntegrityFindingsObserver } from './integrity-findings.observer';
 import { MetricsPersistenceService } from './metrics-persistence.service';
 import { MetricsSnapshotRow } from './metrics-snapshot.entity';
 import { RequestMetricsService } from './request-metrics.service';
@@ -19,7 +20,7 @@ import { RestockBacklogObserver } from './restock-backlog.observer';
  */
 @Module({
   imports: [TypeOrmModule.forFeature([MetricsSnapshotRow, AlertVerdictRow])],
-  providers: [RequestMetricsService, MetricsPersistenceService, AlertVerdictsService, RestockBacklogObserver],
-  exports: [RequestMetricsService, MetricsPersistenceService, AlertVerdictsService, RestockBacklogObserver],
+  providers: [RequestMetricsService, MetricsPersistenceService, AlertVerdictsService, RestockBacklogObserver, IntegrityFindingsObserver],
+  exports: [RequestMetricsService, MetricsPersistenceService, AlertVerdictsService, RestockBacklogObserver, IntegrityFindingsObserver],
 })
 export class MetricsModule {}

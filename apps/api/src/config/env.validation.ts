@@ -279,6 +279,17 @@ export class EnvVars {
   @IsString()
   ALERT_CACHE_EVICTIONS_MAX?: string;
 
+  // integrity_findings ceiling (session 164) — cross-table violations the
+  // shared session-163 audit may count before the rule fires. Default 0 =
+  // any confirmed violation alerts (the probes only report predicate-
+  // proven corruption). Fires STRICTLY above; garbage/negative/blank falls
+  // back, 0 is legal and IS the default. A report with BROKEN probes fires
+  // the warning veto class regardless of this ceiling (a broken detector
+  // never reads clean). Parsed in src/ops/alerts.ts.
+  @IsOptional()
+  @IsString()
+  ALERT_INTEGRITY_MAX?: string;
+
   // ── Rate limiting (all optional) ─────────────────────────────────────────
   @IsOptional()
   @IsString()

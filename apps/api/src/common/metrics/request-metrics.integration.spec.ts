@@ -350,6 +350,7 @@ describe('request metrics — live middleware chain', () => {
       emailMinAttempts: 5,
       emailFailurePctMax: 50,
       cacheEvictionsMax: 500,
+      integrityMaxViolations: 0,
     });
     metricsService.logSnapshot();
     await drain();
@@ -525,6 +526,7 @@ describe('request metrics — live middleware chain', () => {
       ALERT_EMAIL_MIN_ATTEMPTS: '14',
       ALERT_EMAIL_FAILURE_PCT_MAX: '15',
       ALERT_CACHE_EVICTIONS_MAX: '16',
+      ALERT_INTEGRITY_MAX: '17',
     };
     const svc = new RequestMetricsService({
       get: (key: string) => probe[key],
@@ -539,6 +541,7 @@ describe('request metrics — live middleware chain', () => {
       emailMinAttempts: 14,
       emailFailurePctMax: 15,
       cacheEvictionsMax: 16,
+      integrityMaxViolations: 17,
     });
     svc.onModuleDestroy(); // METRICS_LOG_INTERVAL_SEC absent -> default timer
   });

@@ -13,6 +13,11 @@
 # dotenv loader reads DATABASE_URL from the untracked apps/api/.env —
 # credentials are never on a command line or stored in this file. Every
 # probe is SELECT-only, so a run on top of a live API is always safe.
+# Since session 164 the SAME scanner also rides the alert engine live
+# (integrity_findings on GET /api/admin/alerts + the verdict series), so
+# corruption reaches an operator through both paths: this nightly exit
+# ladder pages even when the API is down, and the live rule surfaces
+# between runs.
 #
 # Env knobs (all optional; see src/ops/integrity.ts):
 #   INTEGRITY_RESTOCK_GRACE_MINUTES  overdue window for a pending restock

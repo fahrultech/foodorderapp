@@ -77,6 +77,16 @@ export class AlertThresholdsResponse {
       'exceed this value; 0 is a legal tightened ceiling meaning "any eviction alerts".',
   })
   cacheEvictionsMax: number;
+  @ApiProperty({
+    type: 'integer',
+    description:
+      'integrity_findings ceiling in cross-table violations (session 164, ALERT_INTEGRITY_MAX, ' +
+      'default 0 = any confirmed violation alerts). Readable totalViolations from the shared ' +
+      'session-163 audit STRICTLY exceeding this fire the rule (error severity); a report with ' +
+      'BROKEN probes fires the warning veto class regardless of this ceiling — a broken ' +
+      'detector never reads clean. Integer semantics (rows, not percent).',
+  })
+  integrityMaxViolations: number;
 }
 
 export class AlertRuleResultResponse {
@@ -91,6 +101,7 @@ export class AlertRuleResultResponse {
       'restock_repair_backlog',
       'email_delivery_failure',
       'cache_saturation',
+      'integrity_findings',
     ],
   })
   id: string;

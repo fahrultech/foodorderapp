@@ -58,6 +58,7 @@ import { RequestMetricsService } from '../common/metrics/request-metrics.service
 import { MetricsPersistenceService } from '../common/metrics/metrics-persistence.service';
 import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
+import { IntegrityFindingsObserver } from '../common/metrics/integrity-findings.observer';
 import { SearchController } from '../search/search.controller';
 import { SearchService } from '../search/search.service';
 
@@ -125,6 +126,9 @@ const mockedProviders = [
   // Phase 14: AdminController now also injects the backlog observation
   // supplier — same fake-provider style as the metrics services above.
   { provide: RestockBacklogObserver, useValue: { input: async () => ({ backlog: 0, graceMinutes: 10 }) } },
+  // Phase 20 (session 164): the alerts route's integrity observation
+  // supplier — same fake-provider style; this spec never runs a scan.
+  { provide: IntegrityFindingsObserver, useValue: { input: async () => ({ violations: 0, brokenProbes: 0, probeCount: 10 }) } },
   { provide: AlertVerdictsService, useValue: empty() },
   { provide: SearchService, useValue: empty() },
   { provide: DataSource, useValue: { query: async () => [] } },
