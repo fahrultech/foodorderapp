@@ -5,6 +5,122 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 ---
 ---
 ---
+## 2026-12-02 18:27 — Session 163 — nightly integrity audit shipped: a TEN-invariant cross-table scanner in src/ops/integrity.ts now proves the services' multi-table promises continuously — ONE shared implementation behind GET /admin/integrity (ADMIN, live) and ops/integrity-audit.sh with the alert-scan exit ladder (0 clean · 1 findings · 2 scan broken) — every violation class injected and detected with EXACT counts + sample-row pins on a scratch DB, and the clean seeded DB reads 10/10 zero (the session-162 integrity-audit follow-up note, closed)
+
+**Built:**
+
+- Phase 20 item 2 (Ops). The roadmap's seven named invariants ship as TEN
+  probes: the restock concern splits into `restock_marker_without_cancel`
+  (a marker on a non-cancelled order — pure corruption) and
+  `restock_backlog_overdue` (cancelled + non-empty decrement snapshot +
+  NULL marker past `INTEGRITY_RESTOCK_GRACE_MINUTES`, default 120 — the
+  repair chain died; deliberately far above the repair timer's own 10-min
+  grace so a healthy in-flight orphan never double-pages), and the
+  "expand freely" clause pays for itself with the two money-ladder
+  recomputes: `order_total_mismatch` (total <> subtotal - discount + fee)
+  and `subtotal_mismatch` (stored subtotal <> SUM(quantity * unitPrice)
+  over the order's own lines).
+- ONE implementation, TWO entry points — the session-72 restock-repair
+  precedent verbatim: pure `runIntegrityAudit` over a minimal SqlRunner
+  surface feeds both the new `IntegrityService` (`GET /admin/integrity`,
+  guard stack identical to overview/alerts) and the standalone
+  `src/scripts/integrity-audit.ts` cron runner (`npm run integrity-audit`;
+  stdout ONE machine-parsable JSON report line, stderr the human summary —
+  the cancel-stale split).
+- The COUNT arm and the capped-sample arm of every probe are derived from
+  the SAME bodySql (session-73 ORPHAN_WHERE doctrine generalized): a
+  reported count can never out-describe its samples. camelCase columns are
+  always double-quoted (psql folds bare ones); ONLY the grace probe binds
+  $1 (positional, per the raw-SQL rule). A probe ERROR yields
+  `count: null` + its message and downgrades the WHOLE report to `broken`
+  while the healthy probes still report — a broken detector never reads
+  clean, and partial visibility beats all-or-nothing for an operator.
+- Route semantics: the report passes through VERBATIM, HTTP 200 even when
+  `broken` — the report IS the product; a scanner miss must not masquerade
+  as a 5xx. The 0/1/2 ladder lives on the cron side only.
+- Ops surface: `ops/integrity-audit.sh` (exec npm-run passthrough, alert-
+  scan wrapper style) + `ops/systemd/foodorder-integrity-audit.{service,
+  timer}` examples — nightly 03:30, 15 min after the backup timer's 03:15,
+  Persistent=true (a missed night catches up, never slides).
+- Docs contract: `AdminIntegrityReportResponse` /
+  `IntegrityInvariantResultResponse` / `IntegrityConfigResponse` models;
+  route registered in ALL FOUR swagger.spec lists (expected, bearer,
+  SUCCESS 85 -> 86 with the count pin bumped, ERRORS 401/403); exact key-
+  set + status-enum + count/error-nullability component pins added.
+- Wire truths learned (both pinned): (1) the promo ledger column is
+  `promoId`, NOT the guessed `promoCodeId` — unit stubs are blind to SQL,
+  the LIVE scan caught it exactly as the standing rule predicts; (2) pg
+  delivers bigint aggregates as STRINGS (subtotal sample `linesCents`
+  arrives "5200") — the COUNT arm already Number()-normalizes, sample rows
+  stay raw and the response model documents it.
+
+**Verified:**
+
+- `npm run build` green. FULL jest at the final tree: 119 suites / 1844
+  tests (+1 suite / +16 tests vs session 162's 118/1828):
+  `ops/integrity.spec.ts` 13 (config defaults/overrides/garbage/clamp-to-
+  100; registry gate — documented id list + order, SELECT-only, first
+  projection `<alias>.id`, camelCase-columns-quoted regex veto, $1
+  confined to the grace probe; clean/violations/broken folding with
+  exit-class priority; string-cnt normalization; [rows,rowCount] tuple
+  tolerance; derived-arm proof: count-before-sample ordering, samples
+  fetched only when count>0, cap interpolated into the SQL, grace param
+  bound on BOTH arms); admin.controller.spec +3 (401/403 BEFORE the
+  scanner, verbatim pass-through + single-call pin, REAL-scanner
+  round-trip: fixture key sets == producer output, invariant ids in
+  registry order, broken-status class shape); swagger.spec pins.
+- ZERO web files => no next build. ZERO entity/migration changes => the
+  CI drift gate is N/A (all probes are raw SELECTs over the existing
+  schema; no @Column moved).
+- Live smoke **38 PASS / 0 FAIL** on a fresh scratch DB (full 35-migration
+  chain from EMPTY + seed), API booted on :4010:
+  * clean seed -> script exit 0, status `clean`, ALL TEN counts 0, zero
+    probe errors (no seed false-positives — the money ladders re-add on
+    all 10 fixture orders, and the session-162 note "none seeded today"
+    is now machine-proven, not assumed);
+  * guards + surface: 401 anonymous, 403 demo, 200 admin, config echo
+    {120,10}, `/api/admin/integrity` present in the live docs-json, live
+    op count 86 == the re-pinned SUCCESS list;
+  * 11 violations injected across the TEN invariants via CODE-PINNED seed
+    orders (SEED1..SEED7) plus phantom promo-usage/payment/review rows
+    (scratch FKs dropped inside the smoke) -> script exit 1, status
+    `violations`, per-invariant count map DIFF-EQUAL to the expected
+    table (terminal=2, every other =1), EVERY sample id pinned to its
+    injected row, and both money samples carry the exact injected
+    arithmetic (+100 total drift; linesCents = stored subtotal + 1900);
+  * `GET /admin/integrity` on the same dirty DB == script output
+    count-for-count (jq -S diff, zero delta);
+  * unreachable DATABASE_URL -> script exit 2 (never 0 — a dead detector
+    pages as broken, not as silence);
+  * second dirty run byte-identical minus `generatedAt` (SELECT-only
+    idempotence), admin/overview + /health still 200 afterwards, API log
+    shows zero driver error classes.
+  * harness lessons (both first-burn FAILs were rig-side, zero product
+    bugs): psql folds UNQUOTED constraint names too — `DROP CONSTRAINT`
+    needs double-quote wrapping (same camelCase family as session 76);
+    and review-hosting seed orders must be EXCLUDED from status-flip
+    injections or one flip double-counts (first burn 22/37 -> code-pinned
+    targets 38/38).
+- Sanitizer scan on every added line (U+2026, asterisk-mask sequences,
+  backslash-u escapes): none. `git diff --check` clean.
+
+**Left for next:**
+
+- The audit's verdict currently lives in the exit code + the report. The
+  natural next rung is folding `integrity_findings` into the alert engine
+  as an ELEVENTH rule (the session-134 email-delivery rule shows the
+  snapshot-derived registry pattern; the DB-backed observers show the
+  freshness-input pattern) so a nightly fire also rides GET /admin/alerts
+  + the verdict series — sized as ~one session.
+- An admin UI card for the report (the alerts dashboard recipe applies).
+- Phase 20 keeps three seeds: the cancellation-reason product item, the
+  portal a11y pass #3, and the receipt-detail statement-budget audit.
+- `order_without_items` currently flags ANY item-less order; a real
+  deployment may one day want a short grace window on it (an order whose
+  items INSERT loses a race) — revisit only if it ever fires outside a
+  smoke.
+
+---
 ## 2026-12-02 16:15 — Session 162 — write-side illegal-codepoint sweep: ONE global BodyCodepointsPipe registered ahead of ValidationPipe in the shared registerGlobalPipes factory makes the session-84 "public surface answers 2xx/4xx only" contract true for REQUEST BODIES too — NUL-in-body 500s reproduced live on HEAD dist, deleted at the choke point post-fix, and the lone-surrogate silent-U+FFFD corruption class closed with the same shared regex
 
 **Built:**

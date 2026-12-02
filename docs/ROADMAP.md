@@ -1163,13 +1163,25 @@
   write-surface contract recorded.
 
 ## Evergreen seeds for the remainder of this phase (expand/replace freely)
-- [ ] Ops: nightly integrity audit — a cross-table invariant scanner
+- [x] Ops: nightly integrity audit — a cross-table invariant scanner
   (order without items, order_items pointing at foreign restaurants'
   dishes, promo_usages without its order, terminal status without its
   timestamp, payments without an order, reviews off non-completed orders,
   restock marker vs status) as `ops/integrity-audit.sh` + an ADMIN read
   route, following the stale-sweep/restock-repair runner precedents;
   exit codes like alert-scan (0 clean · 1 findings · 2 scan broken).
+  ✅ 2026-12-02 session 163: `src/ops/integrity.ts` 10-invariant registry
+  (the seven + restock marker split + the two money-ladder recomputes),
+  one shared scanner behind `GET /admin/integrity` AND the cron
+  (`ops/integrity-audit.sh` + systemd example, nightly 03:30);
+  live smoke 38/38 on a fresh scratch DB incl. the exit ladder and
+  route==script identity; jest 119/1844 (+1/+16).
+- [ ] Ops: fold the integrity audit into the ALERT engine — an ELEVENTH
+  rule `integrity_findings` (totalViolations + a broken-probe veto of its
+  own class) riding the session-134 registry-derived + session-109
+  DB-backed observer patterns, so a nightly fire also lands on
+  GET /admin/alerts and the verdict series instead of only the cron exit
+  code (session 163 close-out note).
 - [ ] Product: order cancellation reason — the four cancel paths today
   record actor/source in the audit but never WHY; add an optional reason
   code enum + free text on the cancel DTOs, store it on the order, show it

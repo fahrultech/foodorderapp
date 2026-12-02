@@ -782,6 +782,21 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   no undefined-keeps-original fallback) is why the pipe returns the
   instance. Wire pins: `common/body-codepoints.spec.ts` +
   `body-codepoints.http.spec.ts` + the live smoke (DEVLOG session 162).
+- **Cross-table integrity audit contract** (session 163) — the services'
+  cross-table promises (every order has lines; lines point at the ordering
+  restaurant's own dishes; terminal statuses carry their timestamps; restock
+  markers agree with status; the money ladder re-adds from the rows) are
+  continuously PROVEN, not just coded: ONE pure scanner `ops/integrity.ts`
+  (10 invariants; the COUNT arm and the capped-sample arm are both derived
+  from the SAME bodySql so a count can never out-describe its samples)
+  shared verbatim by `GET /admin/integrity` (ADMIN, report returned as-is —
+  a probe error downgrades the WHOLE report to `broken`, never a silent
+  `clean`, and never a 5xx: the report IS the product) and the nightly
+  `ops/integrity-audit.sh` cron, whose exit ladder mirrors alert-scan:
+  0 clean · 1 findings · 2 scan broken ("smoke detector broken" pages
+  differently from "building on fire"). All probes SELECT-only — safe on a
+  live DB at any hour. Wire truth pinned live: pg delivers bigint
+  aggregates (SUM) as STRINGS in sample rows.
 - **Structured logs + request ids (pino)** — one JSON line per event on
   stdout, level from `LOG_LEVEL` (default `info`), `service` field on every
   line. `requestIdMiddleware` (global, registered first) assigns each request
