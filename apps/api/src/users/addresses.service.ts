@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DeliveryAddress } from './delivery-address.entity';
 import { isUuid } from '../common/uuid';
+import { resolveCoordinatePair } from '../common/map-coordinates';
 import {
   CreateDeliveryAddressDto,
   UpdateDeliveryAddressDto,
@@ -60,6 +61,10 @@ export class AddressesService {
         `Address book is full (max ${MAX_ADDRESSES} addresses)`,
       );
     }
+    // Partner guard (session 160): both coordinates or neither. Runs
+    // BEFORE the default-clearing update below — a rejected create must
+    // write nothing, so it cannot leave the book without its default.
+    const coordinates = resolveCoordinatePair(dto, false);
     const makeDefault = count === 0 || dto.isDefault === true;
     if (makeDefault) {
       await this.repo.update({ userId, isDefault: true }, { isDefault: false });
@@ -71,21 +76,34 @@ export class AddressesService {
         recipientName: dto.recipientName.trim(),
         phone: dto.phone.trim(),
         address: dto.address.trim(),
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
         isDefault: makeDefault,
       }),
     );
     return { item: await this.getOwned(userId, saved.id) };
   }
 
-  /** Edit one address (text fields only). Empty patch -> 400 like PATCH /users/me. */
+  /**
+   * Edit one address (text fields + optional map pin). Empty patch -> 400
+   * like PATCH /users/me. Coordinate semantics mirror the restaurant pin
+   * update: both keys present = set/move (both explicit null clears),
+   * half pair = 400, both absent = the stored pin rides untouched.
+   */
   async update(
     userId: string,
     id: string,
     dto: UpdateDeliveryAddressDto,
   ): Promise<{ item: DeliveryAddress }> {
-    const patch: Partial<Record<(typeof PATCHABLE_FIELDS)[number], string>> = {};
+    const patch: Partial<Record<(typeof PATCHABLE_FIELDS)[number], string>> &
+      Partial<Pick<DeliveryAddress, 'latitude' | 'longitude'>> = {};
     for (const field of PATCHABLE_FIELDS) {
       if (dto[field] !== undefined) patch[field] = (dto[field] as string).trim();
+    }
+    if (dto.latitude !== undefined || dto.longitude !== undefined) {
+      const coordinates = resolveCoordinatePair(dto, true);
+      patch.latitude = coordinates.latitude;
+      patch.longitude = coordinates.longitude;
     }
     if (Object.keys(patch).length === 0) {
       throw new BadRequestException('No address fields to update');

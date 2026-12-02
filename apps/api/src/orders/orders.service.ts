@@ -243,12 +243,20 @@ export class OrdersService {
    * signed-in customer names one of their saved addresses and the server
    * copies its stored text — the client's echo of those fields is then
    * ignored, so checkout can never deliver to a location the account does
-   * not own. The copied text becomes the order's immutable snapshot.
+   * not own. The copied text becomes the order's immutable snapshot, and
+   * since session 160 the saved row's optional WGS84 pair snapshots with it
+   * (guest free-text orders have no coordinates by construction).
    */
   private async resolveContact(
     dto: CreateOrderDto,
     userId?: string,
-  ): Promise<{ customerName: string; contactPhone: string; deliveryAddress: string }> {
+  ): Promise<{
+    customerName: string;
+    contactPhone: string;
+    deliveryAddress: string;
+    dropoffLatitude: number | null;
+    dropoffLongitude: number | null;
+  }> {
     if (dto.deliveryAddressId) {
       if (!userId) {
         throw new BadRequestException(
@@ -260,6 +268,8 @@ export class OrdersService {
         customerName: addr.recipientName,
         contactPhone: addr.phone,
         deliveryAddress: addr.address,
+        dropoffLatitude: addr.latitude ?? null,
+        dropoffLongitude: addr.longitude ?? null,
       };
     }
     const missing = (
@@ -278,6 +288,8 @@ export class OrdersService {
       customerName: dto.customerName!,
       contactPhone: dto.contactPhone!,
       deliveryAddress: dto.deliveryAddress!,
+      dropoffLatitude: null,
+      dropoffLongitude: null,
     };
   }
 
@@ -383,6 +395,8 @@ export class OrdersService {
       contactPhone: contact.contactPhone,
       contactEmail: normalizeContactEmail(dto.contactEmail),
       deliveryAddress: contact.deliveryAddress,
+      dropoffLatitude: contact.dropoffLatitude,
+      dropoffLongitude: contact.dropoffLongitude,
       note: dto.note,
       subtotalCents: subtotal,
       discountCents,

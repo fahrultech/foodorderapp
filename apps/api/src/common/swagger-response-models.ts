@@ -916,6 +916,12 @@ export class OrderResponse {
   @ApiProperty({ type: 'string' })
   deliveryAddress: string;
 
+  @ApiProperty({ type: 'number', nullable: true, minimum: -90, maximum: 90, description: 'Immutable drop-off pin snapshot copied from the saved address at create time (session 160). NULL for guest free-text orders and coordinate-less saved addresses.' })
+  dropoffLatitude: number | null;
+
+  @ApiProperty({ type: 'number', nullable: true, minimum: -180, maximum: 180, description: 'Immutable drop-off pin longitude snapshot (session 160).' })
+  dropoffLongitude: number | null;
+
   @ApiProperty({ type: 'string', nullable: true })
   note: string | null;
 
@@ -1238,6 +1244,12 @@ export class DeliveryAddressResponse {
 
   @ApiProperty({ description: 'Free-form street/city/landmarks text.' })
   address: string;
+
+  @ApiProperty({ type: 'number', nullable: true, minimum: -90, maximum: 90, description: 'Optional WGS84 pin (session 160). NULL when the customer did not attach coordinates. Comes with `longitude` or is null together with it.' })
+  latitude: number | null;
+
+  @ApiProperty({ type: 'number', nullable: true, minimum: -180, maximum: 180, description: 'Optional WGS84 pin longitude (session 160).' })
+  longitude: number | null;
 
   @ApiProperty({ description: 'Exactly one address per book is default (service invariant).' })
   isDefault: boolean;

@@ -156,4 +156,33 @@ describe('OrdersService.create — saved delivery address', () => {
       userId: null,
     });
   });
+
+  // --- Drop-off pin snapshot (session 160) --------------------------------
+
+  it('copies the saved address coordinates onto the order snapshot', async () => {
+    const { service, createdRows } = buildCreate(
+      savedAddress({ latitude: -6.2088, longitude: 106.8456 }),
+    );
+    await service.create(dto({ deliveryAddressId: ADDR_ID }), USER_ID);
+    expect(createdRows[0]).toMatchObject({
+      dropoffLatitude: -6.2088,
+      dropoffLongitude: 106.8456,
+    });
+  });
+
+  it('a coordinate-less saved address snapshots NULL/NULL (no fabricated pin)', async () => {
+    const { service, createdRows } = buildCreate(
+      savedAddress({ latitude: null, longitude: null }),
+    );
+    await service.create(dto({ deliveryAddressId: ADDR_ID }), USER_ID);
+    expect(createdRows[0].dropoffLatitude).toBeNull();
+    expect(createdRows[0].dropoffLongitude).toBeNull();
+  });
+
+  it('the guest free-text path never carries a drop-off pin', async () => {
+    const { service, createdRows } = buildCreate(savedAddress({ latitude: -6, longitude: 106 }));
+    await service.create(dto(), undefined);
+    expect(createdRows[0].dropoffLatitude).toBeNull();
+    expect(createdRows[0].dropoffLongitude).toBeNull();
+  });
 });

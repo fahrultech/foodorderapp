@@ -150,6 +150,20 @@ export class Order {
   @Column({ type: 'text' })
   deliveryAddress: string;
 
+  /**
+   * Immutable drop-off pin snapshot (session 160). Copied from the saved
+   * delivery address's `latitude`/`longitude` at create time when the
+   * customer picked a saved row; NULL for guest free-text orders and for
+   * coordinate-less saved addresses. Like the TEXT snapshot above it never
+   * follows later address-book edits — a receipt plots where the food ACTUALLY
+   * went. Bounds CHECKs mirror the restaurant/address pair in the migration.
+   */
+  @Column({ type: 'double precision', nullable: true })
+  dropoffLatitude: number | null;
+
+  @Column({ type: 'double precision', nullable: true })
+  dropoffLongitude: number | null;
+
   @Column({ type: 'text', nullable: true })
   note: string;
 

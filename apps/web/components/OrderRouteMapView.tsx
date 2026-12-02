@@ -28,6 +28,8 @@ export default function OrderRouteMapView(props: {
   restaurantName: string;
   latitude: number;
   longitude: number;
+  /** Immutable drop-off snapshot (session 160); null = single-pin render. */
+  dropoff?: { lat: number; lng: number } | null;
 }) {
   return <OrderRouteMap {...props} />;
 }

@@ -1,12 +1,21 @@
 import {
   IsBoolean,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  LATITUDE_MAX,
+  LATITUDE_MIN,
+  LONGITUDE_MAX,
+  LONGITUDE_MIN,
+} from '../../common/map-coordinates';
 
 /**
  * Phone pattern shared with CreateOrderDto.contactPhone — one definition of
@@ -44,6 +53,35 @@ export class CreateDeliveryAddressDto {
   @IsNotEmpty()
   @MaxLength(500)
   address: string;
+
+  // Optional map pin (session 160). PARTNER RULE is a service guard (see
+  // `resolveCoordinatePair`) — class-validator cannot express cross-field
+  // both-or-neither; the bounds below match the migration CHECKs.
+  @ApiPropertyOptional({
+    type: 'number',
+    minimum: LATITUDE_MIN,
+    maximum: LATITUDE_MAX,
+    example: -6.2088,
+    description: 'WGS84 decimal degrees; must come with `longitude`.',
+  })
+  @IsOptional()
+  @IsNumber({}, { message: 'latitude must be a number' })
+  @Min(LATITUDE_MIN)
+  @Max(LATITUDE_MAX)
+  latitude?: number | null;
+
+  @ApiPropertyOptional({
+    type: 'number',
+    minimum: LONGITUDE_MIN,
+    maximum: LONGITUDE_MAX,
+    example: 106.8456,
+    description: 'WGS84 decimal degrees; must come with `latitude`.',
+  })
+  @IsOptional()
+  @IsNumber({}, { message: 'longitude must be a number' })
+  @Min(LONGITUDE_MIN)
+  @Max(LONGITUDE_MAX)
+  longitude?: number | null;
 
   @ApiPropertyOptional({ description: 'Create-only; promote afterwards via POST /users/me/addresses/{id}/default' })
   @IsOptional()
@@ -84,4 +122,31 @@ export class UpdateDeliveryAddressDto {
   @IsNotEmpty()
   @MaxLength(500)
   address?: string;
+
+  // Optional map pin (session 160). Same bounds as create; the service
+  // partner guard reads an EXPLICIT `null` pair as "clear the pin" and a
+  // half pair as a 400 (both keys missing = pair untouched).
+  @ApiPropertyOptional({
+    type: 'number',
+    minimum: LATITUDE_MIN,
+    maximum: LATITUDE_MAX,
+    description: 'WGS84 decimal degrees; must come with `longitude` (both null clears the pin).',
+  })
+  @IsOptional()
+  @IsNumber({}, { message: 'latitude must be a number' })
+  @Min(LATITUDE_MIN)
+  @Max(LATITUDE_MAX)
+  latitude?: number | null;
+
+  @ApiPropertyOptional({
+    type: 'number',
+    minimum: LONGITUDE_MIN,
+    maximum: LONGITUDE_MAX,
+    description: 'WGS84 decimal degrees; must come with `latitude` (both null clears the pin).',
+  })
+  @IsOptional()
+  @IsNumber({}, { message: 'longitude must be a number' })
+  @Min(LONGITUDE_MIN)
+  @Max(LONGITUDE_MAX)
+  longitude?: number | null;
 }

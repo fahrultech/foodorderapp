@@ -273,3 +273,59 @@ describe('AddressesService — malformed uuid guards (route pipe 400s over HTTP)
     expect(repo.update).not.toHaveBeenCalled();
   });
 });
+
+describe('map pin pair (session 160)', () => {
+  it('create persists BOTH coordinates; absent pair stores NULL/NULL', async () => {
+    const h = build();
+    const { item } = await h.service.create(
+      USER_ID,
+      createDto({ latitude: -6.2088, longitude: 106.8456 }),
+    );
+    expect(item.latitude).toBe(-6.2088);
+    expect(item.longitude).toBe(106.8456);
+
+    const h2 = build();
+    const plain = await h2.service.create(USER_ID, createDto());
+    expect(plain.item.latitude).toBeNull();
+    expect(plain.item.longitude).toBeNull();
+  });
+
+  it('create rejects a HALF pair with 400 and writes nothing — the current default is never demoted first', async () => {
+    const h = build(); // empty book: the rejected create WOULD have forced a default
+    await expect(h.service.create(USER_ID, createDto({ latitude: 5 }))).rejects.toThrow(
+      /provided together/,
+    );
+    await expect(h.service.create(USER_ID, createDto({ longitude: 5 }))).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(h.repo.save).not.toHaveBeenCalled();
+    expect(h.repo.update).not.toHaveBeenCalled();
+  });
+
+  it('update sets the pair, clears it with BOTH explicit nulls, rejects a half pair', async () => {
+    const row = fakeRow();
+    const h = build([row]);
+    const set = await h.service.update(USER_ID, row.id, { latitude: -6.2, longitude: 106.8 });
+    expect(set.item.latitude).toBe(-6.2);
+    expect(set.item.longitude).toBe(106.8);
+
+    const cleared = await h.service.update(USER_ID, row.id, { latitude: null, longitude: null });
+    expect(cleared.item.latitude).toBeNull();
+    expect(cleared.item.longitude).toBeNull();
+
+    await expect(h.service.update(USER_ID, row.id, { longitude: 1 })).rejects.toThrow(
+      /provided together/,
+    );
+  });
+
+  it('a coordinates-only PATCH is not an empty patch, and absent keys never touch a stored pin', async () => {
+    const row = fakeRow({ latitude: -7, longitude: 110 });
+    const h = build([row]);
+    const coordsOnly = await h.service.update(USER_ID, row.id, { latitude: 1, longitude: 2 });
+    expect(coordsOnly.item.latitude).toBe(1);
+    // Now patch TEXT only — the stored pair must ride untouched.
+    const textOnly = await h.service.update(USER_ID, row.id, { label: 'Casa' });
+    expect(textOnly.item.latitude).toBe(1);
+    expect(textOnly.item.longitude).toBe(2);
+  });
+});

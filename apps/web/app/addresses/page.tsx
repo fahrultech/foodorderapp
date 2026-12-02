@@ -9,17 +9,25 @@ import { fallbackMessage } from '@/lib/locale-strings';
 
 /** Mirrors the API's DTO bounds — fast client feedback, server stays the authority. */
 const PHONE_RE = /^\+?[0-9 ()-]{7,20}$/;
-const emptyForm: DeliveryAddressInput = {
+// Session 160: the form edits the optional WGS84 pin as STRINGS (an input
+// is text until parsed); submit converts to the numeric pair the DTO takes.
+type AddressForm = Omit<DeliveryAddressInput, 'latitude' | 'longitude'> & {
+  latitude: string;
+  longitude: string;
+};
+const emptyForm: AddressForm = {
   label: '',
   recipientName: '',
   phone: '',
   address: '',
   isDefault: false,
+  latitude: '',
+  longitude: '',
 };
 
 /** Messages arrive from the `Addresses` namespace: module scope cannot call
  *  hooks (session 93 doctrine) — the component passes the translated set in. */
-function validate(f: DeliveryAddressInput, m: Record<string, string>): string | null {
+function validate(f: AddressForm, m: Record<string, string>): string | null {
   if (!f.label.trim()) return m.errLabelRequired;
   if (f.label.trim().length > 40) return m.errLabelTooLong;
   if (!f.recipientName.trim()) return m.errRecipientRequired;
@@ -27,6 +35,17 @@ function validate(f: DeliveryAddressInput, m: Record<string, string>): string | 
   if (!PHONE_RE.test(f.phone.trim())) return m.errPhoneInvalid;
   if (!f.address.trim()) return m.errStreetRequired;
   if (f.address.trim().length > 500) return m.errStreetTooLong;
+  // Partner rule mirrored client-side (the service guard stays the
+  // authority): both-or-neither, real numbers inside the migration bounds.
+  const lat = f.latitude.trim();
+  const lng = f.longitude.trim();
+  if ((lat === '') !== (lng === '')) return m.errCoordsPair;
+  if (lat !== '') {
+    const la = Number(lat);
+    const ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return m.errCoordsInvalid;
+    if (la < -90 || la > 90 || ln < -180 || ln > 180) return m.errCoordsInvalid;
+  }
   return null;
 }
 
@@ -41,7 +60,7 @@ export default function AddressesPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   // 'new' = add form open; a row id = that row in edit mode; null = read-only list.
   const [editing, setEditing] = useState<string | null>(null);
-  const [form, setForm] = useState<DeliveryAddressInput>(emptyForm);
+  const [form, setForm] = useState<AddressForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -81,6 +100,8 @@ export default function AddressesPage() {
       phone: row.phone,
       address: row.address,
       isDefault: false,
+      latitude: row.latitude == null ? '' : String(row.latitude),
+      longitude: row.longitude == null ? '' : String(row.longitude),
     });
     setFormError(null);
   }
@@ -95,6 +116,8 @@ export default function AddressesPage() {
       errPhoneInvalid: t('errPhoneInvalid'),
       errStreetRequired: t('errStreetRequired'),
       errStreetTooLong: t('errStreetTooLong'),
+      errCoordsPair: t('errCoordsPair'),
+      errCoordsInvalid: t('errCoordsInvalid'),
     });
     if (problem) {
       setFormError(problem);
@@ -104,11 +127,21 @@ export default function AddressesPage() {
     if (!tok) return;
     setSaving(true);
     setFormError(null);
+    const lat = form.latitude.trim();
+    const coords: Pick<DeliveryAddressInput, 'latitude' | 'longitude'> =
+      lat === ''
+        ? // Edit mode sends an explicit null pair (clears the stored pin);
+          // create just omits it. Both keys always move TOGETHER.
+          editing === 'new'
+          ? {}
+          : { latitude: null, longitude: null }
+        : { latitude: Number(lat), longitude: Number(form.longitude.trim()) };
     const trimmed: DeliveryAddressInput = {
       label: form.label.trim(),
       recipientName: form.recipientName.trim(),
       phone: form.phone.trim(),
       address: form.address.trim(),
+      ...coords,
     };
     try {
       if (editing === 'new') {
@@ -260,7 +293,18 @@ export default function AddressesPage() {
                   <p className="mt-1 text-sm text-stone-600">
                     {row.recipientName} · {row.phone}
                   </p>
-                  <p className="mt-0.5 text-sm text-stone-500">{row.address}</p>
+                  <p className="mt-0.5 text-sm text-stone-500">
+                    {row.address}
+                    {row.latitude != null && row.longitude != null && (
+                      <span
+                        data-testid="address-pin-chip"
+                        title={t('coordsHint')}
+                        className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-700"
+                      >
+                        {t('pinChip')}
+                      </span>
+                    )}
+                  </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-start">
                   <button
@@ -331,8 +375,8 @@ function AddressFields({
   setForm,
   isEdit,
 }: {
-  form: DeliveryAddressInput;
-  setForm: (f: DeliveryAddressInput) => void;
+  form: AddressForm;
+  setForm: (f: AddressForm) => void;
   isEdit: boolean;
 }) {
   const t = useTranslations('Addresses');
@@ -398,6 +442,40 @@ function AddressFields({
           placeholder={ck('addressPlaceholder')}
         />
       </div>
+      {/* Optional drop-off pin (session 160). One field per WGS84 axis,
+          decimal text (inputMode keeps tablet keyboards usable); the pair
+          rule is validated above and re-checked by the service guard. */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="address-latitude" className="mb-1 block text-sm font-medium">
+            {t('latitudeLabel')}
+          </label>
+          <input
+            id="address-latitude"
+            className={field}
+            value={form.latitude}
+            inputMode="decimal"
+            maxLength={12}
+            onChange={(e) => setForm({ ...form, latitude: e.target.value })}
+            placeholder="-6.2088"
+          />
+        </div>
+        <div>
+          <label htmlFor="address-longitude" className="mb-1 block text-sm font-medium">
+            {t('longitudeLabel')}
+          </label>
+          <input
+            id="address-longitude"
+            className={field}
+            value={form.longitude}
+            inputMode="decimal"
+            maxLength={13}
+            onChange={(e) => setForm({ ...form, longitude: e.target.value })}
+            placeholder="106.8456"
+          />
+        </div>
+      </div>
+      <p className="text-xs text-stone-500">{t('coordsHint')}</p>
       {!isEdit && (
         <label className="flex items-center gap-2 text-sm">
           <input

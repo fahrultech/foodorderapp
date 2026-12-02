@@ -28,6 +28,7 @@ import {
 } from '../common/int-range';
 import { UserRole } from '../users/user.entity';
 import { isUuid } from '../common/uuid';
+import { resolveCoordinatePair } from '../common/map-coordinates';
 import { City } from '../cities/city.entity';
 import { MenuService } from '../menu/menu.service';
 
@@ -363,29 +364,10 @@ export class RestaurantsService {
   }
 
   /**
-   * MAP-PIN PARTNER GUARD (session 70): a lone latitude or longitude is
-   * useless geometry, class-validator cannot express it cross-field, and the
-   * DB CHECKs would happily accept a half pair — so the service is the single
-   * place that decides. Update semantics: the pair is replaced CLEANLY —
-   * either BOTH coordinates (set/move the pin) or BOTH explicit `null`
-   * (clear it). Any half pair (one value + one null/missing) is a 400.
+   * MAP-PIN PARTNER GUARD (session 70) now lives in
+   * `common/map-coordinates.ts` (`resolveCoordinatePair`) so address-book
+   * pins reuse the exact same cross-field decision.
    */
-  private static resolveCoordinatePair(
-    dto: { latitude?: number | null; longitude?: number | null },
-    forUpdate: boolean,
-  ): { latitude: number | null; longitude: number | null } {
-    const lat = dto.latitude ?? null;
-    const lng = dto.longitude ?? null;
-    if ((lat === null) !== (lng === null)) {
-      throw new BadRequestException(
-        forUpdate
-          ? 'latitude and longitude must be provided together (both null clears the map pin)'
-          : 'latitude and longitude must be provided together',
-      );
-    }
-    return { latitude: lat, longitude: lng };
-  }
-
   async createForOwner(
     ownerId: string,
     dto: CreateRestaurantDto,
@@ -395,7 +377,7 @@ export class RestaurantsService {
       ? await this.cityRepo.findOne({ where: { id: dto.cityId, isActive: true } })
       : null;
     if (dto.cityId && !city) throw new NotFoundException('City not found or inactive');
-    const coordinates = RestaurantsService.resolveCoordinatePair(dto, false);
+    const coordinates = resolveCoordinatePair(dto, false);
     const restaurant = this.repo.create({
       slug,
       name: dto.name,
@@ -472,7 +454,7 @@ export class RestaurantsService {
     if (dto.avgPrepMinutes !== undefined) patch.avgPrepMinutes = dto.avgPrepMinutes;
     if (dto.isOpen !== undefined) patch.isOpen = dto.isOpen;
     if (dto.latitude !== undefined || dto.longitude !== undefined) {
-      const coordinates = RestaurantsService.resolveCoordinatePair(dto, true);
+      const coordinates = resolveCoordinatePair(dto, true);
       patch.latitude = coordinates.latitude;
       patch.longitude = coordinates.longitude;
     }

@@ -261,6 +261,14 @@ export interface Order {
   /** Stored receipt-proof email (null on legacy/API orders without one). */
   contactEmail: string | null;
   deliveryAddress: string;
+  /**
+   * Immutable drop-off pin snapshot (session 160): copied from the saved
+   * address's coordinates at create time. NULL for guest free-text orders
+   * and coordinate-less saved rows — the receipt renders the pin only on a
+   * REAL pair, never on fabricated geography.
+   */
+  dropoffLatitude: number | null;
+  dropoffLongitude: number | null;
   note: string | null;
   items: Array<{
     id: string;
@@ -445,6 +453,12 @@ export interface DeliveryAddress {
   recipientName: string;
   phone: string;
   address: string;
+  /**
+   * Optional WGS84 pin (session 160). The service keeps the pair atomic:
+   * both numbers or both null (a half pair 400s at the partner guard).
+   */
+  latitude: number | null;
+  longitude: number | null;
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
@@ -456,6 +470,9 @@ export interface DeliveryAddressInput {
   recipientName: string;
   phone: string;
   address: string;
+  /** Send BOTH or NEITHER (service partner guard); both null clears on PATCH. */
+  latitude?: number | null;
+  longitude?: number | null;
   /** Create-only: claim the default slot. PATCH ignores it (use setDefault). */
   isDefault?: boolean;
 }

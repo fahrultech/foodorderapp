@@ -53,6 +53,28 @@ describe('CreateDeliveryAddressDto (POST /users/me/addresses)', () => {
     await expect(createCheck({ ...base, label: 'Home', phone: '+62 abc 123' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('accepts an in-range WGS84 pair; bounds match the migration CHECKs', async () => {
+    const base = { label: 'Home', recipientName: 'Ada', phone: '+62 8123456789', address: 'x' };
+    const pair: any = await createCheck({ ...base, latitude: -6.2088, longitude: 106.8456 });
+    expect(pair.latitude).toBe(-6.2088);
+    expect(pair.longitude).toBe(106.8456);
+    const edges: any = await createCheck({ ...base, latitude: 90, longitude: -180 });
+    expect(edges.latitude).toBe(90);
+    expect(edges.longitude).toBe(-180);
+  });
+
+  it('rejects out-of-earth and non-numeric coordinates; a half pair is SERVICE-level (400 in service)', async () => {
+    const base = { label: 'Home', recipientName: 'Ada', phone: '+62 8123456789', address: 'x' };
+    await expect(createCheck({ ...base, latitude: 90.0001 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(createCheck({ ...base, longitude: -181 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(createCheck({ ...base, latitude: 'south', longitude: 1 })).rejects.toBeInstanceOf(BadRequestException);
+    // The partner rule cannot be a class-validator expression — the DTO lets
+    // a half pair through; AddressesService.create is what 400s it.
+    const half: any = await createCheck({ ...base, latitude: 5 });
+    expect(half.latitude).toBe(5);
+    expect(half.longitude).toBeUndefined();
+  });
+
   it('isDefault must be boolean, strips ownership/identity fields', async () => {
     await expect(
       createCheck({
@@ -102,5 +124,16 @@ describe('UpdateDeliveryAddressDto (PATCH /users/me/addresses/:id)', () => {
     expect(out.isDefault).toBeUndefined();
     expect(out.userId).toBeUndefined();
     expect(out.id).toBeUndefined();
+  });
+
+  it('passes coordinates through — set pair, and BOTH-null clears (partner rule stays in the service)', async () => {
+    const set: any = await updateCheck({ latitude: -6.1, longitude: 106.9 });
+    expect(set.latitude).toBe(-6.1);
+    expect(set.longitude).toBe(106.9);
+    const clear: any = await updateCheck({ latitude: null, longitude: null });
+    expect(clear.latitude).toBeNull();
+    expect(clear.longitude).toBeNull();
+    await expect(updateCheck({ latitude: 91, longitude: 5 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(updateCheck({ latitude: 5, longitude: 'east' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });

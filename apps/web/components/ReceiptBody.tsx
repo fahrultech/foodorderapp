@@ -89,6 +89,15 @@ export default function ReceiptBody({
     typeof order.restaurant?.longitude === 'number'
       ? { lat: order.restaurant.latitude, lng: order.restaurant.longitude }
       : null;
+  // Drop-off pin (session 160): the order's immutable coordinate snapshot
+  // copied from the saved address at create time. Only REAL pairs plot a
+  // second pin — guest free-text orders and coordinate-less saved rows keep
+  // the single-pin render (the TEXT line stays the source of truth).
+  const dropoffPin =
+    typeof order.dropoffLatitude === 'number' &&
+    typeof order.dropoffLongitude === 'number'
+      ? { lat: order.dropoffLatitude, lng: order.dropoffLongitude }
+      : null;
 
   useEffect(() => {
     if (persist) saveCachedOrder(order);
@@ -170,10 +179,13 @@ export default function ReceiptBody({
         )}
       </div>
 
-      {/* Tracking-page delivery context (Phase 19 UX, session 159): compact
-          read-only route map of the restaurant + the drop-off text line.
-          Offline restore skips the whole card — tiles need the network and
-          the cached view is a STATIC receipt (Phase 15 contract). */}
+      {/* Tracking-page delivery context (Phase 19 UX, session 159; real
+          drop-off pin added session 160): compact read-only route map. When
+          the order snapshots a coordinate pair the map plots BOTH pins and
+          fits them; otherwise the kitchen pin + the drop-off TEXT line stay
+          the honest render. Offline restore skips the whole card — tiles
+          need the network and the cached view is a STATIC receipt (Phase 15
+          contract). */}
       {!offline && (
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5">
           <div className="flex items-baseline justify-between gap-3">
@@ -192,6 +204,7 @@ export default function ReceiptBody({
                   restaurantName={order.restaurant?.name ?? t('restaurantFallback')}
                   latitude={routePin.lat}
                   longitude={routePin.lng}
+                  dropoff={dropoffPin}
                 />
               </div>
               <p className="mt-3 text-sm text-stone-500">
@@ -204,6 +217,19 @@ export default function ReceiptBody({
                   name: order.restaurant?.name ?? t('restaurantFallback'),
                 })}
               </p>
+              {dropoffPin && (
+                <p
+                  className="mt-1 text-sm text-stone-500"
+                  data-testid="route-map-dropoff-pin"
+                >
+                  <span
+                    className="inline-block h-2.5 w-2.5 rounded-full align-middle"
+                    style={{ backgroundColor: '#0284c7' }}
+                    aria-hidden
+                  />{' '}
+                  {t('routeMapTo')}
+                </p>
+              )}
               <p className="mt-1 text-sm text-stone-500" data-testid="route-map-dropoff">
                 {/* OWN label text, NOT Order.deliveringTo — the items card
                     below already pins 'Delivering to:' and shared specs walk

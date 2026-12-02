@@ -631,7 +631,10 @@ async function main() {
   // picker has data on a fresh clone. Home matches the address already used
   // by the demo orders (the picker's default pre-select must line up with
   // what previous receipts show); Office is the non-default second row,
-  // exactly-one-default invariant included.
+  // exactly-one-default invariant included. Home carries the WGS84 pin
+  // (session 160) so orders created through the picker snapshot coordinates
+  // and the receipt plots the two-pin route; Office deliberately has NONE so
+  // the coordinate-less branch stays demoable without any edits.
   const addressRepo = dataSource.getRepository(DeliveryAddress);
   const addressSpecs = [
     {
@@ -639,6 +642,8 @@ async function main() {
       recipientName: 'Demo Customer',
       phone: '+62 812 3456 7890',
       address: 'Jl. Sudirman No. 1, Jakarta',
+      latitude: -6.2088,
+      longitude: 106.8456,
       isDefault: true,
     },
     {
@@ -646,6 +651,8 @@ async function main() {
       recipientName: 'Demo Customer',
       phone: '+62 821 5555 0000',
       address: 'SCBD Lot 12, Jl. Jend. Sudirman Kav. 52, Jakarta',
+      latitude: null,
+      longitude: null,
       isDefault: false,
     },
   ];
