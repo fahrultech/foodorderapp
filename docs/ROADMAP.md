@@ -1101,12 +1101,24 @@
   offline restore skips the card; 5 catalog keys x2 locales (EN/ID
   e2e-proven), bundle table pre-funded +36 uniform (CI-BYTE-EXACT) / receipt re-adopted 165,312 after the +7 fix key;
   e2e tracking-map 3/3 green, full suite green x2 on fresh seed.
-  - [ ] Follow-up: drop-off PIN once the data model earns one — optional
+  - [x] Follow-up: drop-off PIN once the data model earns one — optional
     `latitude`/`longitude` on `delivery_addresses` (class-validator DTO
     bounds mirroring the restaurant CHECKs) + a coordinate snapshot
     copied onto the order at create + map the new field on checkout;
     the receipt card then plots both pins (fitBounds degenerate case =
     session-70 single-pin idiom).
+    ✅ 2026-12-02 session 160: full loop shipped — migration 35 adds the
+    nullable pairs on `delivery_addresses` + `orders.dropoff*` with the
+    restaurant CHECK domains mirrored; the session-70 partner guard moved
+    to `common/map-coordinates.ts` and now serves BOTH services;
+    create/update DTOs carry the decorated bounds; the order snapshots the
+    pair inside the unit of work (immutability live-proven: moving the
+    book pin after create left the receipt snapshot untouched); the book
+    form collects the pair (client mirror of the bounds, explicit
+    both-null clears) and the receipt plots kitchen + drop-off with the
+    session-70 degenerate-box rule. jest 116/1808 (+10), live smoke
+    36/36 on a 35-migration scratch DB, drift gate zero, FULL e2e 161/161
+    green x2 (+2 specs), bundle table prefunded +9 uniform / +62 receipt.
 - [ ] Test: flake-net — wire a bounded re-run policy for the three
   seed-absolute specs (admin/owner-analytics/zz-driver-portal) into the
   e2e job so a state-consuming failure re-seeds and retries ONCE, and

@@ -716,13 +716,13 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 136010 |
-| `/restaurants/[id]` | 139084 |
-| `/cart` | 139548 |
-| `/checkout` | 142575 |
-| `/map` | 137250 |
-| `/orders/[id]` | 165317 |
-| `/orders/my` | 145162 |
+| `/` | 136019 |
+| `/restaurants/[id]` | 139093 |
+| `/cart` | 139557 |
+| `/checkout` | 142584 |
+| `/map` | 137259 |
+| `/orders/[id]` | 165388 |
+| `/orders/my` | 145171 |
 
 Session-149 adoption (server buy-again plan): IN-PATH stash/pop A/B measured
 a UNIFORM +47 B on all seven routes (the 3-key OrderAgain catalog addition
@@ -805,6 +805,18 @@ TRUNCATED feed omitted — session-132 class — to their uniform-class
 projections 165312+5 and 145157+5). This is not re-measuring downward
 into a wobble — it adopts the TOP of the observed CI wobble band as
 headroom, per the session-155 band-top doctrine.
+Session-160 adoption (drop-off map pin): IN-PATH stash/pop A/B measured a
+UNIFORM +0 B on six routes and +62 B page-local on `/orders/[id]`
+(165269 -> 165331; OrderRouteMap two-pin + ReceiptBody legend + the two
+Order catalog keys fold into the receipt chunk; the Addresses keys ride the
+NOT-BUDGETED /addresses chunk, and lib/api edits are interface-only = erased
+at compile time). Per the session-137 doctrine a messages/*.json addition is
+pre-funded as a uniform class REGARDLESS of the local read — this 8-key x2
+catalog growth matches the 137/138 class that measured local-zero and CI'd
++9 on all seven rows — so the band TOP +9 was adopted on every route, plus
+the measured +62 on top for the receipt. Re-adopt cycles remain the fallback
+if the CI phantom lands outside the offset band.
+
 <!-- BUNDLE-BASELINE-END -->
 
 Session-145 CI follow-up: the gate went red on session 144's HEAD (run

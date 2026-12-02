@@ -4,6 +4,115 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 ---
+---
+## 2026-12-02 10:12 — Session 160 — drop-off map pin: delivery_addresses gains the optional WGS84 pair (shared partner guard + bounds-mirrored CHECKs), orders snapshot it immutably at create via deliveryAddressId, the address book form collects it, and the receipt card now plots the real kitchen+drop-off pair with fitBounds — completing the session-159 follow-up exactly as the model earned it
+
+**Built:**
+
+- Phase 19 follow-up item (line 1104), FULL-STACK: API + Web + seed +
+  specs. The two 🔒 Stripe/Xendit adapter rows stay blocked (API keys).
+- API: `DeliveryAddress.latitude/longitude` +
+  `Order.dropoffLatitude/dropoffLongitude` (double precision, nullable);
+  migration `AddDropoffCoordinates` (35 in chain) adds the four columns
+  with CHECK domains mirroring the restaurant pair EXACTLY, each column
+  independently so raw SQL cannot land out-of-earth geometry. No backfill:
+  every existing row/order is NULL and renders the pre-session-160
+  branch.
+- `common/map-coordinates.ts` — the session-70 MAP-PIN PARTNER GUARD
+  extracted verbatim from RestaurantsService (`resolveCoordinatePair` +
+  the four bound constants) and now SHARED by both services;
+  restaurants.service.ts call-sites switched, messages byte-identical
+  (existing restaurants specs prove the ride-over).
+- DTOs: Create/UpdateDeliveryAddressDto gain `latitude`/`longitude`
+  (@IsOptional + @IsNumber + @Min/@Max from the shared constants —
+  every new property decorated, whitelist-safe). Partner rule deliberately
+  NOT in the DTO (cross-field is class-validator-inexpressible — the
+  session-70 decision record holds).
+- AddressesService: create resolves the pair BEFORE the default-clearing
+  update (a rejected half-pair create writes nothing — the book keeps its
+  default); update honors set-pair / BOTH-null clears / half-pair 400,
+  and an absent pair leaves the stored pin untouched. PATCHABLE_FIELDS
+  stays the text list; coordinates ride their own branch.
+- OrdersService.create: `resolveContact` returns the pair and the saved
+  row's coordinates are copied into the order INSIDE the unit of work —
+  the immutable-snapshot contract (receipts never follow later book
+  edits; live-proven L10). Guest free-text path returns NULL/NULL by
+  construction.
+- Wire surface (no new routes): the address list/item responses carry
+  `latitude`/`longitude`, the order reads carry the `dropoff*` pair;
+  `DeliveryAddressResponse` + `OrderResponse` swagger models extended.
+  Seed: Home gets (-6.2088, 106.8456), Office stays NULL/NULL so BOTH
+  receipt branches are demoable on a fresh clone.
+- Web: `OrderRouteMap` renders the second CircleMarker (sky-600) and
+  fits `bounds` ONLY when the pair is REAL and DISTINCT (session-70
+  degenerate-box rule: identical coords keep center+zoom 14); ReceiptBody
+  gates on `typeof === number` for both snapshot axes, adds the
+  route-map-dropoff-pin legend line (own label text, NOT any
+  spec-pinned string — session-159 collision lesson honored); addresses
+  page form: decimal-text lat/lng inputs mirroring the DTO bounds
+  client-side (pair + range), edit pre-fills from the row, blank-on-edit
+  submits the explicit null pair (clears), a 'Pinned/Dipetakan' chip on
+  rows carrying a pair. 8 new keys x EN/ID (Order routeMapTo,
+  routeMapPinDropOff; Addresses labels/hint/chip/2 errors), surgical
+  inserts: strict re-parse with duplicate-key veto, EN/ID key parity,
+  net +8 lines +1 comma-mod per file, no new ICU params.
+- e2e `tracking-map.spec.ts` +2: (a) two-pin render — demo login,
+  seeded Home pair asserted ON the address wire, order created
+  picker-only (no contact fields echoed), snapshot asserted on the
+  create response AND the receipt read, exactly 2 SVG pins in ONE
+  container, EN legend 'To the drop-off pin', ID reload 'Ke pin titik
+  kirim', TEXT line still names the stored address; (b) the book form
+  blocks a HALF pair client-side with the localized pair error and the
+  blocked create provably never reaches the API (no row appears; the
+  form never submits). First run caught two harness bugs (loginToken
+  signature; signInUi needs the /login?next= route — the signed-out
+  /addresses page shows the GATE, not the form) — zero product bugs.
+
+**Verified:**
+
+- apps/api `npm run build` green; FULL jest 116 suites / 1808 tests
+  (+10 vs session 159's 1798: +3 DTO pair cases, +4 service pair/create
+  cases, +3 order-snapshot cases) — run serially, no contention.
+- apps/web `npm run build` green (twice: pre-A/B and post-pop).
+- CI-shape live smoke on a fresh scratch DB (35-migration chain from
+  EMPTY, seed, API on :4010): 36/36 — seed passthrough on the address
+  wire; create pair 201 + round-trip + DB count; half pair 400 with the
+  partner message and ZERO writes (rows + default intact); lat=91 400;
+  PATCH set/half-reject (stored value untouched)/text-only (pin
+  survives)/both-null clears, each DB-verified; order via
+  deliveryAddressId snapshots (-6.2088, 106.8456) on create AND receipt
+  read; MOVING Home's pin afterwards left the order snapshot UNCHANGED
+  (immutability proven live); guest order NULL/NULL; coordinate-less
+  saved row NULL/NULL; exactly 1 orders row carries the pair and the
+  count walks 10 -> 13; docs-json exposes OrderResponse.dropoffLatitude
+  and DeliveryAddressResponse.latitude.
+- Drift gate (entities + migration touched): fresh scratch DB, full
+  chain, `migration:generate DriftCheck` — the four workflow filter
+  regexes leave ZERO real drift. Generated file removed from src AND
+  dist (drift grep 0/0) before commit; scratch DBs dropped.
+- FULL e2e 161/161 GREEN x2 on fresh seeds (159 -> 161, +2), re-seeding
+  between; the single interim admin failure was the documented
+  once-per-seed contract (my targeted probe run added one demo order
+  before an official run) — harness state, not a regression, and the
+  clean pair of official runs proves it.
+- IN-PATH stash/pop bundle A/B: six budget rows BYTE-IDENTICAL,
+  `/orders/[id]` +62 page-local. Table adopted the band-top +9
+  uniform-class per the session-137 doctrine (messages additions can
+  read local-zero and CI-shift on all rows) plus the measured +62 on
+  the receipt: rows +9 / +9/+62. Local gate OK with +56..+58 margins
+  (inside the known local-to-CI offset band).
+- Sanitizer scan: every added line + both new files codepoint-checked
+  for U+2026, asterisk-mask sequences, and literal backslash-u
+  sequences — zero hits; `git diff --check` clean.
+
+**Left for next:**
+
+- CI trio watch: api+web+drift, e2e, and the bundle-budget gate on the
+  adopted table (the +9 class is doctrine-prefunded, not measured —
+  one documented re-adopt cycle if CI reads otherwise).
+- Stripe/Xendit adapters stay 🔒 (API keys). The flake-net item below
+  this one is the next self-contained backlog row.
+
 ## 2026-12-01 19:39 — Session 159 — tracking-page route map: receipt plots the restaurant pin straight off the existing wire (ZERO API reads) + a TEXT drop-off line — the two-pin reading of the roadmap was ground-truthed impossible (no drop-off coordinates exist anywhere in the model), so the map tells coordinate truth only; off-map restaurants get the honest-note branch, never the offline card
 
 **Built:**

@@ -98,24 +98,32 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   the SSR card gates on the same wire truth, so a status flip surfaces
   via the live feed's router.refresh with zero client-chunk growth.
   Only the driver's FIRST name token ever leaves the API on this surface.
-- **The receipt route map plots restaurant truth only** (session 159,
-  `components/OrderRouteMap(.View).tsx`): the tracking page's compact
-  read-only Leaflet card reads the restaurant's nullable `latitude`/
-  `longitude` straight off the receipt wire (entity passthrough — ZERO
-  extra API reads) and mounts ONLY when both are numbers (session-70
-  `ssr:false` split, async chunk invisible to First Load). The drop-off is
-  a TEXT line, never a pin: address book and order store free-text
-  snapshots and NOTHING in the model carries drop-off coordinates — a
-  second pin would be fabricated geography (same doctrine excludes driver
-  GPS: static endpoints only). An off-map restaurant (null/null pin
-  columns, e.g. seeded Bowl House) renders the honest-note empty branch —
-  a data gap is never dressed as the offline-restore card, and the whole
-  card is skipped on the `offline` restore render (tiles need network;
-  Phase 15 static-receipt contract).
+- **The receipt route map plots coordinate truth only** (session 159, two-pin
+  pass session 160, `components/OrderRouteMap(.View).tsx`): the tracking
+  page's compact read-only Leaflet card reads the restaurant's nullable
+  `latitude`/`longitude` straight off the receipt wire (entity passthrough —
+  ZERO extra API reads) and mounts ONLY when both are numbers (session-70
+  `ssr:false` split, async chunk invisible to First Load). Session 160
+  completed the pair: `delivery_addresses` can carry an optional WGS84 pin
+  and `orders.dropoffLatitude`/`dropoffLongitude` snapshot it from the saved
+  row AT CREATE TIME (server-side copy of the `deliveryAddressId` resolution
+  — the immutable-snapshot rule, so later book edits never rewrite past
+  receipts). A receipt plots a second pin ONLY when that snapshot is a real
+  pair; guest free-text orders and coordinate-less saved rows keep the single
+  kitchen pin + the drop-off TEXT line — never fabricated geography (same
+  doctrine excludes driver GPS: static endpoints only). An off-map
+  restaurant (null/null pin columns, e.g. seeded Bowl House) renders the
+  honest-note empty branch — a data gap is never dressed as the
+  offline-restore card, and the whole card is skipped on the `offline`
+  restore render (tiles need network; Phase 15 static-receipt contract).
 - **Map pins are a coordinate PAIR** — `restaurants.latitude/longitude`
   (WGS84 decimal degrees, nullable, DB CHECKs `-90..90` / `-180..180` mirror
-  the DTO bounds). The partner rule lives in `RestaurantsService`:
-  latitude+longitude must arrive together — a half pair (or one explicit
+  the DTO bounds; `delivery_addresses.latitude/longitude` and the
+  `orders.dropoff*` snapshot reuse the SAME bounds and rule, session 160).
+  The partner rule lives in `common/map-coordinates.ts`
+  (`resolveCoordinatePair`, shared by RestaurantsService and
+  AddressesService since session 160): latitude+longitude must arrive
+  together — a half pair (or one explicit
   `null`) is a 400 on both owner create and update; on update BOTH `null`
   clears the pin. The storefront `/map` (Leaflet, client-only chunk because
   Leaflet touches `window` at import) renders a `CircleMarker` per restaurant
