@@ -1,0 +1,32 @@
+# systemd unit EXAMPLES for the FoodOrder nightly integrity AUDIT (not
+# installed — copy to /etc/systemd/system/ and adjust paths for your host).
+#
+#   sudo cp ops/systemd/foodorder-integrity-audit.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now foodorder-integrity-audit.timer
+#   systemctl list-timers foodorder-integrity-audit.timer   # next fire
+#
+# The service runs ops/integrity-audit.sh, which scans the CROSS-TABLE
+# invariants (order without items, foreign dish lines, orphan promo
+# usages/payments, terminal status without its timestamp, reviews off
+# non-completed orders, restock marker vs status, both money-ladder
+# recomputes) with the SAME shared scanner as GET /api/admin/integrity
+# (Phase 20 Ops item, session 163). All probes are SELECT-only — a run on
+# top of a live API is safe.
+# DATABASE_URL is read by the api's dotenv loader from the untracked
+# apps/api/.env (EnvironmentFile below makes it explicit); credentials are
+# never stored in this unit.
+
+[Unit]
+Description=FoodOrder nightly cross-table integrity audit
+Wants=postgresql.service
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/foodorderapp
+# DATABASE_URL (and optional INTEGRITY_*) live in the api env file.
+EnvironmentFile=-/home/ubuntu/foodorderapp/apps/api/.env
+ExecStart=/home/ubuntu/foodorderapp/ops/integrity-audit.sh
+NoNewPrivileges=true
+PrivateTmp=true

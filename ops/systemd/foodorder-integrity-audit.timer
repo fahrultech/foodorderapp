@@ -1,0 +1,15 @@
+[Unit]
+Description=FoodOrder nightly integrity audit timer (03:30 local)
+
+[Timer]
+# Nightly, off-peak, 15 min after the backup timer's nominal 03:15 start so the
+# audit reads a schema the day's traffic just exercised. The scan is
+# read-only and cheap (twenty indexed SELECTs), so timing is about noise
+# isolation, not load. Persistent=true catches up after host downtime — a
+# nightly integrity miss should still surface, not silently slide a day.
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -7,10 +7,11 @@ import { Restaurant } from '../restaurants/restaurant.entity';
 import { User } from '../users/user.entity';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
+import { IntegrityService } from './integrity.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([User, Restaurant, Order]), AuthModule, MetricsModule],
   controllers: [AdminController],
-  providers: [AdminService],
+  providers: [AdminService, IntegrityService],
 })
 export class AdminModule {}

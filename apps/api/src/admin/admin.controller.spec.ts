@@ -13,6 +13,7 @@ import { TOKEN_TYPE_ACCESS } from '../common/tokens';
 import { UserRole } from '../users/user.entity';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
+import { IntegrityService } from './integrity.service';
 import { RequestMetricsService } from '../common/metrics/request-metrics.service';
 import { MetricsPersistenceService } from '../common/metrics/metrics-persistence.service';
 import { MetricsSnapshotRow } from '../common/metrics/metrics-snapshot.entity';
@@ -21,6 +22,7 @@ import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
 import { RequestMetricsRegistry } from '../common/metrics/request-metrics';
 import { DEFAULT_ALERT_THRESHOLDS, evaluateAlerts } from '../ops/alerts';
+import { INTEGRITY_INVARIANTS, runIntegrityAudit } from '../ops/integrity';
 
 const JWT_TEST = 'admin-controller-http-test-key';
 
@@ -33,12 +35,44 @@ const BOOT_MS = Date.parse(BOOT_ISO);
 // the observation actually reaches the evaluator.
 const RESTOCK_BACKLOG_FIXTURE = { backlog: 0, graceMinutes: 10 };
 
+// Phase 20 (session 163): the fake IntegrityService's canned report — one
+// violation on the FIRST invariant, everything else readable and clean.
+// The round-trip test below pins this against the REAL runIntegrityAudit
+// output (keys + registry order), so the pass-through is shape-honest.
+const INTEGRITY_FIXTURE = {
+  generatedAt: '2026-12-02T09:30:00.000Z',
+  status: 'violations',
+  ok: false,
+  totalViolations: 1,
+  config: { restockGraceMinutes: 120, sampleCap: 10 },
+  invariants: INTEGRITY_INVARIANTS.map((inv) =>
+    inv.id === 'order_without_items'
+      ? {
+          id: inv.id,
+          description: inv.description,
+          count: 1,
+          samples: [
+            {
+              id: '11111111-1111-4111-8111-111111111111',
+              code: 'FO-DEADBEEF',
+              status: 'pending',
+              createdAt: '2026-12-01T10:00:00.000Z',
+            },
+          ],
+          error: null,
+        }
+      : { id: inv.id, description: inv.description, count: 0, samples: [], error: null },
+  ),
+};
+
 describe('AdminController HTTP', () => {
   let app: INestApplication;
   let jwt: JwtService;
   const overview = jest.fn();
   const snapshot = jest.fn();
   const alerts = jest.fn();
+  // Phase 20 (session 163): GET /admin/integrity supplier fake.
+  const audit = jest.fn();
   // Fake snapshot STORE — the real MetricsPersistenceService runs over it,
   // so the route's durability/window fields are the PRODUCTION arithmetic.
   const repo = {
@@ -62,6 +96,7 @@ describe('AdminController HTTP', () => {
       controllers: [AdminController],
       providers: [
         { provide: AdminService, useValue: { overview } },
+        { provide: IntegrityService, useValue: { audit } },
         {
           provide: RequestMetricsService,
           useValue: { snapshot, alerts, registry: { bootStartedAtMs: BOOT_MS } },
@@ -99,6 +134,7 @@ describe('AdminController HTTP', () => {
     jest.clearAllMocks();
     overview.mockResolvedValue({ counts: {}, recentUsers: [], recentRestaurants: [], recentOrders: [] });
     alerts.mockReturnValue(ALERTS_FIXTURE);
+    audit.mockResolvedValue(INTEGRITY_FIXTURE);
     // Default store state: ONE same-boot baseline row (set up below the
     // metrics fixtures) — individual tests override as needed.
     repo.find.mockImplementation(async () => [BASE_ROW]);
@@ -591,5 +627,68 @@ describe('AdminController HTTP', () => {
       currentStatus: 'alerting',
       alerting: 2,
     });
+  });
+
+  // ------------------------------------------------------------- integrity
+  // Phase 20 (session 163): GET /admin/integrity. Same contract style as the
+  // alerts route above: guard-before-service pins, verbatim pass-through of
+  // the supplier report, and a REAL-scanner round-trip that pins the
+  // fixture's key sets (route payload shape == src/ops/integrity.ts output).
+
+  it('rejects anonymous + non-admin callers of /admin/integrity before the scanner', async () => {
+    const anon = await get(undefined, '/api/admin/integrity');
+    expect(anon.status).toBe(401);
+    expect(anon.body.error.code).toBe('UNAUTHORIZED');
+
+    const driver = await get(`Bearer ${token(UserRole.DRIVER)}`, '/api/admin/integrity');
+    expect(driver.status).toBe(403);
+    expect(driver.body.error.code).toBe('FORBIDDEN');
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it('serves the audit report verbatim to admins with a single scanner call', async () => {
+    const res = await get(`Bearer ${token(UserRole.ADMIN)}`, '/api/admin/integrity');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(INTEGRITY_FIXTURE);
+    expect(audit).toHaveBeenCalledTimes(1);
+  });
+
+  it('fixture mirrors the REAL scanner: keys, config shape, invariant ids in registry order', async () => {
+    const cleanRunner = {
+      query: async (sql: string) =>
+        sql.startsWith('SELECT COUNT(1)') ? [{ cnt: '0' }] : [],
+    };
+    const real = await runIntegrityAudit(cleanRunner, {
+      restockGraceMinutes: 120,
+      sampleCap: 10,
+    });
+    // Top-level report keys.
+    expect(Object.keys(INTEGRITY_FIXTURE).sort()).toEqual(Object.keys(real).sort());
+    expect(Object.keys(INTEGRITY_FIXTURE.config).sort()).toEqual(
+      Object.keys(real.config).sort(),
+    );
+    // Per-invariant entry keys (count/samples/error/description/id) — the
+    // swagger model AND the fixture both mirror the producer exactly.
+    expect(INTEGRITY_FIXTURE.invariants.map((i) => Object.keys(i).sort())).toEqual(
+      real.invariants.map((i) => Object.keys(i).sort()),
+    );
+    expect(INTEGRITY_FIXTURE.invariants.map((i) => i.id)).toEqual(
+      real.invariants.map((i) => i.id),
+    );
+    // A broken probe surfaces as the documented 'broken' status class,
+    // never as a 5xx or a silent clean.
+    const brokenRunner = {
+      query: async (sql: string) => {
+        if (sql.includes('FROM payments')) throw new Error('probe exploded');
+        return [{ cnt: '0' }];
+      },
+    };
+    const broken = await runIntegrityAudit(brokenRunner, {
+      restockGraceMinutes: 120,
+      sampleCap: 10,
+    });
+    expect(broken.status).toBe('broken');
+    expect(Object.keys(broken).sort()).toEqual(Object.keys(INTEGRITY_FIXTURE).sort());
+    expect(INTEGRITY_FIXTURE.status).toBe('violations');
   });
 });

@@ -14,7 +14,9 @@ import { AdminMetricsSnapshotResponse } from './admin-metrics.response';
 import { AdminAlertsReportResponse, AdminAlertsHistoryResponse } from './admin-alerts.response';
 import { AlertsHistoryQueryDto } from './dto/alerts-history-query.dto';
 import { AdminOverviewResponse } from './admin.response';
+import { AdminIntegrityReportResponse } from './admin-integrity.response';
 import { AdminService } from './admin.service';
+import { IntegrityService } from './integrity.service';
 import { RequestMetricsService } from '../common/metrics/request-metrics.service';
 import { MetricsPersistenceService } from '../common/metrics/metrics-persistence.service';
 import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
@@ -29,6 +31,7 @@ export class AdminController {
     private readonly persistence: MetricsPersistenceService,
     private readonly verdicts: AlertVerdictsService,
     private readonly restockBacklog: RestockBacklogObserver,
+    private readonly integrityAudit: IntegrityService,
   ) {}
 
   @Get('overview')
@@ -133,5 +136,33 @@ export class AdminController {
   @ApiError(403, 'Valid token but role is not ADMIN.')
   async alertsHistory(@Query() query: AlertsHistoryQueryDto) {
     return this.verdicts.history(query);
+  }
+
+  @Get('integrity')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Cross-table integrity audit',
+    description:
+      'Runs the full invariant scanner LIVE on demand and returns the report: ' +
+      'order_without_items, foreign_dish_line, promo_usage_without_order, ' +
+      'terminal_status_without_timestamp, payment_without_order, ' +
+      'review_off_non_completed, restock_marker_without_cancel, ' +
+      'restock_backlog_overdue (INTEGRITY_RESTOCK_GRACE_MINUTES, default 120), ' +
+      'order_total_mismatch and subtotal_mismatch (the create-time money ladder ' +
+      're-derived from the rows). Every probe is SELECT-only. A probe that ' +
+      'ERRORS answers count null and downgrades the whole report to status ' +
+      '"broken" (HTTP stays 200 — the report IS the product; the scheduled ' +
+      'ops/integrity-audit.sh turns the same status into exit codes 0/1/2). ' +
+      'The nightly cron and this route share ONE implementation (src/ops/' +
+      'integrity.ts), so an on-demand read can never drift from the schedule. ' +
+      'ADMIN only.',
+  })
+  @ApiOkResponse({ type: AdminIntegrityReportResponse })
+  @ApiError(401, 'Missing/invalid/expired access token.')
+  @ApiError(403, 'Valid token but role is not ADMIN.')
+  async integrity() {
+    return this.integrityAudit.audit();
   }
 }
