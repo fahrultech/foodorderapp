@@ -5,6 +5,117 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 ---
 ---
 ---
+## 2026-12-02 13:58 — Session 161 — flake-net: the e2e job now runs the suite through a bounded re-seed retry net for the three seed-absolute specs — a guarded-only failure re-seeds and retries exactly ONCE with a named CI annotation separating suite-contract rescues from genuine regressions, everything else fails fast with zero re-runs, and the live first run caught (and fixed) the html-reporter folder wipe clobbering the canonical timing-gate report
+
+**Built:**
+
+- Phase 19 flake-net item (roadmap line 1122), CI/tooling increment. No
+  product code touched: API and web are byte-identical, so the api/web
+  build+jest gates are not part of this session's verification surface.
+- `e2e/flake-net.mjs` — the policy in two layers: a PURE decision table
+  (`runFlakeNet(deps)` with injected playwright/seed/emit seams, fully
+  unit-testable) plus the real runner (`preservingRun` + spawn wrappers).
+  Guard set = admin.spec.ts, owner-analytics.spec.ts,
+  zz-driver-portal.spec.ts — exactly the specs the DEVLOG records as
+  asserting seed-absolute state. Decision table:
+  (1) attempt 1 is the FULL suite; green => exit 0, and a DEAD-NET
+  COMPLETENESS GUARD requires every guarded spec to appear in the report
+  at all (a renamed/dropped guard spec reddens the job instead of letting
+  the net go silently vacuous — session-106/110 doctrine; skipped on
+  positional subset runs by design).
+  (2) Failed tests parsed from the JSON report (unexpected/flaky
+  statuses, results-fallback) => retry ONLY when every failed file is in
+  the guard set: re-seed via `npm run seed` (the full TRUNCATE reset —
+  verified in seed.ts, so state mutations like a stray registered user
+  are genuinely undone) then re-run just the failed files, ONE cycle.
+  (3) Annotations name the mechanism so CI's public annotations page
+  separates the classes: rescue => ::warning "RE-SEED RETRY GREEN ...
+  NOT a regression"; survives-the-fresh-seed => ::error "RE-SEED RETRY
+  STILL FAILED ... GENUINE REGRESSION"; unguarded failure / crash with
+  zero parseable failures / unreadable report / broken re-seed =>
+  ::error fail-fast, zero re-runs.
+- Rig knobs (documented, never set in CI): FLAKE_NET_GUARDS,
+  FLAKE_NET_SEED_CMD, FLAKE_NET_ATTEMPT2_OUT, positional args.
+- `e2e/playwright.config.ts` — the json reporter outputFile now honors
+  `PW_JSON_OUTPUT` (unset => byte-identical to today), so the RETRY arm
+  writes `playwright-report/results-attempt2.json` and can never clobber
+  the canonical full-suite report the session-106 fixture-timing gate
+  reads.
+- The live-proof lesson (arm B, first run): Playwright's html reporter
+  wipes `playwright-report/` at the START of every invocation — the retry
+  silently DELETED the attempt-1 results.json before the timing gate
+  could read it. Fixed in `flake-net.mjs` as the exported pure
+  `preservingRun` wrapper (canonical bytes captured before the retry
+  spawn, restored after; no-op on attempt 1; no-crash when the canonical
+  file is absent), pinned by a 14th fake-io selftest.
+- `e2e/flake-net.test.mjs` — 14 zero-browser selftests over the whole
+  decision table: green path (no retry, no annotation), guarded retry
+  (exactly ONE seed + ONE subset call with PW_JSON_OUTPUT asserted),
+  mixed/unguarded fail-fast, zero-failed crash arm, unreadable-report
+  arms (both), broken-seed arm, retry-still-red regression arm, retry
+  nonzero-with-zero-failures arm, filtered-run completeness skip, and
+  the preservingRun arms.
+- `.github/workflows/ci.yml` — the e2e "Run smoke suite" step now runs
+  the selftests THEN `node flake-net.mjs` (the DATABASE_URL / JWT_SECRET
+  export lines untouched — byte-identical to HEAD, codepoint-verified);
+  the api job's ops-selftests line gains `e2e/flake-net.test.mjs` so the
+  net's logic is proven on every push, browser-free.
+- `e2e/README.md` — new "Flake-net: the bounded re-seed retry" section
+  documenting the policy, the annotations, and the knobs.
+
+**Verified:**
+
+- Selftests: `node --test e2e/flake-net.test.mjs` 14/14 green, also
+  proven under `env -i HOME PATH` clean-env CI shape (session-153 trap)
+  — pure imports, zero tmpdir use.
+- ARM A (green pass, full suite, warm servers booted with the config's
+  env): `node flake-net.mjs` => 161 passed (4.8m), exit 0, zero
+  retries/seeds, completeness guard saw all 51 spec files including the
+  three guarded ones.
+- ARM B (injected stale state forcing the re-seed-retry path): fresh
+  seed + one extra registered user with a backdated createdAt (the
+  documented session-131 mutation; backdating keeps every recent-users
+  ordering pin intact) => attempt 1 failed EXACTLY one test — admin.spec
+  "admin can open the platform overview" (Users 5 vs the '4' pin), 160
+  passed; ::warning named the guarded-only class; `npm run seed` reset
+  (canary gone, users back to 4, live-proven post-run); retry of
+  tests/admin.spec.ts => 2 passed; ::warning "RE-SEED RETRY GREEN ...
+  NOT a regression"; exit 0. The first arm-B run EXPOSED the
+  html-reporter wipe (results.json missing post-retry); after the
+  preservingRun fix the full arm re-ran green end-to-end WITH the
+  canonical report byte-preserved: results.json = 161 tests / exactly 1
+  unexpected (the injected failure), results-attempt2.json = 2 passed,
+  and `node check-fixture-timings.mjs` over the canonical file => gate
+  OK, exit 0 (27 labels — the timing artifact the CI gate consumes is
+  intact across a retry).
+- ARM C (live regression path): canary injected, subset attempt,
+  FLAKE_NET_SEED_CMD=true (a no-op "re-seed") => retry ran and failed
+  AGAIN => ::error "RE-SEED RETRY STILL FAILED ... GENUINE REGRESSION",
+  exit 1, bounded at exactly one cycle. The net cannot whitewash a
+  failure that survives a fresh seed.
+- ARM D (live fail-fast path): canary injected, FLAKE_NET_GUARDS pointed
+  at a spec that did NOT fail => ::error "outside the seed-absolute
+  guard set", exit 1, and the seed-marker file proved the re-seed NEVER
+  ran. Bounded policy holds in both directions.
+- `git diff --check` clean; every added line + both new files
+  codepoint-scanned for U+2026 masks, asterisk-mask sequences and
+  literal backslash-u sequences — zero hits; ci.yml re-parsed (YAML
+  validation on write) and the JWT export line diffed byte-identical
+  against HEAD after an accidental local edit was caught and reverted.
+- API/web untouched => their build+jest gates are N/A this session; the
+  next CI trio run (api+web+drift, e2e, bundle) is the remaining proof.
+
+**Left for next:**
+
+- CI watch on this push: the e2e job's first flake-net run should be
+  annotation-free (green attempt 1 on a fresh service-container seed);
+  if a guarded-only failure shows up there instead, the warning
+  annotation will name it — that would be the first production sighting
+  of the contract.
+- The payment abstraction item (roadmap line 56) stays the only
+  remaining non-locked Phase 5 row but is gated on real Stripe/Xendit
+  keys.
+
 ## 2026-12-02 10:12 — Session 160 — drop-off map pin: delivery_addresses gains the optional WGS84 pair (shared partner guard + bounds-mirrored CHECKs), orders snapshot it immutably at create via deliveryAddressId, the address book form collects it, and the receipt card now plots the real kitchen+drop-off pair with fitBounds — completing the session-159 follow-up exactly as the model earned it
 
 **Built:**

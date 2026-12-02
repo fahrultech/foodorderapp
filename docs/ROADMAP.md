@@ -1119,13 +1119,23 @@
     session-70 degenerate-box rule. jest 116/1808 (+10), live smoke
     36/36 on a 35-migration scratch DB, drift gate zero, FULL e2e 161/161
     green x2 (+2 specs), bundle table prefunded +9 uniform / +62 receipt.
-- [ ] Test: flake-net — wire a bounded re-run policy for the three
+- [x] Test: flake-net — wire a bounded re-run policy for the three
   seed-absolute specs (admin/owner-analytics/zz-driver-portal) into the
   e2e job so a state-consuming failure re-seeds and retries ONCE, and
   add a CI annotation that names the re-seed (distinguishes a genuine
   regression from the suite-contract once-per-seed mutation the DEVLOG
   records); prove both arms locally (green pass + an injected stale-state
   that forces the re-seed-retry path).
+  ✅ 2026-12-02 session 161: `e2e/flake-net.mjs` (pure decision table +
+  injected runner) owns the CI e2e suite step; re-seeds + retries ONLY
+  failures inside the guarded three, exactly ONE cycle; retry GREEN =>
+  ::warning naming it a suite-contract rescue, retry RED => ::error
+  GENUINE REGRESSION, anything outside the set fails fast. Dead-net
+  completeness guard + 14 zero-browser selftests (CI runs them first).
+  The retry report lands in results-attempt2.json and the canonical
+  results.json is byte-preserved across the retry (the html reporter
+  wipes the folder — caught live). Selftests 14/14, full arms A/B/C/D
+  proven on the dev host; see DEVLOG.
 
 ## Completed
 - 2026-10-17 — Phase 0: monorepo scaffold, NestJS API (auth, restaurants, menu, orders, status machine, health), Next.js storefront (browse, detail, cart, checkout, order page), docker compose + Dockerfiles, seed data, jest unit tests, CI-ready scripts.
