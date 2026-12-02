@@ -766,6 +766,22 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   memory only — never bound into SQL. A new `@Query` parameter without a
   registry entry fails CI; hostile inputs are proven inert against the
   real driver in `common/fuzz/` HTTP sweeps + the live smokes.
+- **Public write-surface contract** (session 162) — every request BODY
+  string is codepoint-clean BEFORE validation and the driver: `main.ts`
+  and all HTTP harnesses share ONE `registerGlobalPipes()` factory, whose
+  first pipe is `common/body-codepoints.ts` (deep in-place delete-only
+  strip of the SAME session-84 set, body-scoped, depth-capped). NUL in a
+  body string was live-proven to reach INSERT as
+  `invalid byte sequence for encoding "UTF8": 0x00` → 500; a lone
+  surrogate arrived as silent U+FFFD corruption. Strip-before-validate
+  means an entirely-illegal required field collapses into the ordinary
+  blank 400, never a 500, never a silent empty write. The query side
+  deliberately keeps its per-site session-84/87 gates untouched (pinned
+  oracles observe raw query values) — the wire truth of Nest 11.2.7
+  `PipesConsumer` (a pipe's return value REPLACES the argument; there is
+  no undefined-keeps-original fallback) is why the pipe returns the
+  instance. Wire pins: `common/body-codepoints.spec.ts` +
+  `body-codepoints.http.spec.ts` + the live smoke (DEVLOG session 162).
 - **Structured logs + request ids (pino)** — one JSON line per event on
   stdout, level from `LOG_LEVEL` (default `info`), `service` field on every
   line. `requestIdMiddleware` (global, registered first) assigns each request

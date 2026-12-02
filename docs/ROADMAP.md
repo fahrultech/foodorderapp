@@ -1137,5 +1137,51 @@
   wipes the folder — caught live). Selftests 14/14, full arms A/B/C/D
   proven on the dev host; see DEVLOG.
 
+## Phase 20 — Write-surface truth, integrity & remaining surfaces (opened 2026-12-02, Phase 19 exhausted; from the Test / Ops / Product / UX / Perf evergreen loops)
+
+- [x] Test: write-side illegal-codepoint sweep — the session-84/87 contract
+  ("public surface answers 2xx/4xx only, illegal codepoints never reach the
+  driver") was gated on QUERY parameters only; request BODIES still carry
+  raw strings to INSERT/UPDATE. Ground-truth first (reproduce live on HEAD
+  dist before fixing): NUL in `POST /orders` `note`/`customerName` →
+  driver `22021` → 500; lone surrogate → silent U+FFFD corruption. Fix as
+  ONE choke point: a body-scoped pipe sharing the session-84 regex,
+  registered BEFORE ValidationPipe in a single factory main.ts and every
+  HTTP harness already share (spec==prod by construction); strip-before-
+  validate so an entirely-junk required field becomes the ordinary blank
+  400. Query side stays per-site (pinned oracles observe raw query values).
+  Regression unit + HTTP sweep over the fuzz corpora; live smoke with the
+  before/after driver repro + a register/login consistency leg (passwords
+  strip identically both requests — collision class documented).
+  ✅ 2026-12-02 session 162: `common/body-codepoints.ts` pipe + ONE shared
+  regex, `registerGlobalPipes` factory now used by main.ts + all 18 HTTP
+  harnesses; pre-fix 3x 500 reproduced live + node-pg temp probe pinned
+  the U+FFFD mechanism; post-fix live smoke 16/16 on a 35-migration
+  scratch DB (strip-exact rows, blank-400 collapse, zero driver errors,
+  reply/address/register legs); jest 118/1828 (+2/+20), drift zero,
+  `normalizeOrderNote` ships junk-only notes as NULL. ARCHITECTURE
+  write-surface contract recorded.
+
+## Evergreen seeds for the remainder of this phase (expand/replace freely)
+- [ ] Ops: nightly integrity audit — a cross-table invariant scanner
+  (order without items, order_items pointing at foreign restaurants'
+  dishes, promo_usages without its order, terminal status without its
+  timestamp, payments without an order, reviews off non-completed orders,
+  restock marker vs status) as `ops/integrity-audit.sh` + an ADMIN read
+  route, following the stale-sweep/restock-repair runner precedents;
+  exit codes like alert-scan (0 clean · 1 findings · 2 scan broken).
+- [ ] Product: order cancellation reason — the four cancel paths today
+  record actor/source in the audit but never WHY; add an optional reason
+  code enum + free text on the cancel DTOs, store it on the order, show it
+  on the admin order row; integer-safe, no money change.
+- [ ] UX: a11y pass #3 on the remaining portal surfaces (driver status
+  ladder keyboard flow, kitchen board touch targets under the session-83
+  44px contract, menu dialog label wiring) mirroring portal-a11y pins.
+- [ ] Perf: statement-budget audit of `GET /orders/:id` (receipt detail)
+  — rides eager relations today; apply the session-144/146
+  `loadEagerRelations:false` / QB idiom wherever the response template
+  embeds no items, verify with the query-logger recipe + EXPLAIN.
+
 ## Completed
+
 - 2026-10-17 — Phase 0: monorepo scaffold, NestJS API (auth, restaurants, menu, orders, status machine, health), Next.js storefront (browse, detail, cart, checkout, order page), docker compose + Dockerfiles, seed data, jest unit tests, CI-ready scripts.

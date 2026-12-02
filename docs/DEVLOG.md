@@ -5,6 +5,115 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 ---
 ---
 ---
+## 2026-12-02 16:15 — Session 162 — write-side illegal-codepoint sweep: ONE global BodyCodepointsPipe registered ahead of ValidationPipe in the shared registerGlobalPipes factory makes the session-84 "public surface answers 2xx/4xx only" contract true for REQUEST BODIES too — NUL-in-body 500s reproduced live on HEAD dist, deleted at the choke point post-fix, and the lone-surrogate silent-U+FFFD corruption class closed with the same shared regex
+
+**Built:**
+
+- Phase 20 opener (new phase from the Test/Ops/Product/UX/Perf evergreen
+  loops — Phase 19 fully closed; the only other open roadmap rows are the
+  two key-gated Stripe/Xendit adapters). API-only increment: ZERO web
+  files, ZERO entities-schema, ZERO swagger ops, ZERO migrations.
+- Premise ground-truthed BEFORE fixing (session-84 doctrine): the read-side
+  sanitizer shipped in sessions 84/87 gated QUERY parameters only.
+  `git grep` proved no body-path choke point existed: free-text write
+  fields (`note`, `customerName`, `deliveryAddress`, reply text, address
+  book, register) travelled raw to INSERT/UPDATE.
+- `common/body-codepoints.ts` — `BodyCodepointsPipe` + pure
+  `sanitizeBodyCodepoints`: deep IN-PLACE delete-only strip of the EXACT
+  session-84 set (ONE shared regex — `ILLEGAL_CHARS_RE` now exported from
+  `query-sanitizer.ts`, so both sides are byte-identical by construction),
+  body-scoped by `metadata.type`, string VALUES only (never keys, never
+  structure — an own `__proto__` string from JSON.parse stays an own data
+  property), iterative-shape recursion capped at depth 32 so a
+  pathological deep-nesting payload cannot turn the sanitizer itself into
+  a stack-overflow 500. Clean traffic pays a stateless probe and keeps
+  its exact string instances.
+- `common/app-config.ts` — `registerGlobalPipes(app)`: THE pipe stack
+  (BodyCodepointsPipe THEN the unchanged ValidationPipe options). main.ts
+  and all 18 HTTP harnesses moved to the single call (mechanical rewrite,
+  residual-identifier asserts per file) so spec==prod is structural, not
+  aspirational. Two pre-existing unit-level `new ValidationPipe(...)`
+  sites (promos-admin DTO walk, admin.controller.spec laxer options) stay
+  as they were — they never boot the wire stack.
+- Wire truth that made the design land (first implementation FAILED its
+  own suite — pinned now): Nest 11.2.7 `PipesConsumer.applyPipes`
+  REPLACES the running argument with each pipe's return value; there is
+  NO "undefined keeps the original" fallback (the docs idiom describes
+  mutation, not composition). The pipe must RETURN the value or every
+  body arrives undefined and 400s — my http spec caught exactly that
+  shape (bodies->400) before main.ts ever booted.
+- `orders.service.ts` — `normalizeOrderNote` (trim, empty-or-junk to
+  NULL; the same one-function write/read idiom as normalizeContactEmail),
+  wired into `create`; entity `note` property widened to `string | null`
+  (column was already nullable — zero schema change, drift-gate-proven).
+  The receipt `note &&` truthiness branch can no longer render an
+  invisible card for a NUL-only note.
+- Docs: ARCHITECTURE gains the **Public write-surface contract** bullet
+  (choke point + strip-before-validate semantics + the PipesConsumer wire
+  truth); ROADMAP Phase 20 opened (top item ticked below this run) with
+  four seeded items so the backlog never empties.
+
+**Verified:**
+
+- PRE-FIX live repro (HEAD dist, scratch DB from empty, 35-migration
+  chain): guest `POST /orders` with `note: "no chili" + NUL`, NUL-only
+  `customerName`, and a NUL/VT note all answered **500** — API log
+  carried 3 x `invalid byte sequence for encoding "UTF8": 0x00`
+  QueryFailedError stacks landing in `OrdersService.create` INSERT. A
+  lone-surrogate `deliveryAddress` answered 201 and STORED the junk: a
+  temp-table node-pg probe proved the mechanism (sent U+D800 -> row reads
+  back code units 61/fffd/62) — silent U+FFFD corruption, the same class
+  the read-side doc calls out arriving as a lie instead of a 500.
+- POST-FIX live smoke 16/16 on a fresh 35-migration scratch DB: NUL note
+  -> 201 stored exactly `no chiliplease` (deleted, not replaced);
+  NUL-only name -> 400 `BAD_REQUEST` "Validation failed" envelope (strip
+  ran BEFORE the validators — no 500, no silent empty write); surrogate
+  address -> 201 stored `Jl. Test` with NO U+FFFD; junk-only note -> 201
+  stored NULL; zero `invalid byte sequence` lines in the API log; owner
+  review reply stored `thanksfor the feedback` through the real bearer
+  route; address-book create stripped in all three text fields;
+  register+login with the SAME control-char password both answer 2xx
+  (strip is deterministic per request -> consistent credentials; the
+  collision-class consequence is documented, not code).
+- Build + full jest: **118 suites / 1828 tests green** (baseline
+  116/1808 -> exactly +2 suites/+20 tests of this increment:
+  `body-codepoints.spec.ts` unit corpus/walk/depth/__proto__/scope arms +
+  `body-codepoints.http.spec.ts` five real-stack arms — the REAL
+  `CreateOrderDto` stripping-then-passing an `@IsUUID` pin only because
+  the pipe ran first, DTO-less `@Body()` route coverage, own `__proto__`
+  key, and the query-side RAW-untouched proof).
+- Drift gate on a fresh scratch DB: chain 35 -> `migration:generate
+  DriftCheck` -> all four CI filter regexes -> ZERO real statements;
+  generated file deleted from src AND dist (post-boot landmine rule),
+  scratch DB dropped.
+- Sanitizer scan: every added diff line + the three new files codepoint-
+  checked for U+2026 masks, asterisk-mask sequences, and double-escaped
+  backslash-u — zero hits (two INTENTIONAL double-escaped backslash-u
+  literals inside JSON.parse strings verified line-by-line);
+  `git diff --check` clean.
+- Deliberately NOT done: the order-create-sweep fuzz op was extended, then
+  reverted — its seeded xorshift distribution pins `count400 > 10` and
+  adding picks to op-12 shifts every downstream draw (session-150
+  class); the wire case lives in the dedicated http spec instead. Web
+  untouched -> no next build / bundle / e2e gate this session.
+
+**Left for next:**
+
+- CI trio watch: api jest (+2 suites ride every harness rewired to
+  `registerGlobalPipes`), e2e (bodies the suite sends are clean ASCII —
+  the pipe must be a no-op there; a red e2e body case would be the
+  surprise), and both drift jobs.
+- Stripe/Xendit adapters stay key-gated (the ONLY remaining Phase 5 rows).
+- The write pipe covers HTTP bodies only — standalone scripts (seed,
+  repair runners) and psql-by-operator remain outside by design; if we
+  ever want belt-and-braces at the DATABASE layer, a CHECK on
+  `position(chr(0) in ...)` per text column is the honest move (heavy —
+  needs a migration sweep of every text column).
+- Ops-loop follow-up worth sizing: the Phase 20 integrity-audit seed
+  item would have flagged historical rows already carrying U+FFFD from
+  pre-fix writes (none seeded today, but production-shaped data could).
+
+---
 ## 2026-12-02 13:58 — Session 161 — flake-net: the e2e job now runs the suite through a bounded re-seed retry net for the three seed-absolute specs — a guarded-only failure re-seeds and retries exactly ONCE with a named CI annotation separating suite-contract rescues from genuine regressions, everything else fails fast with zero re-runs, and the live first run caught (and fixed) the html-reporter folder wipe clobbering the canonical timing-gate report
 
 **Built:**
