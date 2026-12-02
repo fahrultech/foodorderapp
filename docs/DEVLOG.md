@@ -102,16 +102,17 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   literal backslash-u sequences — zero hits; ci.yml re-parsed (YAML
   validation on write) and the JWT export line diffed byte-identical
   against HEAD after an accidental local edit was caught and reverted.
-- API/web untouched => their build+jest gates are N/A this session; the
-  next CI trio run (api+web+drift, e2e, bundle) is the remaining proof.
+- API/web untouched => their build+jest gates are N/A this session; CI
+  run 46817441639 on this push: all five jobs GREEN (api selftests line
+  now includes the flake-net table, e2e ran through the net with a clean
+  annotation-free attempt 1 on the fresh service-container seed).
 
 **Left for next:**
 
-- CI watch on this push: the e2e job's first flake-net run should be
-  annotation-free (green attempt 1 on a fresh service-container seed);
-  if a guarded-only failure shows up there instead, the warning
-  annotation will name it — that would be the first production sighting
-  of the contract.
+- flake-net is green-path-confirmed on CI; the warning/error annotation
+  arms have no CI sighting yet (attempt-1 failures of guarded specs
+  should be rare on the fresh service-container seed). If one appears,
+  the annotation text is the classifier - no triage needed.
 - The payment abstraction item (roadmap line 56) stays the only
   remaining non-locked Phase 5 row but is gated on real Stripe/Xendit
   keys.
