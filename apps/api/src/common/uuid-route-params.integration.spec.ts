@@ -43,7 +43,7 @@ import { RateLimitGuard } from './rate-limit/rate-limit.guard';
 import { RATE_LIMIT_CONFIG } from './rate-limit/rate-limit.config';
 import { SlidingWindowLogStore } from './rate-limit/rate-limit.store';
 import { ErrorFormatFilter } from './error-format.filter';
-import { createGlobalValidationPipe } from './app-config';
+import { registerGlobalPipes } from './app-config';
 
 /**
  * Roadmap Phase 4 — "reject malformed uuid route params with 400".
@@ -265,7 +265,7 @@ describe('uuid route params — ParseUUIDPipe sweep (live HTTP, production pipes
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
-    app.useGlobalPipes(createGlobalValidationPipe());
+    registerGlobalPipes(app);
     app.useGlobalFilters(new ErrorFormatFilter());
     await app.listen(0);
   });

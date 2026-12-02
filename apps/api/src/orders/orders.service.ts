@@ -109,6 +109,23 @@ export function normalizeContactEmail(value: string | undefined | null): string 
   return v ? v : null;
 }
 
+/**
+ * Kitchen-note normalization (session 162, same one-function idiom as
+ * normalizeContactEmail above). The global BodyCodepointsPipe has already
+ * DELETED illegal codepoints by the time this runs (they can never reach
+ * the driver from an HTTP body); this collapses what remains: trim, then
+ * empty — including a note that arrived as nothing but junk codepoints —
+ * to null, so the receipt's `note &&` truthiness branch never renders an
+ * invisible card, mirroring the "absent means absent" read-side rule of
+ * the session-84 sanitizer. The typeof guard keeps non-string wire shapes
+ * (belt-and-braces, like the contactEmail twin) on the deny side.
+ */
+export function normalizeOrderNote(value: string | undefined | null): string | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  return v ? v : null;
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -397,7 +414,7 @@ export class OrdersService {
       deliveryAddress: contact.deliveryAddress,
       dropoffLatitude: contact.dropoffLatitude,
       dropoffLongitude: contact.dropoffLongitude,
-      note: dto.note,
+      note: normalizeOrderNote(dto.note),
       subtotalCents: subtotal,
       discountCents,
       promoCode: appliedPromoCode,

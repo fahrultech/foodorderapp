@@ -8,7 +8,7 @@ import { Reflector } from '@nestjs/core';
 import { PayoutsController } from './payouts.controller';
 import { PayoutsService } from './payouts.service';
 import { ErrorFormatFilter } from '../common/error-format.filter';
-import { createGlobalValidationPipe } from '../common/app-config';
+import { registerGlobalPipes } from '../common/app-config';
 import { TOKEN_TYPE_ACCESS } from '../common/tokens';
 import { UserRole } from '../users/user.entity';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
@@ -102,7 +102,7 @@ async function boot() {
 
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(createGlobalValidationPipe());
+  registerGlobalPipes(app);
   app.useGlobalFilters(new ErrorFormatFilter());
   await app.listen(0);
 

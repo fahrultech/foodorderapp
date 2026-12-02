@@ -10,7 +10,7 @@ import { OrdersService } from './orders.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { RolesGuard } from '../common/roles.guard';
 import { ErrorFormatFilter } from '../common/error-format.filter';
-import { createGlobalValidationPipe } from '../common/app-config';
+import { registerGlobalPipes } from '../common/app-config';
 import { TOKEN_TYPE_ACCESS } from '../common/tokens';
 import { UserRole } from '../users/user.entity';
 import { OrderStatus } from './order.entity';
@@ -108,7 +108,7 @@ describe('POST /orders/ops/restock-repair — admin crashed-cancel repair', () =
     }).compile();
 
     app = moduleRef.createNestApplication();
-    app.useGlobalPipes(createGlobalValidationPipe());
+    registerGlobalPipes(app);
     app.useGlobalFilters(new ErrorFormatFilter());
     await app.listen(0); // ephemeral port so address() is resolvable
     jwt = app.get(JwtService);

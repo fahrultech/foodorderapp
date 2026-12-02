@@ -10,7 +10,7 @@ import { PaymentsService } from './payments.service';
 import { Payment, PaymentStatus } from './payment.entity';
 import { AppException } from '../common/app-exception';
 import { ErrorFormatFilter } from '../common/error-format.filter';
-import { createGlobalValidationPipe } from '../common/app-config';
+import { registerGlobalPipes } from '../common/app-config';
 import { TOKEN_TYPE_ACCESS } from '../common/tokens';
 import { UserRole } from '../users/user.entity';
 import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
@@ -132,7 +132,7 @@ async function boot(paymentsMax: string) {
   }).compile();
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(createGlobalValidationPipe());
+  registerGlobalPipes(app);
   app.useGlobalFilters(new ErrorFormatFilter());
   await app.listen(0);
   const jwt = app.get(JwtService);

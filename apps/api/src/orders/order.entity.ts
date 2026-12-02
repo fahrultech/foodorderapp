@@ -165,7 +165,7 @@ export class Order {
   dropoffLongitude: number | null;
 
   @Column({ type: 'text', nullable: true })
-  note: string;
+  note: string | null;
 
   @OneToMany(() => OrderItem, (item) => item.order, { cascade: true, eager: true })
   items: OrderItem[];

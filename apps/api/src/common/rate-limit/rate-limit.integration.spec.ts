@@ -3,7 +3,7 @@ import { Body, Controller, HttpCode, Module, Post, Get, UseGuards } from '@nestj
 import { IsString } from 'class-validator';
 import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
-import { createGlobalValidationPipe } from '../app-config';
+import { registerGlobalPipes } from '../app-config';
 import { ErrorFormatFilter } from '../error-format.filter';
 import { REQUEST_ID_HEADER, requestIdMiddleware } from '../logging/request-id.middleware';
 import { RateLimitModule } from './rate-limit.module';
@@ -116,7 +116,7 @@ describe('rate limiting — live HTTP integration (production middleware chain)'
     const moduleRef = await Test.createTestingModule({ imports: [RateLimitModule, ProbeModule] }).compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
-    app.useGlobalPipes(createGlobalValidationPipe());
+    registerGlobalPipes(app);
     app.useGlobalFilters(new ErrorFormatFilter());
     app.use(requestIdMiddleware);
     await app.init();

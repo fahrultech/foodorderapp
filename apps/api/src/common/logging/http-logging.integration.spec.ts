@@ -3,7 +3,7 @@ import { Writable } from 'node:stream';
 import { Controller, Get, INestApplication, Logger, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Logger as PinoInstance } from 'pino';
-import { createGlobalValidationPipe } from '../app-config';
+import { registerGlobalPipes } from '../app-config';
 import { ErrorFormatFilter } from '../error-format.filter';
 import { currentReqId } from './request-context';
 import { createHttpLoggingMiddleware } from './http-logging';
@@ -122,7 +122,7 @@ describe('pino logging + request-id — live HTTP integration (production middle
     app = moduleRef.createNestApplication();
     // Exact production wiring from src/main.ts.
     app.setGlobalPrefix('api');
-    app.useGlobalPipes(createGlobalValidationPipe());
+    registerGlobalPipes(app);
     app.useGlobalFilters(new ErrorFormatFilter());
     app.use(requestIdMiddleware);
     app.use(createHttpLoggingMiddleware(root));

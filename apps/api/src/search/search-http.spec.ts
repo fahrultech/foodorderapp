@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import { SearchController } from './search.controller';
 import { SearchService } from './search.service';
 import { ErrorFormatFilter } from '../common/error-format.filter';
-import { createGlobalValidationPipe } from '../common/app-config';
+import { registerGlobalPipes } from '../common/app-config';
 
 /**
  * HTTP-surface spec for the PUBLIC fuzzy search route (GET /api/search):
@@ -51,7 +51,7 @@ async function boot() {
 
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(createGlobalValidationPipe());
+  registerGlobalPipes(app);
   app.useGlobalFilters(new ErrorFormatFilter());
   await app.listen(0);
   return { app, search };

@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { config as loadDotenv } from 'dotenv';
 import { AppModule } from './app.module';
 import { ErrorFormatFilter } from './common/error-format.filter';
-import { createGlobalValidationPipe } from './common/app-config';
+import { registerGlobalPipes } from './common/app-config';
 import { REQUEST_ID_HEADER, requestIdMiddleware } from './common/logging/request-id.middleware';
 import { createRootLogger, PinoLoggerService } from './common/logging/pino-logger';
 import { createHttpLoggingMiddleware } from './common/logging/http-logging';
@@ -25,7 +25,7 @@ async function bootstrap() {
   const rootLogger = createRootLogger();
   const app = await NestFactory.create(AppModule, { logger: new PinoLoggerService(rootLogger) });
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(createGlobalValidationPipe());
+  registerGlobalPipes(app);
   app.useGlobalFilters(new ErrorFormatFilter());
   // Correlation first (it seeds req.id for pino-http and the response
   // header), then metrics capture, then access logging, then the public

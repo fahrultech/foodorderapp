@@ -22,7 +22,14 @@
  * survives untouched. Idempotent, and returns the SAME string instance when
  * nothing was stripped (zero-cost for clean traffic).
  */
-const ILLEGAL_CHARS_RE =
+/**
+ * Exported for the write-side twin (session 162): `body-codepoints.ts`
+ * strips the SAME set from every request body string, before validation.
+ * (The character-class list and the /g flag are part of the read-side
+ * contract documented above; sharing the one regex keeps both sides
+ * byte-identical by construction.)
+ */
+export const ILLEGAL_CHARS_RE =
   /[\u0000-\u0008\u000B-\u001F\u007F\uFFFD]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 /** True when the string contains anything this sanitizer would strip. */

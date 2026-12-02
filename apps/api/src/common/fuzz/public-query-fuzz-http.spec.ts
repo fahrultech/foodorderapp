@@ -16,7 +16,7 @@ import { OrdersController } from '../../orders/orders.controller';
 import { OrdersService } from '../../orders/orders.service';
 import { NotFoundException } from '@nestjs/common';
 import { ErrorFormatFilter } from '../error-format.filter';
-import { createGlobalValidationPipe } from '../app-config';
+import { registerGlobalPipes } from '../app-config';
 import { hasIllegalQueryChars } from '../query-sanitizer';
 import { JwtService } from '@nestjs/jwt';
 import { RATE_LIMIT_CONFIG } from '../rate-limit/rate-limit.config';
@@ -134,7 +134,7 @@ async function boot() {
 
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(createGlobalValidationPipe());
+  registerGlobalPipes(app);
   app.useGlobalFilters(new ErrorFormatFilter());
   await app.listen(0);
   return { app, search, findAll, listForRestaurant, findOneForViewer };

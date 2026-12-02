@@ -12,7 +12,7 @@ import { OrderEventsService } from './order-events.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { RolesGuard } from '../common/roles.guard';
 import { ErrorFormatFilter } from '../common/error-format.filter';
-import { createGlobalValidationPipe } from '../common/app-config';
+import { registerGlobalPipes } from '../common/app-config';
 import { TOKEN_TYPE_ACCESS } from '../common/tokens';
 import { UserRole } from '../users/user.entity';
 import { OrderStatus } from './order.entity';
@@ -82,7 +82,7 @@ async function boot() {
   }).compile();
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(createGlobalValidationPipe());
+  registerGlobalPipes(app);
   app.useGlobalFilters(new ErrorFormatFilter());
   await app.listen(0);
   const jwt = app.get(JwtService);

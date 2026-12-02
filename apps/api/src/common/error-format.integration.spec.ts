@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { IsInt, IsOptional, IsString } from 'class-validator';
-import { createGlobalValidationPipe } from './app-config';
+import { registerGlobalPipes } from './app-config';
 import { AppException } from './app-exception';
 import { ErrorFormatFilter } from './error-format.filter';
 
@@ -120,7 +120,7 @@ describe('ErrorFormatFilter — live HTTP integration (production pipe + filter 
     app = moduleRef.createNestApplication();
     // Exact production wiring from src/main.ts: prefix, real ValidationPipe options, filter.
     app.setGlobalPrefix('api');
-    app.useGlobalPipes(createGlobalValidationPipe());
+    registerGlobalPipes(app);
     app.useGlobalFilters(new ErrorFormatFilter());
     await app.listen(0); // ephemeral port
   });
