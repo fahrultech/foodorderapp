@@ -75,6 +75,37 @@ browser download.
   Selftests: `node --test check-fixture-timings.test.mjs` (CI runs them
   before the real gate; they must stay browser-free).
 
+## Flake-net: the bounded re-seed retry (session 161)
+
+Three specs assert SEED-ABSOLUTE state (`admin.spec.ts` counts,
+`owner-analytics.spec.ts` gross revenue, `zz-driver-portal.spec.ts` consumes
+FO-SEED3's preparing order): they are green ONCE PER SEED, and a failure in
+them is ambiguous between the documented suite contract and a real
+regression. The CI e2e job therefore runs the suite through `node
+flake-net.mjs` instead of bare `npx playwright test`:
+
+- attempt 1 is the FULL suite (the canonical `results.json` stays untouched
+  by later arms — the retry writes `results-attempt2.json` via
+  `PW_JSON_OUTPUT`, so the fixture-timing gate always measures the real run);
+- if EVERY failed test is inside the guarded three, flake-net re-seeds
+  (`npm run seed` — the full TRUNCATE reset) and retries those files ONCE —
+  never more (bounded policy);
+- a rescue emits a `::warning title=flake-net` annotation naming the specs
+  ("suite contract, NOT a regression"); a failure that survives the fresh
+  seed emits `::error` ("GENUINE REGRESSION");
+- everything else fails FAST with zero retries: failures outside the guard
+  set, nonzero exits with no parseable test failures (infra crash), an
+  unreadable report, or a broken re-seed;
+- dead-net guard: on a green full-suite pass every guarded spec must appear
+  in the report at all — a renamed/dropped guard spec reddens the job
+  instead of letting the net go silently vacuous.
+
+Decision-table selftests (`node --test flake-net.test.mjs`, zero browsers)
+run BEFORE the real thing in the CI e2e job and inside the api job's
+ops-selftests line. Local knobs: `FLAKE_NET_GUARDS`, `FLAKE_NET_SEED_CMD`,
+`FLAKE_NET_ATTEMPT2_OUT`, positional args (= subset attempt 1, completeness
+guard skipped).
+
 ## What the suite asserts
 
 - `tests/guest-order-smoke.spec.ts` — the whole happy path, including exact

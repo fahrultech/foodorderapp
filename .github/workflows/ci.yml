@@ -52,7 +52,7 @@ jobs:
         # helpers (load-test.contract.test.mjs): a dead gate is worse than
         # no gate, so these run on every push, not only on the host rig.
         working-directory: .
-        run: node --test ops/perf-check.analyze.test.mjs ops/load-test.contract.test.mjs ops/slow-statements.test.mjs ops/disk-usage.test.mjs
+        run: node --test ops/perf-check.analyze.test.mjs ops/load-test.contract.test.mjs ops/slow-statements.test.mjs ops/disk-usage.test.mjs e2e/flake-net.test.mjs
       - name: Install (clean, from lockfile)
         run: npm ci
       - name: Build
@@ -288,15 +288,22 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Run smoke suite (Playwright boots API+web via webServer, reuses nothing here)
+      - name: "Run smoke suite (flake-net: bounded re-seed retry on the seed-absolute specs)"
         working-directory: e2e
         run: |
+          # Session 161: the decision table runs FIRST (pure fakes, zero
+          # browsers) so a corrupted flake-net cannot silently whitewash a
+          # red suite; the runner then owns the policy - full pass, at most
+          # ONE re-seed retry for failures inside the guarded seed-absolute
+          # specs (admin, owner-analytics, zz-driver-portal), and a named
+          # CI annotation for every arm (warning=rescued, error=regression).
+          node --test flake-net.test.mjs
           export DATABASE_URL="postgresql://${CI_DB_USER}@${CI_DB_HOST}:${CI_DB_PORT}/${CI_DB_NAME}"
           # CI throwaway value — the Playwright webServer boots the API which
           # now validates JWT_SECRET at startup (env.validation.ts); this is
           # a non-production ephemeral key for the throwaway CI database only.
           export JWT_SECRET=ci-e2e-ephemeral-key-not-for-production
-          npx playwright test
+          node flake-net.mjs
       - name: Pick latest prior history artifact
         # Session 110 gen 2: the anonymous artifact listing (works
         # unauthenticated on a public repo) chooses which prior run's

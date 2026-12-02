@@ -25,7 +25,11 @@ export default defineConfig({
   // CI ceiling over the `fixture-timing` annotations stamped by
   // helpers/fixtures.ts. Keep it in the list even locally: the gate always
   // reads the same artifact the suite produces.
-  reporter: [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'playwright-report/results.json' }]],
+  // PW_JSON_OUTPUT (session 161, flake-net): lets the bounded re-seed RETRY
+  // arm write its subset report to a different file so the canonical
+  // full-suite results.json feeding the timing gate is never clobbered.
+  // Unset => today's behavior, byte-for-byte.
+  reporter: [['list'], ['html', { open: 'never' }], ['json', { outputFile: process.env.PW_JSON_OUTPUT || 'playwright-report/results.json' }]],
   use: {
     baseURL: process.env.E2E_WEB_URL || 'http://localhost:3000',
     trace: 'on-first-retry',
