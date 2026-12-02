@@ -5,6 +5,110 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 ---
 ---
 ---
+## 2026-12-02 19:44 — Session 164 — the integrity audit now RIDES THE ALERT ENGINE: a NINTH rule `integrity_findings` folds the shared session-163 scanner into the DI-free evaluateAlerts through a caller-supplied DB observation (new IntegrityFindingsObserver runs the SAME runIntegrityAudit the nightly cron runs), so a fire lands on GET /admin/alerts, the persisted verdict series, the alert-scan HTTP verdict and the streak escalation with ZERO script changes — TWO firing classes on one rule id: readable violations STRICTLY above ALERT_INTEGRITY_MAX (default 0) fire ERROR, and the scanner's broken-probe veto fires WARNING at zero readable violations because a broken detector never reads clean — live smoke 33/33 on a fresh 35-migration scratch DB; jest 120 suites / 1857 tests (+1 suite / +13 tests); the session-139 sentinel probe caught a genuinely inert ALERT_INTEGRITY_MAX mapping pre-push (closed session 163's alerts-fold follow-up note)
+
+**Built:**
+
+- Phase 20 item 3 (Ops, from session 163's close-out note). `ops/alerts.ts`
+  stays DI-free and takes the observation as the FIFTH optional
+  `evaluateAlerts` argument — the rules 4/6 doctrine verbatim:
+  `IntegrityFindingsInput { violations | null, brokenProbes, probeCount,
+  scanError? }`. Three verdict paths, never a false fire and never a
+  fabricated zero: no observation (the synchronous fold line) and an
+  UNREADABLE whole scan both report honest not-evaluated with the reason
+  named; a produced report fires the CONFIRMED class (violations STRICTLY
+  above the new `ALERT_INTEGRITY_MAX` ceiling, default 0 = any
+  predicate-proven corruption alerts, floor-0 + whole-rows parse policy
+  like ALERT_RESTOCK_BACKLOG_MAX) as ERROR, and the BROKEN-PROBE veto as
+  its own WARNING class that NO ceiling can silence (the scanner already
+  refuses to call a broken probe clean — the doctrine now reaches the
+  live verdict, not just the cron exit ladder). Combined reports name
+  both classes in one detail.
+- `common/metrics/integrity-findings.observer.ts` — the session-109/14
+  DB-backed observer pattern applied a third time: one never-throwing
+  `input()` wrapping the shared `runIntegrityAudit` with
+  `resolveIntegrityConfig()`; per-probe errors surface as the report's
+  own `count: null` class mapped to `brokenProbes` while readable counts
+  stay summed, so the alert number and the nightly cron number are the
+  SAME ten probes over the SAME predicates and can never drift.
+- Wiring = the "session 134 registry-derived + session 109 DB-backed
+  observer" fold the roadmap asked for: `RequestMetricsService.alerts()`
+  gained the third input; `GET /admin/alerts`, the persisted-verdict
+  tick (`AlertVerdictsService.persistNow`) and the history live-verdict
+  all pass `IntegrityFindingsObserver.input()`, so the rule lands on the
+  ADMIN route, every `alert_verdicts` row, the streak the alert-scan
+  escalation gate consumes, and the scan's exit-1 class — with zero
+  changes to `src/scripts/alert-scan.ts` logic (the rule rides the HTTP
+  verdict exactly like the eight engine rules before it; only the header
+  rule enumeration grew). The periodic `request_metrics` fold line
+  remains synchronous and reports the rule not-evaluated — the SAME
+  documented divergence as snapshot_stale and restock_repair_backlog,
+  now pinned live (ARM 5).
+- Docs contract: `AlertRuleId` + the swagger `id` enum + the thresholds
+  response model gained `integrity_findings` / `integrityMaxViolations`
+  (ALERT_INTEGRITY_MAX semantics incl. the unsilenceable veto);
+  `ALERT_INTEGRITY_MAX` declared in `config/env.validation.ts`;
+  `ops/alert-scan.sh` + `ops/integrity-audit.sh` headers name the
+  second page path. No new route, no migration, no entity, no web
+  change.
+
+**Verified:**
+
+- `npm run build` green. FULL jest at the final tree: 120 suites / 1857
+  tests (+1 suite / +13 tests vs session 163's 119/1844):
+  `ops/alerts.spec.ts` +1 describe with 8 integrity cases (position-9
+  presence + quiet detail, fold-line not-evaluated, error class fires
+  STRICTLY above (violations == ceiling stays quiet), the broken veto
+  holds at ceiling 100 (no threshold can silence it), combined detail
+  names both, unreadable names the error, ALERT_INTEGRITY_MAX parse
+  matrix incl. 2.9 floors and 0-is-default) — plus the combination test
+  re-pinned to NINE; `integrity-findings.observer.spec.ts` 5 cases over
+  the REAL scanner fold with a stubbed driver (clean, bigint-string
+  counts summed, one errored probe -> brokenProbes 1 while readable
+  counts stay, whole throw -> violations null + error named, and the
+  one-implementation probe). Harness pins updated together:
+  `admin.controller.spec` ALERTS_FIXTURE mirror re-derives NINE ids +
+  severities from the REAL engine and the call-shape pin proves the
+  route PASSES the third observation; `alert-verdicts.service.spec`
+  pins the tick + history carry; `swagger.spec` fake provider added.
+  The session-139 sentinel knob probe FAILED first-run exactly as
+  designed — `ALERT_INTEGRITY_MAX` was missing from the service's
+  explicit per-key ConfigService map, i.e. the knob would have been
+  inert in production while every unit test stayed green; fixed the
+  mapping, suite re-green.
+- Live smoke 33/33 on a per-run scratch DB (35-migration chain from
+  empty, seed, booted :4199 with ALERT_P95_MS_MAX=5000 +
+  METRICS_SNAPSHOT_INTERVAL_SEC=6 + METRICS_LOG_INTERVAL_SEC=5): clean
+  baseline (9 rules, integrity ok observed 0, threshold echoed,
+  GET /admin/integrity agrees clean) -> money-ladder injection
+  (`totalCents + 1` on FO-SEED1, pairwise-exclusive) fires ERROR with
+  EXACTLY one entry in firingRules, observed 1, and route==scanner
+  identity on the probe count -> `node dist/scripts/alert-scan.js`
+  against the live API exits **1** with `integrity_findings` in its
+  JSON firingRules and zero script changes (the roadmap's "not only the
+  cron exit code" closed on the scan side too) -> the persisted verdict
+  series records an alerting row within one 6s tick and
+  `streak.currentStatus` reads alerting -> the last fold line still
+  shows ok with no integrity id (synchronous honesty, pinned live) ->
+  `DROP TABLE reviews` (after restoring the money row) fires the WARNING
+  veto at observed 0 naming "1/10 integrity probes ERRORED", the
+  scanner reports broken with totalViolations 0, and the alerts route
+  still answers 200 (a broken side-read never 5xx-ing). Scratch DB
+  dropped + server killed via trap; port verified free after the run.
+- Gates skipped with cause: no entity/migration touched -> CI drift
+  pipeline not applicable (session 163 ran it at HEAD); no web file
+  touched -> `next build` and the e2e suite unchanged-affected (the
+  alerts routes have no web consumer; the route's DI shape is covered
+  by the HTTP harnesses).
+
+**Left for next sessions:**
+
+- Phase 20 continues: order cancellation reason (Product) is next
+  top-down.
+- A possible refinement if the per-read audit ever measurably costs:
+  a short memo in the observer (the restock observer has none — kept
+  doctrine-consistent for now; the seeded-scale counts are cheap).
+
 ## 2026-12-02 18:27 — Session 163 — nightly integrity audit shipped: a TEN-invariant cross-table scanner in src/ops/integrity.ts now proves the services' multi-table promises continuously — ONE shared implementation behind GET /admin/integrity (ADMIN, live) and ops/integrity-audit.sh with the alert-scan exit ladder (0 clean · 1 findings · 2 scan broken) — every violation class injected and detected with EXACT counts + sample-row pins on a scratch DB, and the clean seeded DB reads 10/10 zero (the session-162 integrity-audit follow-up note, closed)
 
 **Built:**

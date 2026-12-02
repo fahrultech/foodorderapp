@@ -1176,12 +1176,24 @@
   (`ops/integrity-audit.sh` + systemd example, nightly 03:30);
   live smoke 38/38 on a fresh scratch DB incl. the exit ladder and
   route==script identity; jest 119/1844 (+1/+16).
-- [ ] Ops: fold the integrity audit into the ALERT engine — an ELEVENTH
+- [x] Ops: fold the integrity audit into the ALERT engine — an ELEVENTH
   rule `integrity_findings` (totalViolations + a broken-probe veto of its
   own class) riding the session-134 registry-derived + session-109
   DB-backed observer patterns, so a nightly fire also lands on
   GET /admin/alerts and the verdict series instead of only the cron exit
   code (session 163 close-out note).
+  ✅ 2026-12-02 session 164: NINTH engine rule (eleventh counting the two
+  alert-scan side-read classes) — caller-supplied `IntegrityFindingsInput`
+  (rules 4/6 doctrine) from the never-throwing `IntegrityFindingsObserver`
+  running the SHARED `runIntegrityAudit`; violations STRICTLY above
+  `ALERT_INTEGRITY_MAX` (default 0) fire ERROR, the broken-probe veto
+  fires WARNING at zero readable violations and no ceiling silences it;
+  rides the ADMIN route, every `alert_verdicts` row, the streak and the
+  alert-scan exit-1 class with ZERO script changes (proven live). Fold
+  line stays honest not-evaluated. jest 120/1857 (+1/+13; the session-139
+  sentinel probe caught the inert-knob mapping class pre-push), live
+  smoke 33/33 on a 35-migration scratch DB incl. alert-scan exit 1 and
+  the DROP-TABLE veto arm.
 - [ ] Product: order cancellation reason — the four cancel paths today
   record actor/source in the audit but never WHY; add an optional reason
   code enum + free text on the cancel DTOs, store it on the order, show it

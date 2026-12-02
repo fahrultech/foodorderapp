@@ -921,7 +921,7 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   serves it verbatim and the periodic fold line inherits it with zero
   extra wiring.
   On top of the snapshots sits the DI-free alert engine
-  `ops/alerts.ts` (session 86): eight rules — `error_budget` (5xx rate vs
+  `ops/alerts.ts` (session 86): nine rules — `error_budget` (5xx rate vs
   the 99.5% availability SLO, gated by a minimum sample), `p95_latency`
   (histogram estimate vs ceiling), `route_key_overflow` (cardinality-cap
   folding, a warning), `snapshot_stale` (session 109: fires while the
@@ -968,20 +968,34 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   zero-SQL promise degrades. Fires STRICTLY above; 0 is legal ("any eviction
   alerts"); an absent totals.cache reports an honest not-evaluated. WARNING
   severity like route_key_overflow: correctness never breaks, latency and SQL
-  load do) — evaluated from
+  load do) and `integrity_findings` (session 164: the shared session-163
+  cross-table audit rides the live verdict through a caller-supplied
+  `IntegrityFindingsObserver.input()` — the rules 4/6 DB-observation doctrine
+  a third time, and literally the SAME `runIntegrityAudit` the nightly cron
+  runs, so alert and cron numbers cannot drift. TWO firing classes on one
+  rule id: readable totalViolations STRICTLY above `ALERT_INTEGRITY_MAX`
+  (default 0 = any predicate-proven corruption; whole-rows floor-0 policy)
+  fires ERROR, and the scanner's broken-probe VETO fires WARNING even at
+  zero readable violations — a broken detector never reads clean, and no
+  ceiling silences that class. An UNREADABLE whole scan and the synchronous
+  fold line report honest not-evaluated. Rides the ADMIN pull, every
+  `alert_verdicts` tick row and the alert-scan exit-1 class with zero
+  script changes) — evaluated from
   env-resolved thresholds (`ALERT_5XX_RATE_PCT_MAX` / `ALERT_P95_MS_MAX` /
   `ALERT_RATE_LIMIT_PCT_MAX` /
   `ALERT_MIN_REQUESTS` / `ALERT_SNAPSHOT_STALE_AFTER_SEC` /
   `ALERT_RESTOCK_BACKLOG_MAX` / `ALERT_EMAIL_MIN_ATTEMPTS` /
-  `ALERT_EMAIL_FAILURE_PCT_MAX` / `ALERT_CACHE_EVICTIONS_MAX`,
+  `ALERT_EMAIL_FAILURE_PCT_MAX` / `ALERT_CACHE_EVICTIONS_MAX` /
+  `ALERT_INTEGRITY_MAX`,
   read once at boot; garbage falls back, never crash-boots). ONE engine,
   three consumers that can never disagree: ADMIN pull route
   `GET /admin/alerts` (full report; the staleness rule reads
   `MetricsPersistenceService.freshnessInput()` and the backlog rule reads
-  `RestockBacklogObserver.input()` (same caller-supplied-observation
+  `RestockBacklogObserver.input()` and — since session 164 — the
+  `IntegrityFindingsObserver.input()` (same caller-supplied-observation
   doctrine, DI-free engine) there — the synchronous
-  fold line has no DB handle and honestly reports BOTH DB-observation rules
-  as not-evaluated, never as a false ok — while the snapshot-derived
+  fold line has no DB handle and honestly reports ALL THREE DB-observation
+  rules as not-evaluated, never as a false ok — while the snapshot-derived
   `email_delivery_failure` (session 134) and `cache_saturation` (session 139)
   rules DO evaluate on the fold line), the compact `{status, firing}`
   verdict folded into every `request_metrics` line (push), and the
