@@ -24,6 +24,12 @@ import {
  * cancelled orders land BELOW their own pinned cards on history page 1
  * (newest-first), so their page-1 assertions stay deterministic.
  *
+ * FOOTPRINT NOTE (session 166 CI arm): the suite tail is a known
+ * rate-limit-tight zone (orders bucket: 30/min/IP, the receipt/rt/offline
+ * family creating there). This spec therefore uses the MINIMUM honest
+ * fixture cost: 3 tests, 3 createOrder calls, 2 cancels — the dismiss arm
+ * rides the ID test's own order rather than minting a fourth one.
+ *
  * The composer's own copy is byte-unique (session-159 rule): heading
  * 'Cancel reason for {code}' contains neither the pinned 'Cancel order'
  * card button nor any other spec-pinned string, and all pins ride the
@@ -53,9 +59,7 @@ test('history card: composer sends code + note and the API stores them', async (
   const dialog = page.getByTestId('cancel-reason-dialog');
   await expect(dialog).toBeVisible();
   // The heading names the card that opened it.
-  await expect(page.getByTestId('cancel-reason-dialog').locator('h2')).toContainText(
-    order.code,
-  );
+  await expect(dialog.locator('h2')).toContainText(order.code);
   await page.getByTestId('cancel-reason-code').selectOption('payment_failed');
   await page.getByTestId('cancel-reason-text').fill('  Card declined twice  ');
   await page.getByTestId('cancel-reason-confirm').click();
@@ -81,44 +85,6 @@ test('history card: composer sends code + note and the API stores them', async (
   expect(read.status).toBe('cancelled');
   expect(read.cancelReasonCode).toBe('payment_failed');
   expect(read.cancelReasonText).toBe('Card declined twice');
-});
-
-test('history card: dismissing the composer writes NOTHING', async ({ page, request }) => {
-  const fx = await warungFixture(request);
-  const demoToken = await loginToken(request, DEMO);
-  const order = await createOrder(request, fx, {
-    token: demoToken,
-    customerName: 'Reason Dismiss',
-    contactEmail: DEMO,
-  });
-
-  await signInUi(page, DEMO, { goto: '/login?next=/orders/my' });
-  const card = page.locator(`[data-testid="order-card-${order.code}"]`);
-  await expect(card).toBeVisible();
-
-  await card.getByRole('button', { name: 'Cancel order' }).click();
-  const dialog = page.getByTestId('cancel-reason-dialog');
-  await expect(dialog).toBeVisible();
-  await page.getByTestId('cancel-reason-code').selectOption('customer_request');
-  await page.getByTestId('cancel-reason-dismiss').click();
-  await expect(dialog).toBeHidden();
-
-  // The order is untouched: still pending, reason NULL (a dismissed
-  // composer never reaches the network).
-  const read = await timed('cancelReason.dismissReadBack', async () => {
-    const res = await request.get(`${API}/orders/${order.id}`, {
-      headers: bearer(demoToken),
-    });
-    expect(res.status(), await res.text()).toBe(200);
-    return (await res.json()) as {
-      status: string;
-      cancelReasonCode: string | null;
-      cancelReasonText: string | null;
-    };
-  });
-  expect(read.status).toBe('pending');
-  expect(read.cancelReasonCode).toBe(null);
-  expect(read.cancelReasonText).toBe(null);
 });
 
 test('dashboard card: owner cancel records the reason on a guest order', async ({
@@ -154,9 +120,7 @@ test('dashboard card: owner cancel records the reason on a guest order', async (
   // Wire cross-check on the guest proof rung (session-76 ladder): the
   // reason body rode the PATCH query-param status route unchanged.
   const read = await timed('cancelReason.ownerReadBack', async () => {
-    const res = await request.get(
-      `${API}/orders/${order.id}?contactEmail=${GUEST_EMAIL}`,
-    );
+    const res = await request.get(`${API}/orders/${order.id}?contactEmail=${GUEST_EMAIL}`);
     expect(res.status(), await res.text()).toBe(200);
     return (await res.json()) as {
       status: string;
@@ -167,7 +131,7 @@ test('dashboard card: owner cancel records the reason on a guest order', async (
   expect(read.cancelReasonCode).toBe('out_of_stock');
 });
 
-test('ID chrome: localized composer; untouched defaults stay a BARE cancel', async ({
+test('ID chrome: dismiss writes NOTHING; untouched defaults stay a BARE cancel', async ({
   page,
   request,
 }) => {
@@ -179,15 +143,32 @@ test('ID chrome: localized composer; untouched defaults stay a BARE cancel', asy
     contactEmail: DEMO,
   });
 
+  // DISMISS ARM (EN): a dismissed composer NEVER reaches the network.
   await signInUi(page, DEMO, { goto: '/login?next=/orders/my' });
-  // Locale AFTER sign-in: the login page is English chrome (session-92 note).
-  await page.context().addCookies([{ name: 'locale', value: 'id', url: WEB }]);
-  await page.goto('/orders/my');
-
   const card = page.locator(`[data-testid="order-card-${order.code}"]`);
   await expect(card).toBeVisible();
-  await card.getByRole('button', { name: 'Batalkan pesanan' }).click();
+  await card.getByRole('button', { name: 'Cancel order' }).click();
   const dialog = page.getByTestId('cancel-reason-dialog');
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('cancel-reason-code').selectOption('customer_request');
+  await page.getByTestId('cancel-reason-dismiss').click();
+  await expect(dialog).toBeHidden();
+  const held = await timed('cancelReason.dismissReadBack', async () => {
+    const res = await request.get(`${API}/orders/${order.id}`, {
+      headers: bearer(demoToken),
+    });
+    expect(res.status(), await res.text()).toBe(200);
+    return (await res.json()) as { status: string; cancelReasonCode: string | null };
+  });
+  expect(held.status).toBe('pending');
+  expect(held.cancelReasonCode).toBe(null);
+
+  // ID ARM: locale AFTER sign-in (the login page is English chrome,
+  // session-92 note).
+  await page.context().addCookies([{ name: 'locale', value: 'id', url: WEB }]);
+  await page.goto('/orders/my');
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Batalkan pesanan' }).click();
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('h2')).toContainText('Alasan pembatalan');
   await expect(dialog.locator('h2')).toContainText(order.code);

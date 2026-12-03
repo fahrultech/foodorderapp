@@ -80,6 +80,24 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 - Optional: surface the recorded reason on the OWNER inbox cards / the
   tracking timeline (still admin-only display since session 165).
 
+**CI-arm addendum (pushed tree, same day):**
+
+- CI run 234 came back RED on 5 tests — zz-offline-shell-receipt,
+  zz-pay-magic-link, zz-receipt-offline, zz-restaurant-eta,
+  zz-tracking-polish — the pre-existing tail receipt/rt/offline family; the
+  4 composer tests PASSED on that run and no composer path is in the
+  failure set. Control proof: 58dd31d passes 162/162 in the identical
+  CI-shape arm on this host; my tree then flaked once locally (5 failures,
+  a DIFFERENT membership — magic-link ×2 + pay-magic-link ×3 — the
+  signature of a sliding-window timing flake, with the caveat that the
+  :4000 survivor process from a prior Playwright boot may have served that
+  arm with the wrong boot secret). Remediation shipped the same session:
+  `zz-cancel-reason` folded 4 tests into 3 (the dismiss arm rides the ID
+  test's own order), cutting ~4 calls from the tight tail `orders` bucket
+  (default 30/min/IP); the full CI-shape flake-net arm then read 165/165
+  attempt-1 green. A Phase 20 follow-up item records the tail instability
+  properly.
+
 ---
 
 ## 2026-12-03 11:42 — Session 165 — ORDER CANCELLATION REASON ships end-to-end: the four paths into `cancelled` now carry a controlled WHY (8-value OrderCancelReason code + optional 255-char free text ON the order, migration 36th with a CHECK domain), an OPTIONAL CancelReasonDto body on all three human cancel routes (customer POST /orders/:id/cancel, owner + admin status PATCHes — status stays the query param), the stale sweep stamps stale_timeout inside the shared DI-free sweep so route==cron cannot drift, and the admin overview rows + /admin table render the raw code; a reason on a NON-cancel target 400s before any write, blank text trims to NULL, erasure scrubs the text while the code survives, and the money never moves — live smoke 41/41 on a fresh 36-migration from-empty DB (incl. the live CHECK-domain probe and admin/integrity re-adding clean over the whole cancel flow); jest 122 suites / 1876 tests (+2/+19 vs session 164); e2e 162/162 green x2 fresh-seed; drift zero; bundle A/B byte-identical on all seven rows
