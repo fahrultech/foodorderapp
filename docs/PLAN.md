@@ -1,18 +1,10 @@
-# FoodOrder Daily Session Plan
+# FoodOrder — Daily Session Plan
 
-**Date:** 2026-12-03 (Thursday)
-**Sessions:** 5 (randomized)
+**Date:** 2026-12-04 (Friday)
+**Sessions:** 5 (randomized count from 4/5/6)
+**Times (Asia/Shanghai):** 12:53, 15:14, 16:45, 18:15, 19:54
+- All start times inside 09:05-19:55, spaced >= 90 minutes, no :00/:30 minutes.
+- Times generated fresh from os.urandom-seeded RNG; pattern differs from 2026-12-03.
+- Each session runs as a one-shot cron job `foodorder-run-2026-12-04-HHMM` (deliver: local, workdir: /home/ubuntu/foodorderapp).
 
-| # | Start (Asia/Shanghai) | Cron job |
-|---|-----------------------|----------|
-| 1 | 10:59 | foodorder-run-2026-12-03-1059 |
-| 2 | 12:38 | foodorder-run-2026-12-03-1238 |
-| 3 | 16:53 | foodorder-run-2026-12-03-1653 |
-| 4 | 18:25 | foodorder-run-2026-12-03-1825 |
-| 5 | 19:55 | foodorder-run-2026-12-03-1955 |
-
-- Session count drawn from {4, 5, 6}; start times drawn from 09:05-19:55
-  with >= 90-minute spacing; minutes never :00/:30 (os.urandom-seeded RNG).
-- Sunday is a rest day: no coding sessions scheduled.
-- Yesterday (2026-12-02) ran 5 sessions at different times; today's
-  pattern was re-rolled fresh.
+**Sunday is a rest day** - no sessions scheduled on Sundays.
