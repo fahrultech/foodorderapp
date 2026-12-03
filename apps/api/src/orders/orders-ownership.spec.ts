@@ -18,10 +18,43 @@ const ORDER_ID = '55555555-5555-4555-8555-555555555555';
 const OWNER_ID = '66666666-6666-4666-8666-666666666666';
 const OTHER_ID = '77777777-7777-4777-8777-777777777777';
 
-function build(order: Partial<Order> | null) {
+/**
+ * Session-169 statement-budget pin: the viewer read is a QUERY BUILDER
+ * single join (loadReceiptRow), never the repo findOne — QueryBuilders do
+ * not ride the eager `items` relation, so the ladder hydrates in ONE
+ * statement instead of the DISTINCT-ids + IN-batch pair the repo API
+ * forces. The fake records the exact chain shape so a regression back to
+ * repo.findOne (or an extra per-request read) fails here, not only live.
+ */
+function qbRepo(order: Partial<Order> | null, extra: Record<string, unknown> = {}) {
+  const chain: string[] = [];
+  const state = { createCalls: 0, whereCalls: 0, getOneCalls: 0 };
+  const qb: any = {
+    leftJoinAndSelect: jest.fn((path: string) => {
+      chain.push(path);
+      return qb;
+    }),
+    where: jest.fn(() => {
+      state.whereCalls += 1;
+      return qb;
+    }),
+    getOne: jest.fn(async () => {
+      state.getOneCalls += 1;
+      return order ? { ...order } : null;
+    }),
+  };
   const repo = {
-    findOne: jest.fn(async () => (order ? { ...order } : null)),
+    createQueryBuilder: jest.fn(() => {
+      state.createCalls += 1;
+      return qb;
+    }),
+    ...extra,
   } as unknown as Repository<Order>;
+  return { repo, qb, chain, state };
+}
+
+function build(order: Partial<Order> | null) {
+  const { repo } = qbRepo(order);
   const noop = {} as any;
   return new OrdersService(repo, noop, noop, noop, noop, noop);
 }
@@ -120,23 +153,26 @@ describe('OrdersService.findOneForViewer — receipt access ladder', () => {
     expect(order.id).toBe(ORDER_ID);
   });
 
-  it('a malformed id 404s before the ladder is consulted', async () => {
-    const svc = build(owned());
+  it('a malformed id 404s before any read is issued', async () => {
+    const { repo, state } = qbRepo(owned());
+    const svc = new OrdersService(repo, {} as any, {} as any, {} as any, {} as any, {} as any);
     await expect(svc.findOneForViewer('not-a-uuid', undefined, 'guest@example.com')).rejects.toThrow(
       NotFoundException,
     );
+    // The uuid guard fires BEFORE the QB — a junk id costs zero statements.
+    expect(state.createCalls).toBe(0);
   });
 
-  it('never touches the repo twice or on a second order', async () => {
-    const repo = { findOne: jest.fn(async () => owned()) } as unknown as Repository<Order>;
-    const noop = {} as any;
-    const svc = new OrdersService(repo, noop, noop, noop, noop, noop);
+  it('hydrates the receipt in ONE QB read (session 169): joins items + restaurant, never repo.findOne', async () => {
+    const { repo, chain, state } = qbRepo(owned());
+    const svc = new OrdersService(repo, {} as any, {} as any, {} as any, {} as any, {} as any);
     await svc.findOneForViewer(ORDER_ID, undefined, 'guest@example.com');
-    expect(repo.findOne).toHaveBeenCalledTimes(1);
-    expect((repo.findOne as jest.Mock).mock.calls[0][0]).toEqual({
-      where: { id: ORDER_ID },
-      relations: { items: true, restaurant: true },
-    });
+    expect(state.createCalls).toBe(1);
+    expect(chain).toEqual(['order.items', 'order.restaurant']);
+    expect(state.whereCalls).toBe(1);
+    expect(state.getOneCalls).toBe(1);
+    // The eager-riding repo findOne must NOT be reachable from this path.
+    expect((repo as any).findOne).toBeUndefined();
   });
 });
 
@@ -230,10 +266,7 @@ describe('OrdersService.findOneForViewer — delivery embed', () => {
     const query =
       queryImpl ??
       jest.fn(async () => [{ rid: RID, samples: '9', median_seconds: '1200' }]);
-    const repo = {
-      findOne: jest.fn(async () => order),
-      query,
-    } as unknown as Repository<Order>;
+    const { repo } = qbRepo(order, { query });
     const noop = {} as any;
     const users =
       driverName === undefined

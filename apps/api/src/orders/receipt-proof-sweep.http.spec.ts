@@ -103,10 +103,25 @@ const fixtures = (map: Record<string, Fixture> = {}): Map<string, Fixture> =>
   ]);
 
 async function boot(initial: Map<string, Fixture>) {
+  const lookup = (id: any) => {
+    const f = initial.get(id);
+    return f ? { ...f } : null;
+  };
   const repo = {
-    findOne: jest.fn(async (opts: any) => {
-      const f = initial.get(opts?.where?.id);
-      return f ? { ...f } : null;
+    findOne: jest.fn(async (opts: any) => lookup(opts?.where?.id)),
+    // Session-169 receipt QB read: fresh chain per createQueryBuilder, the
+    // bound WHERE id resolved at getOne time (no shared-state races).
+    createQueryBuilder: jest.fn(() => {
+      let boundId: any;
+      const qb: any = {
+        leftJoinAndSelect: jest.fn(() => qb),
+        where: jest.fn((_c: string, p: any) => {
+          boundId = p?.id;
+          return qb;
+        }),
+        getOne: jest.fn(async () => lookup(boundId)),
+      };
+      return qb;
     }),
   } as unknown as Repository<Order>;
   const svc = new OrdersService(

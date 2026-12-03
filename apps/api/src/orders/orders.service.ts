@@ -602,6 +602,30 @@ export class OrdersService {
   }
 
   /**
+   * Receipt-detail hydration in ONE statement (Phase 20 perf audit, session
+   * 169). The repo-API read above (`findOne` with `relations: { items,
+   * restaurant }`) is the session-144/146 class: `items` is an EAGER
+   * one-to-many and `findOne` implies take:1, so TypeORM splits the read
+   * into a DISTINCT-ids probe + an IN-batch row fetch (query-logger: 2
+   * statements per receipt read, denied rungs included). QueryBuilders do
+   * NOT ride eager relations, so this explicit join collapses the whole
+   * ladder read — order row + frozen line items + restaurant summary —
+   * into a single PK-driven SELECT. The response template embeds items and
+   * the restaurant summary, so both joins are load-bearing (unlike the
+   * list surfaces, which opt the joins OUT); what the audit removes is the
+   * second round trip and the batch fetch, and the eager double-hydration
+   * risk on any future relation flag.
+   */
+  private loadReceiptRow(id: string): Promise<Order | null> {
+    return this.orders
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.items', 'receipt_items')
+      .leftJoinAndSelect('order.restaurant', 'receipt_restaurant')
+      .where('order.id = :id', { id })
+      .getOne();
+  }
+
+  /**
    * JWT_SECRET as visible to THIS service. Belt-and-braces by design:
    * unit/DI harnesses pass assorted stubs into the optional config slot
    * (plain objects, jest.fn, noop — orders-ownership.spec.ts). Anything
@@ -649,7 +673,12 @@ export class OrdersService {
     contactEmail?: string,
     receiptToken?: string,
   ) {
-    const order = await this.findOne(id);
+    // The malformed-id answer must stay the canonical 404 (no-existence
+    // oracle) even though loadReceiptRow would only bind a junk uuid into
+    // a parameterized WHERE — same shape findOne's guard had.
+    if (!isUuid(id)) throw new NotFoundException('Order not found');
+    const order = await this.loadReceiptRow(id);
+    if (!order) throw new NotFoundException('Order not found');
     const proof = normalizeContactEmail(contactEmail);
     const authorized =
       viewer?.role === UserRole.ADMIN ||

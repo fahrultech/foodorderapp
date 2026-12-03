@@ -346,13 +346,22 @@ function entityDish(over: Record<string, unknown> = {}) {
   };
 }
 
+/** Minimal QB fake — same chain shape pinned in orders-ownership.spec. */
+function qbRepo(order: Partial<Order> | null) {
+  const qb: any = {};
+  qb.leftJoinAndSelect = jest.fn(() => qb);
+  qb.where = jest.fn(() => qb);
+  qb.getOne = jest.fn(async () => (order ? { ...order } : null));
+  return { repo: { createQueryBuilder: jest.fn(() => qb) } as unknown as Repository<Order>, qb };
+}
+
 function buildService(
   order: Partial<Order> | null,
   dishes: Array<Record<string, unknown>>,
 ) {
-  const repo = {
-    findOne: jest.fn(async () => (order ? { ...order } : null)),
-  } as unknown as Repository<Order>;
+  // Session 169: the viewer read behind buyAgainPlan is the receipt QB
+  // single-join (loadReceiptRow), not the eager-riding repo findOne.
+  const { repo } = qbRepo(order);
   const findExistingByIds = jest.fn(async (_ids: string[]) => dishes);
   const menu = { findExistingByIds } as unknown as MenuService;
   const noop = {} as any;
