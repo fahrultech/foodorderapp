@@ -1137,7 +1137,7 @@
   wipes the folder — caught live). Selftests 14/14, full arms A/B/C/D
   proven on the dev host; see DEVLOG.
 
-## Phase 20 — Write-surface truth, integrity & remaining surfaces (opened 2026-12-02, Phase 19 exhausted; from the Test / Ops / Product / UX / Perf evergreen loops)
+## Phase 20 — Write-surface truth, integrity & remaining surfaces ✅ complete 2026-12-03 (opened 2026-12-02, Phase 19 exhausted; from the Test / Ops / Product / UX / Perf evergreen loops)
 
 - [x] Test: write-side illegal-codepoint sweep — the session-84/87 contract
   ("public surface answers 2xx/4xx only, illegal codepoints never reach the
@@ -1261,10 +1261,59 @@
   dish-dialog hints wired as accessible descriptions both modes (units,
   image URL, image file; no dangling ref in edit). e2e 165->168 green x2
   fresh-seed, in-path A/B uniform +25 pre-funded whole, jest delta-0.
-- [ ] Perf: statement-budget audit of `GET /orders/:id` (receipt detail)
+- [x] Perf: statement-budget audit of `GET /orders/:id` (receipt detail)
   — rides eager relations today; apply the session-144/146
   `loadEagerRelations:false` / QB idiom wherever the response template
   embeds no items, verify with the query-logger recipe + EXPLAIN.
+  ✅ 2026-12-03 session 169: audit FOUND the response embeds items (receipt
+  line rows), so the joins are load-bearing — what the eager repo `findOne`
+  forced was the DISTINCT-ids + IN-batch PAIR (2 statements per read, denied
+  rungs included, one extra round trip); `loadReceiptRow` QB join collapses
+  the whole ladder read to EXACTLY 1 statement (QBs do not ride eager
+  relations). Live A/B on one 36-migration scratch DB, both dists:
+  owner 200 2->1, denied proof 2->1, rt/delivery 4->3, buy-again 4->3,
+  bodies byte-identical (jq -S), EXPLAIN: PK + IDX_order_items_orderId
+  nested loop, no new scan class. Malformed id now 404s with ZERO reads
+  (uuid guard before the QB), pinned. jest delta-0 (122/1876) with the
+  chain shape pinned in 2 HTTP harnesses + ownership/buy-again specs;
+  full e2e 168/168 green x2 fresh-seed; drift N/A (no entity/migration).
+  Follow-up found: `next-statuses` still rides eager for a status-only
+  template -> Phase 21 #1.
+
+## Phase 21 — Receipt-path speed, mechanical pins & customer depth (opened 2026-12-03, Phase 20 exhausted; from the Perf / Test / Product / UX / Ops evergreen loops)
+
+- [ ] Perf: flip `GET /orders/:id/next-statuses` off the eager hydration —
+  session 169's audit found `nextStatuses(id)` still loads the FULL order
+  (items + restaurant, via `this.findOne`) to read ONE column (`status`).
+  Apply the standing `loadEagerRelations:false` rule (or a status-only
+  projection); verify with the query-logger recipe: the route must drop
+  2->1 statements and the response stay `{next:[...]}` byte-identical.
+- [ ] Test: make the session-169 statement budgets MECHANICAL — the receipt
+  QB-single-join and next-statuses flips were proven by a manual live A/B;
+  add an in-process statement-count harness (query counter around the real
+  DataSource) so `GET /orders/:id` regressing back to a 2-statement repo
+  read fails jest, not just the scratch smoke.
+- [ ] Product: cancel reason on the CUSTOMER side — session 165 shipped the
+  code+text on the order and rendered it in admin surfaces only; the
+  receipt/tracking card for a CANCELLED order still says just "cancelled".
+  Show the localized reason (reuse the pick-list codes, EN/ID) on receipt
+  + history cards + the confirmation email, no new API surface.
+- [ ] UX: loading/empty-state pass on the tracking page's delivery embed —
+  the session-119 countdown appears the moment an order flips to
+  `delivering`; audit the flip frame (skeleton vs silent pop-in), the
+  eta-null (estimate-less restaurant) and driver-unassigned shapes, and
+  pin the honest states e2e-style like session 105's skeleton spec.
+- [ ] Ops: k6 receipt-ladder leg on the write ladder — the profile drives
+  create/pay/status but never the POST-checkout reads the real client
+  makes every order (receipt GET, next-statuses, buy-again); add the read
+  legs to `ops/load-test-write.js` and record the new stmt/req baseline
+  (the session-169 collapse means receipt reads should now ride at ~1
+  statement/req under load).
+- [ ] Test: error-envelope completeness sweep for the GET surfaces — every
+  404/400/429 the receipt family answers must be byte-canonical (session
+  169 proved it for the ladder; extend the CANONICAL_404/400 pin matrix
+  to `/:id/payments`, `/next-statuses`, malformed-uuid + junk-token
+  crosses per route) as a property sweep like session 132's.
 
 ## Completed
 

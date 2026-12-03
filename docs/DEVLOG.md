@@ -4,6 +4,83 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-03 20:50 — Session 169 — receipt-detail statement budget: `GET /orders/:id` (and every rider — `rt` link, buy-again) now hydrates the ladder read in EXACTLY ONE SQL statement via a QueryBuilder join instead of the eager-riding repo `findOne`, measured live OLD-vs-NEW on one scratch DB with byte-identical responses — (API/Phase 20 last item; the audit FOUND the roadmap's premise needed a correction: the receipt template DOES embed items, so the joins are load-bearing and the flip idiom is not `loadEagerRelations:false`-opt-out but the QB single-join; full e2e 168/168 green x2 fresh-seed, jest 122/1876 delta-0, web delta-0)
+
+**Built:**
+
+- `apps/api/src/orders/orders.service.ts` — `loadReceiptRow(id)`:
+  `createQueryBuilder('order').leftJoinAndSelect(items).leftJoinAndSelect(
+  restaurant).where('order.id = :id').getOne()` — QueryBuilders do NOT ride
+  the eager `Order.items` relation (session-146 probe truth), so the whole
+  receipt hydration (order row + frozen line items + restaurant summary)
+  collapses from the repo-`findOne` DISTINCT-ids probe + IN-batch PAIR into
+  ONE joined statement. `findOneForViewer` now: isUuid guard (404 BEFORE any
+  read — a malformed id costs ZERO statements, pinned), one `loadReceiptRow`,
+  then the unchanged ladder/attach points (`normalizeContactEmail` rungs,
+  admin bypass, `verifyReceiptAccessToken`, `attributeRequestRestaurant` on
+  authorized rungs only, `attachDeliveryView`). `findOne` itself is UNTOUCHED
+  (create-echo/status/cancel/refund paths legitimately embed items and share
+  it); `buyAgainPlan` inherits the collapse for free (rides the ladder).
+- `apps/api/src/orders/orders-ownership.spec.ts` — `qbRepo()` fake records
+  the chain (join list, where/getOne/createQueryBuilder counters): the
+  old "repo.findOne called once with relations" pin is REPLACED by two
+  pins — "hydrates the receipt in ONE QB read" (chain exactly
+  `[order.items, order.restaurant]`, getOne once, repo.findOne absent on
+  the harness) and "a malformed id 404s before any read is issued"
+  (createQueryBuilder ZERO). `build`/`buildRich` moved onto the QB fake.
+- `apps/api/src/orders/buy-again.spec.ts` + the two receipt HTTP harnesses
+  (`receipt-magic-link.http.spec.ts`,
+  `receipt-proof-sweep.http.spec.ts`) — the same QB chain shape in all
+  three harnesses (HTTP fakes resolve the fixture from the BOUND WHERE id
+  per fresh chain — no shared-state races), keeping the 54 proof/magic-link
+  sweep tests honest about the real read path.
+- Docs: `docs/PERFORMANCE.md` new "Receipt-detail statement budget" section
+  (the measured table + EXPLAIN reading), `docs/ARCHITECTURE.md` order-reads
+  bullet extended (the receipt QB exception is now a durable rule),
+  `docs/ROADMAP.md` item ticked + **Phase 20 marked complete** + **Phase 21
+  opened** with six items (the audit's own follow-up — `next-statuses`
+  still rides eager hydration for a status-only template — leads as #1).
+
+**Verified:**
+
+- `nest build` clean; FULL jest **122 suites / 1876 tests** — delta-0 vs
+  session 165..168 baseline (pins rewritten in place, suite/test counts
+  identical); targeted receipt suites 54/54.
+- LIVE OLD-vs-NEW A/B (the audit): one 36-migration from-empty scratch DB,
+  `log_statement='all'` set BEFORE any connect (postgres role), HEAD dist
+  and new dist booted SEQUENTIALLY on :4012 against the SAME rows, five
+  run-windows per arm bracketed by run-unique MARK probes, marker lines
+  excluded: **owner 200 receipt 2->1 statements, denied proof 2->1,
+  unknown uuid 1 (unchanged), rt+delivery embed 4->3, buy-again 4->3**;
+  `new W1 == 1` and `new W2 == 1` asserted EXACT. Response bodies
+  (receipt, rt incl. the delivery embed minus the clock-dependent
+  `remainingMinutes`, buy-again plan) byte-identical across arms via
+  `jq -S` diff; denial envelopes canonical across arms. Smoke 22/22 PASS.
+- `EXPLAIN (ANALYZE, BUFFERS)` on the CAPTURED SQL (params -> literals):
+  new read = single Nested Loop Left Join, orders PK index scan +
+  restaurants PK + `IDX_order_items_orderId`, 6 shared hits, actual
+  0.039 ms — no new scan class; the win is the eliminated round trip.
+- Live dev DB on :4000 (new dist restarted, fresh seed): owner bearer
+  receipt 200 WITH items + restaurant (`FO-T9E6C9`, delivering, embed
+  intact), wrong-proof 404, `next-statuses` `{next:[completed]}`,
+  buy-again plan coherent.
+- FULL e2e **168/168 green x2** consecutive fresh-seed runs (6.2/6.1 min,
+  Playwright booting both apps itself; run 2 on the canonical reporters) +
+  fixture-timing gate OK (31 labels, 20 prior runs merged).
+- Sanitizer scan on the 128 added diff lines: zero asterisk-mask
+  sequences, zero U+2026, zero backslash-u sequences (em-dashes only);
+  `git diff --check` clean. Drift gate N/A — no entity or migration
+  touched (schema untouched); DriftCheck file count 0 in src and dist.
+
+**Left for next:**
+
+- Phase 21 #1: `nextStatuses(id)` still hydrates the FULL eager order for
+  a status-only response — found by this audit's code reading, listed in
+  the roadmap. #2: make the new statement budgets fail CI mechanically
+  (in-process query counter) instead of living only in the scratch smoke.
+
+---
+
 ## 2026-12-03 19:00 — Session 168 — a11y pass #3 CLOSES the remaining portal surfaces: the driver status ladder is now keyboard-driven (Enter advances, focus SURVIVES each rung, a polite region announces every move), the kitchen board and driver chrome hit the session-83 44px contract, and the dish dialog's hint texts became real accessible descriptions — plus the pass FOUND a live focus-killer class: `disabled` on the focused button drops focus to <body> the moment Enter fires, now `aria-disabled` + the existing busy guard on both ladder surfaces — (Web/Phase 20 evergreen, the item after session 167's tail-stabilization; full e2e 168/168 green x2 fresh-seed, bundle A/B uniform +25 pre-funded whole, API delta-0)
 
 **Built:**

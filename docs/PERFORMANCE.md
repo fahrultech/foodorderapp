@@ -1354,6 +1354,38 @@ bytes (the 304 ceiling of this profile), and the owner dashboard's 10 s
 poll + post-SSE-event refetch — the highest-frequency authenticated reads
 in the app — are exactly the traffic shaped like the replay legs.
 
+## Receipt-detail statement budget — December 3, 2026 (session 169)
+
+`GET /orders/:id` was the last un-audited hot read: the ladder in
+`findOneForViewer` hydrated through the repo API (`findOne` with
+`relations: {items, restaurant}`), and because `Order.items` is eager and
+`findOne` implies take:1, every receipt read — including DENIED rungs —
+paid the two-statement DISTINCT-ids probe + IN-batch fetch. The fix is a
+QueryBuilder join (`loadReceiptRow`): QBs do not ride eager relations, and
+both joins ARE load-bearing here (the response embeds items and the
+restaurant summary), so the collapse is to ONE joined statement per read.
+
+Measured live on a 36-migration from-empty scratch DB, same rows, the two
+dists booted sequentially, window counts from `log_statement='all'`:
+
+| window (arm) | old (repo findOne) | new (QB join) |
+| --- | --- | --- |
+| owner-bearer 200 receipt (items x1) | 2 | 1 |
+| denied contactEmail proof (404) | 2 | 1 |
+| unknown uuid (404, pre-guard) | 1 | 1 |
+| magic-link `rt` on a DELIVERING order (+ETA +driver reads) | 4 | 3 |
+| buy-again-plan (receipt read + 2 menu reads) | 4 | 3 |
+
+Response bodies (receipt, rt+delivery embed, buy-again plan) are
+byte-identical across the two dists under sorted-key JSON; every denial
+keeps the canonical envelope. `EXPLAIN (ANALYZE, BUFFERS)` of the
+captured SQL: old = nested-loop + two PK probes across two round trips;
+new = one nested loop, `orders` PK index scan + `restaurants` PK +
+`IDX_order_items_orderId`, 6 shared buffers, no new scan class — the
+win is the eliminated round trip, not the plan. The `next-statuses`
+route still rides eager hydration for a status-only template —
+Phase 21 carries that flip.
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:

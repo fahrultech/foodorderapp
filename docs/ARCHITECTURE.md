@@ -211,6 +211,16 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   ETA hydration). Fake repos in the orders specs LOUDLY reject
   `findAndCount`/`count` on the audited methods; adding a new order read that
   needs them means extending the contract deliberately, not silently.
+  The receipt DETAIL read is the documented exception (session 169,
+  query-logger + EXPLAIN-proven): its response DOES embed items and the
+  restaurant summary, but hydrates through a QueryBuilder join
+  (`OrdersService.loadReceiptRow`, items + restaurant LEFT JOINs) rather
+  than the eager `repo.findOne` — a QB never rides the eager relation, so
+  the ladder read costs ONE statement instead of the DISTINCT-ids probe +
+  IN-batch fetch pair (denied rungs and the malformed-id 404 — which now
+  reads nothing — included). `next-statuses`, whose template is
+  status-only, still hydrates through the eager read today (Phase 21
+  carries the projection flip).
 - **Public browse routes publish server-derived SEO metadata** — each
   `/restaurants/:id` response uses the canonical restaurant row for its title,
   description, canonical URL, Open Graph card, and Twitter card. Missing
