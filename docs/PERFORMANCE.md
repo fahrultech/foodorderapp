@@ -716,13 +716,22 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 136019 |
-| `/restaurants/[id]` | 139093 |
-| `/cart` | 139557 |
-| `/checkout` | 142584 |
-| `/map` | 137259 |
-| `/orders/[id]` | 165388 |
-| `/orders/my` | 145171 |
+| `/` | 136153 |
+| `/restaurants/[id]` | 139227 |
+| `/cart` | 139691 |
+| `/checkout` | 142718 |
+| `/map` | 137393 |
+| `/orders/[id]` | 165522 |
+| `/orders/my` | 146201 |
+
+Session-166 adoption (cancel-reason composer): IN-PATH stash/pop A/B measured
+a UNIFORM +134 B on all seven routes (the 15-key `CancelReason` catalog +
+lib/api additions riding the shared chain — session-132/138 class, pre-funded
+whole; rebuild reproduced the numbers exactly) and +1030 B on `/orders/my`
+(+896 B page-local for the mounted dialog component on top of the uniform
+class). `/dashboard` also carries the component but is not a budgeted route.
+Per session-141/149 the adopted numbers are local deltas on the CI-measured
+rows; a CI re-measure of a few bytes is one documented re-adopt cycle.
 
 Session-149 adoption (server buy-again plan): IN-PATH stash/pop A/B measured
 a UNIFORM +47 B on all seven routes (the 3-key OrderAgain catalog addition

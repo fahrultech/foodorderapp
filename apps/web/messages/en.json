@@ -838,5 +838,22 @@
     "priceChangedHeading": "Prices changed since you ordered",
     "priceUp": "{name}: +{price} since you ordered",
     "priceDown": "{name}: {price} lower since you ordered"
+  },
+  "CancelReason": {
+    "title": "Cancel reason for {code}",
+    "codeLabel": "Reason",
+    "codeNone": "No reason recorded",
+    "reasonCustomerRequest": "Customer request",
+    "reasonOutOfStock": "Out of stock",
+    "reasonRestaurantClosed": "Restaurant closed",
+    "reasonPaymentFailed": "Payment failed",
+    "reasonDeliveryIssue": "Delivery issue",
+    "reasonSuspectedFraud": "Suspected fraud",
+    "reasonStaleTimeout": "Left unprocessed too long",
+    "reasonOther": "Other",
+    "textLabel": "Note (optional)",
+    "textPlaceholder": "Anything else worth recording",
+    "dismiss": "Don't cancel",
+    "confirm": "Confirm cancellation"
   }
 }

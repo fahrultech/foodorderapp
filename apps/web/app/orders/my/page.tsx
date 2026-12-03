@@ -11,9 +11,10 @@ import {
   formatPrice,
   isUnauthorized,
 } from '@/lib/api';
-import type { MyOrdersPage as MyOrdersData, Order, OrderStatus } from '@/lib/api';
+import type { CancelReason as CancelReasonBody, MyOrdersPage as MyOrdersData, Order, OrderStatus } from '@/lib/api';
 import StatusBadge from '@/components/StatusBadge';
 import OrderAgainButton from '@/components/OrderAgainButton';
+import CancelReasonDialog from '@/components/CancelReasonDialog';
 import { useTranslations } from 'next-intl';
 
 const PAGE_SIZE = 10;
@@ -100,6 +101,11 @@ export default function MyOrdersPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  /** The card whose cancel-reason composer is open (session 165 follow-up).
+   *  Kept as the order object: the dialog renders its code, and the parent
+   *  mounts the dialog ONLY while this is non-null so state is fresh per
+   *  open (the dialog owns Escape/overlay dismissal through onDismiss). */
+  const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   /** Tab elements by filter value — the keyboard handler moves focus through them. */
   const tabRefs = useRef(new Map<Filter, HTMLButtonElement>());
 
@@ -180,19 +186,35 @@ export default function MyOrdersPage() {
     return () => clearInterval(timer);
   }, [status, load]);
 
-  async function cancelOrder(order: Order) {
-    if (!window.confirm(t('histConfirmCancel', { code: order.code, price: formatPrice(order.totalCents) }))) {
+  /** Open the composer (replaces the old window.confirm step entirely — a
+   *  native dialog cannot carry a reason, and one gate is friendlier than a
+   *  confirm followed by a modal). */
+  function openCancel(order: Order) {
+    if (busyId) return;
+    setNotice(null);
+    setError(null);
+    setCancelTarget(order);
+  }
+
+  async function submitCancel(reason: CancelReasonBody) {
+    const order = cancelTarget;
+    if (!order || busyId) return;
+    const token = await getAccessToken();
+    if (!token) {
+      setCancelTarget(null);
       return;
     }
-    const token = await getAccessToken();
-    if (!token) return;
     setBusyId(order.id);
     setError(null);
     try {
-      await api.cancelOrder(token, order.id);
+      // An empty reason (defaults left untouched) sends NO body — the exact
+      // pre-feature bare cancel, recorded NULL/NULL by the API.
+      await api.cancelOrder(token, order.id, Object.keys(reason).length ? reason : undefined);
+      setCancelTarget(null);
       setNotice(t('histNoticeCancelled', { code: order.code }));
       await load(true);
     } catch (err) {
+      setCancelTarget(null);
       setError(
         err instanceof ApiError
           ? t('histCouldNotCancel', { code: order.code, message: err.message })
@@ -433,7 +455,7 @@ export default function MyOrdersPage() {
                     <div className="flex items-center gap-2">
                       {cancelable && (
                         <button
-                          onClick={() => void cancelOrder(order)}
+                          onClick={() => openCancel(order)}
                           disabled={busyId === order.id}
                           className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                         >
@@ -494,6 +516,14 @@ export default function MyOrdersPage() {
           </div>
         </>
       ) : null}
+      {cancelTarget && (
+        <CancelReasonDialog
+          orderCode={cancelTarget.code}
+          busy={busyId === cancelTarget.id}
+          onDismiss={() => setCancelTarget(null)}
+          onConfirm={(reason) => void submitCancel(reason)}
+        />
+      )}
       </div>
     </div>
   );

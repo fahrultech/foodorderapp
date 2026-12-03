@@ -321,6 +321,34 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/**
+ * The controlled cancel-reason vocabulary (roadmap Phase 20, session 165 API
+ * side). Mirrors `OrderCancelReason` in apps/api/src/orders/order.entity.ts
+ * — the DB CHECK pins the same domain, so an unknown token would answer a
+ * pipe 400 anyway; keeping the list exact lets a manual cancel record the
+ * truthful "left unprocessed too long" story BEFORE the sweep stamps it.
+ *
+ * Ordering is the composer's pick-list ordering, so it is load-bearing for
+ * the e2e `selectOption` pins.
+ */
+export const CANCEL_REASON_CODES = [
+  'customer_request',
+  'out_of_stock',
+  'restaurant_closed',
+  'payment_failed',
+  'delivery_issue',
+  'suspected_fraud',
+  'stale_timeout',
+  'other',
+] as const;
+export type CancelReasonCode = (typeof CANCEL_REASON_CODES)[number];
+
+/** Body the three cancel routes accept (`CancelReasonDto`). */
+export interface CancelReason {
+  reasonCode?: CancelReasonCode;
+  reasonText?: string;
+}
+
 /** Statuses from which a customer may still cancel (mirrors STATUS_FLOW in the API). */
 export const CANCELABLE_STATUSES: ReadonlySet<OrderStatus> = new Set([
   'pending',
@@ -945,9 +973,17 @@ export const api = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<MyOrdersPage>(`/orders/my${suffix}`, { headers: bearer(accessToken) });
   },
-  /** Self-cancel while the status machine allows it (pending/confirmed/preparing). */
-  cancelOrder: (accessToken: string, id: string) =>
-    request<Order>(`/orders/${id}/cancel`, { method: 'POST', headers: bearer(accessToken) }),
+  /**
+   * Self-cancel while the status machine allows it (pending/confirmed/preparing).
+   * The optional `reason` rides the Phase 20 body — an absent/empty one keeps
+   * the bare-cancel contract (NULL/NULL recorded server-side).
+   */
+  cancelOrder: (accessToken: string, id: string, reason?: CancelReason) =>
+    request<Order>(`/orders/${id}/cancel`, {
+      method: 'POST',
+      headers: bearer(accessToken),
+      ...(reason && Object.keys(reason).length > 0 ? { body: JSON.stringify(reason) } : {}),
+    }),
 
   // --- driver portal ---
   /** Assigned orders for the exact DRIVER JWT subject, newest first. */
@@ -1051,16 +1087,27 @@ export const api = {
    * Server enforces: JWT + owner role + the restaurant belongs to the caller
    * (admins bypass) + the order lives under that restaurant + STATUS_FLOW.
    * Illegal transition -> 400, foreign restaurant -> 403, wrong-path order -> 404.
+   *
+   * The optional `reason` (Phase 20) is legal ONLY on the cancelled target —
+   * the server answers 400 pre-write otherwise, so callers pass it exactly
+   * when the composer produced one.
    */
   setRestaurantOrderStatus: (
     accessToken: string,
     restaurantId: string,
     orderId: string,
     status: OrderStatus,
+    reason?: CancelReason,
   ) =>
     request<Order>(
       `/restaurants/${restaurantId}/orders/${orderId}/status?status=${status}`,
-      { method: 'PATCH', headers: bearer(accessToken) },
+      {
+        method: 'PATCH',
+        headers: bearer(accessToken),
+        ...(reason && Object.keys(reason).length > 0
+          ? { body: JSON.stringify(reason) }
+          : {}),
+      },
     ),
 
   // --- owner menu management ---

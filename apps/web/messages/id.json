@@ -838,5 +838,22 @@
     "priceChangedHeading": "Harga berubah sejak Anda memesan",
     "priceUp": "{name}: naik {price} sejak Anda memesan",
     "priceDown": "{name}: turun {price} sejak Anda memesan"
+  },
+  "CancelReason": {
+    "title": "Alasan pembatalan {code}",
+    "codeLabel": "Alasan",
+    "codeNone": "Tanpa alasan",
+    "reasonCustomerRequest": "Permintaan pelanggan",
+    "reasonOutOfStock": "Stok habis",
+    "reasonRestaurantClosed": "Restoran tutup",
+    "reasonPaymentFailed": "Pembayaran gagal",
+    "reasonDeliveryIssue": "Masalah pengiriman",
+    "reasonSuspectedFraud": "Dugaan penipuan",
+    "reasonStaleTimeout": "Terlalu lama tidak diproses",
+    "reasonOther": "Lainnya",
+    "textLabel": "Catatan (opsional)",
+    "textPlaceholder": "Hal lain yang perlu dicatat",
+    "dismiss": "Jangan batalkan",
+    "confirm": "Konfirmasi pembatalan"
   }
 }

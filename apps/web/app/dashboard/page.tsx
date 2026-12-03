@@ -6,9 +6,10 @@ import { useTranslations } from 'next-intl';
 import { useAuth } from '@/lib/auth';
 import { API_URL, ORDER_STATUSES, api, formatPrice } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
-import type { Order, OrderStatus, Restaurant, RestaurantOrdersPage } from '@/lib/api';
+import type { CancelReason as CancelReasonBody, Order, OrderStatus, Restaurant, RestaurantOrdersPage } from '@/lib/api';
 import PortalTabs from '@/components/PortalTabs';
 import StatusBadge from '@/components/StatusBadge';
+import CancelReasonDialog from '@/components/CancelReasonDialog';
 import {
   POLL_INTERVAL_MS,
   PUSH_SYNC_DEBOUNCE_MS,
@@ -141,6 +142,11 @@ export default function DashboardPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  /** The card whose cancel-reason composer is open (Phase 20 web follow-up).
+   *  Mounted as the order object so the dialog renders the right code; the
+   *  dialog owns dismissal (Escape / overlay / dismiss) via onDismiss, and
+   *  fresh state per open comes from conditional mounting. */
+  const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   // Phase 6 a11y: a silent push-sync repaints the inbox VISUALLY, which is
   // completely silent for assistive tech. New orders and status moves found
   // by the diff are mirrored into one polite live region (rendered below).
@@ -532,13 +538,22 @@ export default function DashboardPage() {
    * while a PATCH is in flight. The completion timestamp also makes any
    * silent poll that STARTED before it (and would resolve with the
    * pre-action snapshot) get dropped by `fetchInbox`.
+   *
+   * Cancel is the ONE action that no longer fires directly (Phase 20 web
+   * follow-up): the button opens the cancel-reason composer instead, and the
+   * PATCH happens in `confirmCancel` with the (optional) reason body.
    */
-  async function act(order: Order, action: { to: OrderStatus; labelKey: string }) {
-    if (!selectedId || busyOrderId) return;
+  async function runAction(
+    order: Order,
+    to: OrderStatus,
+    labelKey: string,
+    reason?: CancelReasonBody,
+  ): Promise<boolean> {
+    if (!selectedId || busyOrderId) return false;
     setBusyOrderId(order.id);
     setActionError(null);
     const res = await authedCall(getAccessToken, logout, (t) =>
-      api.setRestaurantOrderStatus(t, selectedId, order.id, action.to),
+      api.setRestaurantOrderStatus(t, selectedId, order.id, to, reason),
     );
     if (res.ok) {
       const d = dataRef.current;
@@ -546,26 +561,53 @@ export default function DashboardPage() {
         const from = order.status as OrderStatus;
         applyPage({
           ...d,
-          items: d.items.map((o) => (o.id === order.id ? { ...o, status: action.to } : o)),
+          items: d.items.map((o) => (o.id === order.id ? { ...o, status: to } : o)),
           counts: {
             ...d.counts,
             [from]: Math.max(0, d.counts[from] - 1),
-            [action.to]: d.counts[action.to] + 1,
+            [to]: d.counts[to] + 1,
           },
         });
         setAnnouncement(
           t('announceMoved', {
             code: order.code,
             from: t(`word${STATUS_CAP[from]}`),
-            to: t(`word${STATUS_CAP[action.to]}`),
+            to: t(`word${STATUS_CAP[to]}`),
           }),
         );
       }
       lastActionAtRef.current = Date.now();
     } else if (res.kind === 'error') {
-      setActionError(t('actionFailedQuoted', { label: t(action.labelKey), message: res.message }));
+      setActionError(t('actionFailedQuoted', { label: t(labelKey), message: res.message }));
     }
     setBusyOrderId(null);
+    return res.ok;
+  }
+
+  function act(order: Order, action: { to: OrderStatus; labelKey: string }) {
+    if (!selectedId || busyOrderId) return;
+    if (action.to === 'cancelled') {
+      setCancelTarget(order);
+      return;
+    }
+    void runAction(order, action.to, action.labelKey);
+  }
+
+  /** Fire the PATCH from the composer and close it once the call settles —
+   *  the composer stays up (buttons locked via busy) WHILE the call flies,
+   *  then the page-level error banner (if any) is visible unblocked. An
+   *  untouched composer sends the bare cancel (no body) exactly like every
+   *  pre-feature caller. */
+  async function confirmCancel(reason: CancelReasonBody) {
+    const order = cancelTarget;
+    if (!order) return;
+    await runAction(
+      order,
+      'cancelled',
+      'actionCancel',
+      Object.keys(reason).length ? reason : undefined,
+    );
+    setCancelTarget(null);
   }
 
   const selected = useMemo(
@@ -974,6 +1016,14 @@ export default function DashboardPage() {
           </div>
         </>
       ) : null}
+      {cancelTarget && (
+        <CancelReasonDialog
+          orderCode={cancelTarget.code}
+          busy={busyOrderId === cancelTarget.id}
+          onDismiss={() => setCancelTarget(null)}
+          onConfirm={(reason) => void confirmCancel(reason)}
+        />
+      )}
       </div>
     </div>
   );
