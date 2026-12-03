@@ -1211,10 +1211,18 @@
   jest 122/1876 (+2/+19), live smoke 41/41 on a 36-migration from-empty DB
   incl. the CHECK probe + integrity-recompute-clean over the whole flow,
   e2e 162/162 green ×2 fresh-seed, drift zero, bundle A/B byte-identical.
-  - [ ] Web: cancel-reason composer on the OWNER dashboard cancel button +
+  - [x] Web: cancel-reason composer on the OWNER dashboard cancel button +
     the customer receipt cancel (the API accepts the body TODAY; both
     surfaces still send bare cancels) — pick list of the 8 codes + optional
     text, EN/ID, e2e pin.
+    ✅ 2026-12-03 session 166: ONE shared `CancelReasonDialog` (full 8-code
+    list + optional note, "no reason recorded" default = byte-identical
+    BARE cancel) now gates both the customer history card (the old
+    `window.confirm` is gone) and the owner dashboard card (`act()`
+    intercepts the cancel target; forward actions unchanged); 15 keys x
+    EN/ID; e2e 162->166 green x2 fresh-seed (round trip + dismiss-writes-
+    nothing + owner rung + ID bare-default), 6-arm live curl ladder,
+    bundle A/B uniform +134 pre-funded whole.
 - [ ] UX: a11y pass #3 on the remaining portal surfaces (driver status
   ladder keyboard flow, kitchen board touch targets under the session-83
   44px contract, menu dialog label wiring) mirroring portal-a11y pins.

@@ -814,6 +814,20 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   whitelist-STRIPPED (the DTO carries only `reasonCode`/`reasonText`).
   Wire pins: `orders/cancel-reason.spec.ts` + the status-write sweep reason
   ladder + the live smoke (DEVLOG session 165).
+- **Cancel-reason composer (web) is the ONLY gate** (session 166) — both
+  human cancel surfaces in `apps/web` route through one shared
+  `components/CancelReasonDialog.tsx`: the customer history card
+  (`/orders/my`) and the owner dashboard card (`/dashboard`). The dialog
+  offers the FULL 8-code enum + optional 255-char note, and an untouched
+  composer sends NO body at all — so the bare-cancel wire (and its NULL/NULL
+  record) is still exercised in production by the same button, never a
+  synthetic `{}`. Dismiss/Escape/overlay never reaches the network (writes
+  nothing). The old `window.confirm` step on the customer path is gone: one
+  dialog carries both the confirmation and the reason.
+  Wire pins: `e2e/tests/zz-cancel-reason.spec.ts` (code+note round trip via
+  the API read-back, dismiss-writes-nothing, guest-order owner rung, ID chrome
+  + bare-cancel default). `histConfirmCancel` stays in the catalog unused —
+  a copy decision, not an oversight.
 - **Structured logs + request ids (pino)** — one JSON line per event on
   stdout, level from `LOG_LEVEL` (default `info`), `service` field on every
   line. `requestIdMiddleware` (global, registered first) assigns each request

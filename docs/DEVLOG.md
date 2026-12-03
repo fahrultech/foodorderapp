@@ -3,8 +3,85 @@
 Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
+## 2026-12-03 13:10 — Session 166 — the cancel-reason composer finally SENDS the session-165 body from BOTH human cancel surfaces: ONE shared `CancelReasonDialog` (full 8-code pick list + optional 255-char note, CartSwitchModal a11y idiom: role=dialog + labelled + Escape + initial focus) now gates the customer history card (replacing the old `window.confirm` step entirely) and the owner dashboard card (the Cancel action opens the composer instead of PATCHing bare); an UNTOUCHED composer sends NO body at all — the bare-cancel wire and its NULL/NULL record stay the production default, dismiss never reaches the network — EN/ID ship a 15-key `CancelReason` namespace — live-verified 6-arm curl ladder on the running API (reasoned/blank/whitespace/junk/owner/admin/non-cancel-target arms all exact) — jest delta 0 (122/1876); FULL e2e 162->166 green x2 consecutive fresh-seed + timing gate OK; IN-PATH A/B measured a UNIFORM +134 B (messages class, pre-funded whole) and +896 page-local on `/orders/my`
+
+**Built:**
+
+- Phase 20 web follow-up (the session-165 sub-item). New
+  `components/CancelReasonDialog.tsx`: a controlled pick list over
+  `CANCEL_REASON_CODES` (the new client mirror of the API's
+  `OrderCancelReason` — ordering is load-bearing for the option pins), an
+  optional note with the DTO's 255-char cap mirrored, `codeNone` default so
+  "no reason recorded" is the FIRST-class path; whitespace-only notes are
+  trimmed out client-side (the server owns the canonical collapse), and the
+  parents only attach a body when at least one field is present — an
+  untouched composer sends the byte-identical pre-feature bare cancel.
+- `/orders/my`: the card's Cancel button opens the composer (state is the
+  order object; the dialog is mounted ONLY while open so drafts cannot leak
+  between cards); `submitCancel` keeps the established notice/banner/error
+  flow and closes on both outcomes. `window.confirm` is gone from the
+  customer path — one dialog carries confirmation AND reason.
+  `histConfirmCancel` stays in the catalog deliberately unused.
+- `/dashboard`: `act()` intercepts `to === 'cancelled'` into the composer;
+  the direct-fire logic extracted verbatim into `runAction(order, to,
+  labelKey, reason?)` so accept/start/deliver/complete are byte-identical,
+  the in-place item+counts patch, the announcement and the stale-poll
+  drop-gate unchanged. The busy lock rides the composer's buttons while the
+  PATCH flies.
+- `lib/api.ts`: `CANCEL_REASON_CODES` + `CancelReason` type; `cancelOrder`
+  and `setRestaurantOrderStatus` gained the optional trailing reason arg
+  (absent/empty -> no body at all, Content-Type stays on `request()`).
+- Messages: `CancelReason` namespace, 15 keys x EN/ID — surgical
+  text-insert anchors, +17/−0 per file, strict duplicate-key-veto re-parse,
+  whole-catalog EN/ID key parity + ICU token-set match proven programmatically.
+- Docs: ARCHITECTURE gained the composer-as-the-only-gate bullet; the
+  PERFORMANCE.md baseline table pre-funded (below).
+
+**Verified:**
+
+- Web `npm run build` green. IN-PATH stash/pop bundle A/B (HEAD-built vs
+  change-built, same path): a UNIFORM +134 B on ALL SEVEN budget rows (the
+  catalog + lib/api riding the shared chain — session-132/138 class, so the
+  table was pre-funded whole, not just touched rows) plus +896 B page-local
+  on `/orders/my` (the mounted dialog chunk); the changed-tree build
+  reproduced the numbers exactly. Table rows adopted +134 / +1030; the
+  local gate then runs green at margin +56..58 on every row (inside the
+  session-141 CI-band calibration).
+- API: NOTHING changed — `npm run build` + full jest re-verified the delta:
+  122 suites / 1876 tests, identical to session 165.
+- Runtime curl ladder (6 arms) against the live :4000 boot the e2e suite
+  uses: bare POST cancel 201 -> NULL/NULL; whitespace-only note ->
+  NULL/NULL; junk `reasonCode` 400 with the envelope AND the row untouched
+  (still pending, reason NULL); owner PATCH (the dashboard's exact call)
+  200 -> `out_of_stock` + trimmed text stored; admin force route 200 ->
+  code-only; reason on a `confirmed` target 400 BEFORE write (row stayed
+  pending). All money fields untouched by every leg.
+- e2e 162->166: FULL suite green TWICE on consecutive fresh seeds (5 min
+  each, single worker, warm servers) + `check-fixture-timings.mjs` gate OK.
+  New `zz-cancel-reason.spec.ts` (4 tests): history code+note round trip
+  cross-checked through `GET /orders/:id` (trim applied server-side),
+  DISMISS writes nothing (still pending, reason NULL, dialog gone), owner
+  dashboard rung on a GUEST order cross-checked via the contactEmail proof
+  rung, ID chrome (heading + all 9 localized options asserted by ordered
+  text, bare-default confirmed stays NULL/NULL on the wire). First run was
+  3/4 with ONE harness bug: `<option>` nodes report `hidden` in headless
+  Chromium while the select is closed — rewrote the pin to value/ordered-
+  text asserts (zero product bugs; documented in the spec comment).
+- Sanitizer scan: every added diff line codepoint-checked for U+2026 masks,
+  asterisk-mask sequences and backslash-u escapes — zero new hits (the
+  pre-existing HEAD ellipses in lib/api.ts + dashboard prose were left
+  alone; message JSON backslash-u lines are ensure_ascii catalog escapes
+  matching HEAD's existing 164/154). `git diff --check` clean.
+
+**Left for next sessions:**
+
+- Phase 20 keeps its two remaining evergreen seeds (a11y pass #3 on the
+  portal surfaces; `GET /orders/:id` statement-budget audit).
+- Optional: surface the recorded reason on the OWNER inbox cards / the
+  tracking timeline (still admin-only display since session 165).
+
 ---
----
+
 ## 2026-12-03 11:42 — Session 165 — ORDER CANCELLATION REASON ships end-to-end: the four paths into `cancelled` now carry a controlled WHY (8-value OrderCancelReason code + optional 255-char free text ON the order, migration 36th with a CHECK domain), an OPTIONAL CancelReasonDto body on all three human cancel routes (customer POST /orders/:id/cancel, owner + admin status PATCHes — status stays the query param), the stale sweep stamps stale_timeout inside the shared DI-free sweep so route==cron cannot drift, and the admin overview rows + /admin table render the raw code; a reason on a NON-cancel target 400s before any write, blank text trims to NULL, erasure scrubs the text while the code survives, and the money never moves — live smoke 41/41 on a fresh 36-migration from-empty DB (incl. the live CHECK-domain probe and admin/integrity re-adding clean over the whole cancel flow); jest 122 suites / 1876 tests (+2/+19 vs session 164); e2e 162/162 green x2 fresh-seed; drift zero; bundle A/B byte-identical on all seven rows
 
 **Built:**
