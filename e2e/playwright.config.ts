@@ -10,7 +10,8 @@ import { defineConfig } from '@playwright/test';
  *   reused as-is. On a cold tree the web entry builds Next.js first, which
  *   can take a couple of minutes.
  * - Single worker on purpose: the suite shares one dev database and one
- *   rate-limit identity per IP (orders bucket: 30/min, auth: 10/min), and
+ *   rate-limit identity per IP (this test server raises ALL buckets to
+ *   100/min — prod defaults are auth 10, orders 30, payments 10), and
  *   parallel order-creating tests would also race the localStorage-free
  *   guest flow assumptions. Keep it serial until each test gets its own DB.
  */
@@ -50,10 +51,21 @@ export default defineConfig({
       // the OUTER timed leg (nesting does not credit out), tripping the
       // fixture-timing ceiling on an innocent spec. The payments-limiter
       // contract itself is API-spec territory.
+      // RATE_LIMIT_ORDERS_MAX=100 (session 167, CI run 234): the SAME
+      // per-bucket class is now closed for `orders`. The tail receipt/rt/
+      // offline family (zz-magic-link, zz-pay-magic-link, zz-receipt-offline,
+      // zz-offline-shell-receipt, zz-restaurant-eta, zz-tracking-polish,
+      // zz-cancel-reason) crosses 30 POST /orders + POST /orders/:id/cancel
+      // calls inside one sliding minute on some runs — both routes share the
+      // orders bucket — and createOrder's expect-201 then honestly fails on
+      // a 429 whose MEMBERSHIP moves run to run, exactly the run-234 red-set
+      // signature (a fresh CI container rules out the :4000-survivor
+      // suspect). Orders-limiter behavior stays API-spec territory
+      // (rate-limit.integration.spec.ts), per the session-136 doctrine.
       // HTTP_CACHE_TTL_SEC=0 (session 103): write-then-assert flows and the
       // seed-absolute specs must never read a cached copy of a public browse
       // response; the caching contract lives in API specs + the live smoke.
-      command: 'RATE_LIMIT_AUTH_MAX=100 RATE_LIMIT_PAYMENTS_MAX=100 HTTP_CACHE_TTL_SEC=0 node dist/main.js',
+      command: 'RATE_LIMIT_AUTH_MAX=100 RATE_LIMIT_ORDERS_MAX=100 RATE_LIMIT_PAYMENTS_MAX=100 HTTP_CACHE_TTL_SEC=0 node dist/main.js',
       cwd: '../apps/api',
       url: 'http://localhost:4000/api/health',
       reuseExistingServer: true,

@@ -131,7 +131,13 @@ test('receipt offline resilience: live view persists, API-drop restores it with 
         stdio: 'ignore',
         env: {
           ...process.env,
+          // session 167: this block is the SECOND boot point of the
+          // webServer env contract — the config webServer and this restart
+          // must stay byte-equal or tail specs silently run on default
+          // buckets (the CI run 234 orders-bucket flake class: specs after
+          // this re-spawn got the 30/min default again).
           RATE_LIMIT_AUTH_MAX: '100',
+          RATE_LIMIT_ORDERS_MAX: '100',
           RATE_LIMIT_PAYMENTS_MAX: '100',
           HTTP_CACHE_TTL_SEC: '0',
         },
