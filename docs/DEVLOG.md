@@ -3,6 +3,81 @@
 Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
+## 2026-12-03 17:25 — Session 167 — the tail receipt/rt/offline flake class is CLOSED AT THE MECHANISM: the default 30/min `orders` bucket was leaking into the suite through TWO boot sites, and both now carry `RATE_LIMIT_ORDERS_MAX=100` — (1) the playwright webServer command (the session-136 payments-bucket precedent, extended) and (2) the NEWLY-DISCOVERED second boot point: `zz-receipt-offline.spec.ts` SIGTERMs the config-booted API mid-suite and re-spawns one with a hardcoded env block that had silently drifted (no orders raise), so every spec sorting after it — zz-restaurant-eta, zz-tracking-polish, both run-234 members — rode the DEFAULT bucket even once the config was fixed; a new CI-wired guard test (`e2e/boot-env-contract.test.mjs`) pins the two blocks byte-equal (negative-control proven) — mechanism reproduced deterministically (tightened bucket=10 arm: 5 failed/10 passed with the exact RATE_LIMITED bucket:orders envelope; contract arm: 15/15 green, zero 429s), tail density measured at 25 orders-bucket calls in one sliding 60s (83 pct of the prod default), CI-shape full suite 165/165 green x2 fresh-seed with the post-restart API env verified live via /proc, jest 122/1876 delta-0
+
+**Built:**
+
+- Phase 20 evergreen item (Test, the tail-stabilization follow-up
+  session 166 recorded). Picked ONE option per the roadmap: raise the
+  bucket, not extend the flake-net guard set. Why the guard set cannot fix
+  THIS class: a flake-net retry re-seeds the database but the limiter
+  buckets are IN-MEMORY on the live API process — the retry arm lands
+  seconds later inside the same sliding window and honestly 429s again;
+  the guards are also contractually the seed-ABSOLUTE specs, and the tail
+  family is not. The :4000-survivor suspect is ruled out for CI (fresh
+  container) — it explains only local arm noise, where the kill-before-arm
+  hygiene already applies.
+- `e2e/playwright.config.ts`: the webServer API command gains
+  `RATE_LIMIT_ORDERS_MAX=100` beside the existing AUTH/PAYMENTS raises,
+  with a run-234 evidence comment; the header contract note now states all
+  buckets are raised on the test server vs the prod defaults (10/30/10).
+- `e2e/tests/zz-receipt-offline.spec.ts`: the `finally` re-spawn env block
+  gains the same raise plus a comment naming it the SECOND boot site of
+  the contract (session 136 had kept both sites in sync for payments;
+  today's class proves the sync is load-bearing and drift-prone).
+- NEW `e2e/boot-env-contract.test.mjs` (two node-test cases, stdlib-only,
+  zero browsers): parses the key=value tokens of the config webServer
+  command and the KEY:'value' pairs of the spec re-spawn block and asserts
+  deep equality, then pins the orders raise to >=100 on both sides; a
+  vacuous-parser guard fails if either regex stops matching. Wired into
+  the CI "Ops script selftests" `node --test` line beside
+  flake-net.test.mjs.
+- No API/web source changed — the fix is purely the test-server contract;
+  prod rate-limit defaults and the limiter behavior (API integration
+  specs own it) are untouched.
+
+**Verified:**
+
+- Mechanism repro (deterministic): booted the compiled dist with the
+  contract env but `RATE_LIMIT_ORDERS_MAX=10` (tightened on purpose) and
+  ran the six tail files (run-234 family + zz-magic-link) on a fresh seed
+  -> 5 failed / 10 passed; the error contexts carry the exact
+  RATE_LIMITED envelope with bucket:orders, retry_after_sec 49, and the
+  access log shows `POST /api/orders -> 429` x4 — the failing files
+  (receipt-offline, restaurant-eta x2, tracking-polish x2) are run 234's
+  membership shape. Same seed + same subset on a boot with the NEW
+  contract string: 15/15 passed, grep 429 in that boot log = 0.
+- Premise density: after a full suite, orders-bucket calls
+  (orders.createdAt UNION order_status_audits toStatus-cancelled) peak at
+  25 in any sliding 60 s on this host — 83 pct of the default 30 — so a
+  CI runner with a faster tail leg legitimately crosses (run 234 = the
+  observed crossing) while most arms sit just under: exactly the
+  membership-moves-run-to-run signature session 166 logged.
+- CI-shape full suite x2 (port 4000 free, fresh seed each, Playwright
+  boots the API from the EDITED config command): 165/165 green twice
+  (4.9 min each) and `check-fixture-timings.mjs` gate OK. Post-run the
+  spec-respawned survivor API on :4000 was codepoint-read via
+  /proc/PID/environ: HTTP_CACHE_TTL_SEC=0, AUTH/ORDERS/PAYMENTS all 100 —
+  the second boot site proven live, not just statically.
+- API: source untouched; `npm run build` green; full jest re-verified the
+  delta: 122 suites / 1876 tests, identical to session 166.
+- Guard test: passes both sites-equal; negative control (sed-removed the
+  key from the spec block) -> 2 fail, restore -> 2 pass, file restored
+  byte-exact (occurrence count 1). The whole CI selftests line runs
+  55/55 under `env -i` clean-env (session-153 shape) from the repo root.
+- Sanitizer scan: every added diff line plus the new test file checked at
+  codepoint level for U+2026 masks, asterisk-mask sequences and
+  backslash-u escapes — zero hits; `git diff --check` clean.
+
+**Left for next sessions:**
+
+- The next few CI runs are the passive confirmation window (expect
+  run 235+ green; if the tail reddens again, check whether the membership
+  is still the orders-creating family before blaming anything else).
+- Session 166's optional carry-over stands: surface the recorded cancel
+  reason on owner inbox cards / the tracking timeline.
+
+---
 ## 2026-12-03 13:10 — Session 166 — the cancel-reason composer finally SENDS the session-165 body from BOTH human cancel surfaces: ONE shared `CancelReasonDialog` (full 8-code pick list + optional 255-char note, CartSwitchModal a11y idiom: role=dialog + labelled + Escape + initial focus) now gates the customer history card (replacing the old `window.confirm` step entirely) and the owner dashboard card (the Cancel action opens the composer instead of PATCHing bare); an UNTOUCHED composer sends NO body at all — the bare-cancel wire and its NULL/NULL record stay the production default, dismiss never reaches the network — EN/ID ship a 15-key `CancelReason` namespace — live-verified 6-arm curl ladder on the running API (reasoned/blank/whitespace/junk/owner/admin/non-cancel-target arms all exact) — jest delta 0 (122/1876); FULL e2e 162->166 green x2 consecutive fresh-seed + timing gate OK; IN-PATH A/B measured a UNIFORM +134 B (messages class, pre-funded whole) and +896 page-local on `/orders/my`
 
 **Built:**

@@ -1223,7 +1223,7 @@
     EN/ID; e2e 162->166 green x2 fresh-seed (round trip + dismiss-writes-
     nothing + owner rung + ID bare-default), 6-arm live curl ladder,
     bundle A/B uniform +134 pre-funded whole.
-- [ ] Test: stabilize the tail receipt/rt/offline family — CI run 234 (and
+- [x] Test: stabilize the tail receipt/rt/offline family — CI run 234 (and
   one local CI-shape arm) saw a sliding-window flake class there
   (members move run to run: offline-shell/pay-magic/receipt-offline/eta/
   tracking vs magic-link/pay-magic), while the same trees read 162-166
@@ -1234,6 +1234,19 @@
   webServer contract (rate-limit behavior stays in API specs, session-136
   doctrine), and/or add the receipt family to the flake-net guard set with
   the re-seed retry; pick ONE and prove it over the next few runs.
+  ✅ 2026-12-03 session 167: picked the bucket raise (guard-set retry
+  CANNOT fix this class — buckets are in-memory, a re-seed lands inside
+  the same sliding window; survivor ruled out for fresh CI containers)
+  and found the flake had TWO leak paths: the config webServer AND the
+  zz-receipt-offline mid-suite re-spawn block (silently drifted —
+  explains eta/tracking-polish staying in run-234's set); both carry
+  RATE_LIMIT_ORDERS_MAX=100, a new CI-wired `boot-env-contract.test.mjs`
+  pins the blocks equal (negative-control proven). Tightened-bucket arm
+  reproduced the exact 429 signature (5 failed, run-234 membership),
+  density measured 25/30 in one sliding minute, CI-shape full suite
+  165/165 green x2 fresh-seed + timing gate OK, restart env verified live
+  via /proc, jest 122/1876 delta-0. Confirmation window: next CI runs
+  235+ expected green.
 - [ ] UX: a11y pass #3 on the remaining portal surfaces (driver status
   ladder keyboard flow, kitchen board touch targets under the session-83
   44px contract, menu dialog label wiring) mirroring portal-a11y pins.
