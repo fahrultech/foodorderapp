@@ -1194,10 +1194,27 @@
   sentinel probe caught the inert-knob mapping class pre-push), live
   smoke 33/33 on a 35-migration scratch DB incl. alert-scan exit 1 and
   the DROP-TABLE veto arm.
-- [ ] Product: order cancellation reason — the four cancel paths today
+- [x] Product: order cancellation reason — the four cancel paths today
   record actor/source in the audit but never WHY; add an optional reason
   code enum + free text on the cancel DTOs, store it on the order, show it
   on the admin order row; integer-safe, no money change.
+  ✅ 2026-12-03 session 165: `OrderCancelReason` (8 codes) + nullable
+  `cancelReasonCode`/`cancelReasonText` on the order (36th migration, CHECK
+  domain); optional `CancelReasonDto` body on ALL THREE human cancel routes
+  (customer POST cancel, owner + admin status PATCHes — status stays the
+  query param, smuggled keys still whitelist-stripped); the stale sweep
+  stamps `stale_timeout` inside the shared DI-free sweep (route == cron by
+  construction); reason on a NON-cancel target 400s pre-write; blank text
+  trims to NULL; erasure scrubs the text and keeps the code; admin overview
+  rows + the /admin table render the raw code (data, like the role column —
+  zero message-catalog churn); seed gives FO-SEED6 `out_of_stock`.
+  jest 122/1876 (+2/+19), live smoke 41/41 on a 36-migration from-empty DB
+  incl. the CHECK probe + integrity-recompute-clean over the whole flow,
+  e2e 162/162 green ×2 fresh-seed, drift zero, bundle A/B byte-identical.
+  - [ ] Web: cancel-reason composer on the OWNER dashboard cancel button +
+    the customer receipt cancel (the API accepts the body TODAY; both
+    surfaces still send bare cancels) — pick list of the 8 codes + optional
+    text, EN/ID, e2e pin.
 - [ ] UX: a11y pass #3 on the remaining portal surfaces (driver status
   ladder keyboard flow, kitchen board touch targets under the session-83
   44px contract, menu dialog label wiring) mirroring portal-a11y pins.

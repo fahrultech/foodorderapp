@@ -797,6 +797,23 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   differently from "building on fire"). All probes SELECT-only — safe on a
   live DB at any hour. Wire truth pinned live: pg delivers bigint
   aggregates (SUM) as STRINGS in sample rows.
+- **Cancel-reason write contract** (session 165) — WHY an order moved to
+  `cancelled` rides the ORDER itself (`cancelReasonCode` controlled enum +
+  `cancelReasonText` free text, both nullable), while WHO/how stays in
+  `order_status_audits`. The reason may be written ONLY by a path INTO
+  `cancelled`: a present reason aimed at any other target is a clean 400
+  BEFORE any row is touched (denial-writes-nothing), a bare cancel records
+  NULL/NULL (never an empty-string ghost — blank text trims to NULL via the
+  session-162 normalizer twin), the stale sweep stamps `stale_timeout` in
+  the shared DI-free sweep so the HTTP route and the cron script cannot
+  drift, and the columns NEVER touch any money field (the integrity money
+  invariants re-add clean across every cancel path). Account erasure
+  scrubs the free text like `note` while the enum code survives as order
+  classification. The three human routes gained an OPTIONAL body without
+  weakening the session-145 inert-body contract: smuggled keys are
+  whitelist-STRIPPED (the DTO carries only `reasonCode`/`reasonText`).
+  Wire pins: `orders/cancel-reason.spec.ts` + the status-write sweep reason
+  ladder + the live smoke (DEVLOG session 165).
 - **Structured logs + request ids (pino)** — one JSON line per event on
   stdout, level from `LOG_LEVEL` (default `info`), `service` field on every
   line. `requestIdMiddleware` (global, registered first) assigns each request

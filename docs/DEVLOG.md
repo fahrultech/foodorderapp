@@ -5,6 +5,96 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 ---
 ---
 ---
+## 2026-12-03 11:42 — Session 165 — ORDER CANCELLATION REASON ships end-to-end: the four paths into `cancelled` now carry a controlled WHY (8-value OrderCancelReason code + optional 255-char free text ON the order, migration 36th with a CHECK domain), an OPTIONAL CancelReasonDto body on all three human cancel routes (customer POST /orders/:id/cancel, owner + admin status PATCHes — status stays the query param), the stale sweep stamps stale_timeout inside the shared DI-free sweep so route==cron cannot drift, and the admin overview rows + /admin table render the raw code; a reason on a NON-cancel target 400s before any write, blank text trims to NULL, erasure scrubs the text while the code survives, and the money never moves — live smoke 41/41 on a fresh 36-migration from-empty DB (incl. the live CHECK-domain probe and admin/integrity re-adding clean over the whole cancel flow); jest 122 suites / 1876 tests (+2/+19 vs session 164); e2e 162/162 green x2 fresh-seed; drift zero; bundle A/B byte-identical on all seven rows
+
+**Built:**
+
+- Phase 20 evergreen item (Product, from the roadmap's remaining three).
+  `orders/order.entity.ts` gains `OrderCancelReason` + two nullable columns
+  (`cancelReasonCode` varchar 24 CHECK-pinned to the enum values — varchar
+  + CHECK like the audit source column, NOT a native pg enum, so adding a
+  reason stays a one-line migration — and `cancelReasonText` varchar 255).
+  `AddOrderCancelReason` migration (36th) adds both columns +
+  `CHK_orders_cancel_reason_code`; no backfill: every existing row stays
+  NULL/NULL = honest "no reason was recorded".
+- Wire shape: the reason is an OPTIONAL BODY everywhere — status stays the
+  query param it already was, so every pre-feature caller (web buttons,
+  the sweeps, curl) keeps working untouched. `POST /orders/:id/cancel`,
+  `PATCH /restaurants/:id/orders/:orderId/status` and the ADMIN backdoor
+  `PATCH /orders/:id/status` all accept `{reasonCode?, reasonText?}`; the
+  DTO's junk-code rejection happens at the pipe BEFORE the service, and the
+  session-145 inert-body contract is preserved by the whitelist (only the
+  two reason keys are consumed — smuggled `status`/`userId` keys are
+  stripped, not acted on). A present reason aimed at a NON-cancel target
+  answers 400 before any row is touched.
+- Semantics locked: bare cancel records NULL/NULL (never an empty-string
+  ghost — blank text collapses via the `normalizeOrderNote` twin
+  `normalizeCancelReason`); the stale sweep stamps `stale_timeout` in the
+  shared DI-free `runStaleOrderSweep` itself (write-once like `cancelledAt`),
+  so the ADMIN route and the `ops/cancel-stale.sh` cron record the machine
+  reason identically; cancels stay money-neutral by construction (the
+  columns are never read by any pricing path).
+- Read surfaces: `GET /admin/overview` recentOrders rows carry both fields;
+  the `/admin` orders table renders the enum token raw under the cancelled
+  StatusBadge (testid `admin-order-cancel-reason`) — DATA like the role
+  column, deliberately ZERO message-catalog keys (no i18n pre-fund class,
+  no bundle table churn). GDPR export includes both fields (order data);
+  account erasure scrubs `cancelReasonText` beside `note` while the code
+  survives as classification. Seed gives FO-SEED6 `out_of_stock` + detail
+  so a fresh seed exercises the display path.
+- Docs: ROADMAP tick + a Web-composer follow-up sub-item (dashboard/receipt
+  buttons still send bare cancels — the API accepts the body TODAY);
+  ARCHITECTURE gains the cancel-reason write contract bullet.
+
+**Verified:**
+
+- `npm run build` green. FULL jest: **122 suites / 1876 tests** (session
+  164 baseline 120/1857 -> +2 suites/+19 tests): new
+  `orders/dto/cancel-reason.dto.spec.ts` (enum accept matrix incl. the
+  255/256 boundary, mis-cased/junk rejects, null-is-absent @IsOptional rung,
+  whitelist-strip proof), new `orders/cancel-reason.spec.ts` (pure
+  normalizer arms + customer/owner/admin reason ladders with
+  denial-wrote-nothing pins), stale-sweep +2 stamp tests (machine code +
+  write-once), status-write-sweep reason ladder + the renamed inert-body
+  test. Call pins updated together: restaurant-orders-http gains the 5th
+  empty-DTO arg (a body-less PATCH arrives as an all-undefined instance —
+  wire truth learned live), account-data pins the extended erasure set.
+- Live smoke 41/41 on a per-run scratch DB (36-migration chain from empty,
+  seed, API on :4187, confirm-gate OFF): seeded-reason row -> ADMIN overview
+  echo + null-on-live-row -> customer ladder (reasoned 201 with exact
+  trimmed text + money byte-equal before/after, bare 201 -> NULL/NULL,
+  whitespace-only -> NULL, junk code 400 wrote NOTHING, 256-char text 400)
+  -> owner route (reason on confirm 400 nothing, cancel 200 recorded) ->
+  admin route (cancel 200, reason-on-confirm 400) -> stale sweep (report
+  cancelled==1, row carries stale_timeout, stale_sweep audit rides) ->
+  GDPR leg (throwaway user, reasoned cancel, DELETE /users/me: text NULL,
+  code SURVIVES, customerName anonymized) -> psql CHECK probe REJECTED with
+  the constraint named and the row unchanged -> GET /admin/integrity
+  totalViolations 0 / status clean / zero broken probes over the whole flow
+  -> zero 500 lines in the API log.
+- Drift gate on a fresh scratch DB: chain 36 -> `migration:generate
+  DriftCheck` -> the four CI filter regexes leave ZERO real statements;
+  generated file deleted from src AND dist.
+- Web build green; IN-PATH stash/pop bundle A/B measured BYTE-IDENTICAL on
+  all seven budget rows (type-only lib edit erases; the admin page chunk is
+  page-local and unpinned) -> no adoption. FULL e2e 162/162 green x2
+  consecutive fresh-seed (new admin cancel-reason pin rides FO-SEED6).
+- Sanitizer scan: every added diff line + the four new files codepoint-
+  checked for U+2026 masks, asterisk-mask sequences and backslash-u
+  escapes — zero new hits (one PRE-EXISTING HEAD ellipsis in lib/api.ts
+  prose verified against `git show HEAD`); `git diff --check` clean.
+
+**Left for next sessions:**
+
+- The Web composer (roadmap sub-item added): owner dashboard + customer
+  receipt cancel buttons send bare cancels — the API body is live today.
+- Optional: surface the recorded reason on the owner inbox/tracking
+  timeline (admin-only display shipped here).
+- Phase 20 keeps its two remaining evergreen seeds (a11y pass #3, receipt
+  statement-budget audit).
+
+---
+
 ## 2026-12-02 19:44 — Session 164 — the integrity audit now RIDES THE ALERT ENGINE: a NINTH rule `integrity_findings` folds the shared session-163 scanner into the DI-free evaluateAlerts through a caller-supplied DB observation (new IntegrityFindingsObserver runs the SAME runIntegrityAudit the nightly cron runs), so a fire lands on GET /admin/alerts, the persisted verdict series, the alert-scan HTTP verdict and the streak escalation with ZERO script changes — TWO firing classes on one rule id: readable violations STRICTLY above ALERT_INTEGRITY_MAX (default 0) fire ERROR, and the scanner's broken-probe veto fires WARNING at zero readable violations because a broken detector never reads clean — live smoke 33/33 on a fresh 35-migration scratch DB; jest 120 suites / 1857 tests (+1 suite / +13 tests); the session-139 sentinel probe caught a genuinely inert ALERT_INTEGRITY_MAX mapping pre-push (closed session 163's alerts-fold follow-up note)
 
 **Built:**
