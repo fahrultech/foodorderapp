@@ -58,6 +58,17 @@ function oldestFirst(items: Order[]): Order[] {
   return [...items].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }
 
+// Session 168 a11y pass #3: same STATUS_CAP + word* idiom as the dashboard,
+// so group labels read "Order CODE, preparing" on every portal surface.
+const STATUS_CAP: Record<OrderStatus, string> = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  preparing: 'Preparing',
+  delivering: 'Delivering',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+
 function formatTime(iso: string): string {
   try {
     return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(
@@ -369,11 +380,11 @@ export default function KitchenDisplayPage() {
             onClick={() => setLive((current) => !current)}
             aria-pressed={live}
             data-feed-transport={transport}
-            className={`rounded-full px-3.5 py-2 text-xs font-bold ${live ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600'}`}
+            className={`inline-flex min-h-11 items-center rounded-full px-3.5 py-2 text-xs font-bold ${live ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600'}`}
           >
             {live ? (wsUp ? tc('pillPush') : tc('pillPolling')) : tc('pillPaused')}
           </button>
-          <button type="button" onClick={() => setReloadKey((key) => key + 1)} data-testid="kitchen-refresh" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">
+          <button type="button" onClick={() => setReloadKey((key) => key + 1)} data-testid="kitchen-refresh" className="inline-flex min-h-11 items-center rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">
             {tc('refresh')}
           </button>
         </div>
@@ -393,7 +404,7 @@ export default function KitchenDisplayPage() {
               setLoadFailed(null);
               setSyncIssue(null);
             }}
-            className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
+            className="min-h-11 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
           >
             {restaurants.map((restaurant) => (
               <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>
@@ -452,7 +463,16 @@ export default function KitchenDisplayPage() {
               ) : items.length === 0 ? null : (
                 <div className="space-y-3">
                   {items.map((order) => (
-                    <article key={order.id} data-testid={`kitchen-card-${order.code}`} className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+                    <article
+                      key={order.id}
+                      data-testid={`kitchen-card-${order.code}`}
+                      role="group"
+                      aria-label={tc('groupAria', {
+                        code: order.code,
+                        status: tc(`word${STATUS_CAP[order.status as OrderStatus]}`),
+                      })}
+                      className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-base font-extrabold">{order.code}</h3>
                         <time dateTime={order.createdAt} className="text-xs font-semibold text-stone-500">{formatTime(order.createdAt)}</time>
@@ -465,9 +485,12 @@ export default function KitchenDisplayPage() {
                       <button
                         type="button"
                         onClick={() => void advance(order, lane)}
-                        disabled={busyOrderId !== null}
+                        // Session 168: keep the keyboard place on every tap
+                        // (see the driver ladder note — same class).
+                        aria-disabled={busyOrderId !== null || undefined}
                         aria-busy={busyOrderId === order.id}
-                        className="mt-4 min-h-12 w-full rounded-xl bg-stone-900 px-4 py-3 text-sm font-extrabold text-white hover:bg-stone-700 disabled:cursor-wait disabled:opacity-50"
+                        aria-label={tc('actionAria', { label: tc(lane.action.labelKey), code: order.code })}
+                        className="mt-4 min-h-12 w-full rounded-xl bg-stone-900 px-4 py-3 text-sm font-extrabold text-white hover:bg-stone-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
                       >
                         {busyOrderId === order.id ? tc('updatingEllipsis') : tc(lane.action.labelKey)}
                       </button>

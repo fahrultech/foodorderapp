@@ -257,6 +257,7 @@
     "badgeNewAria": "Pesanan baru sejak sinkron terakhir",
     "groupAria": "Pesanan {code}, {status}",
     "receiptAria": "Lihat struk untuk pesanan {code}",
+    "actionAria": "{label} untuk pesanan {code}",
     "details": "Detail",
     "inclDelivery": "term. ongkir {fee}",
     "announceNew": "{code} pesanan baru, status saat ini {status}.",

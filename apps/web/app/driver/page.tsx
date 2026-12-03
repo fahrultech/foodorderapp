@@ -26,6 +26,18 @@ const STATUS_KEY: Record<OrderStatus, string> = {
   cancelled: 'statusCancelled',
 };
 
+// Session 168 a11y pass #3: the announcement idiom mirrors the owner inbox
+// (dashboard STATUS_CAP + word* keys), so the driver ladder speaks the same
+// "{code} moved from {from} to {to}." sentences with ZERO new catalog keys.
+const STATUS_CAP: Record<OrderStatus, string> = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  preparing: 'Preparing',
+  delivering: 'Delivering',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+
 function formatTime(iso: string): string {
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -54,6 +66,10 @@ export default function DriverPage() {
   const [syncIssue, setSyncIssue] = useState<string | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [live, setLive] = useState(true);
+  // Phase 6 a11y (session 78) extended by session 168: the polite region the
+  // inbox ships with, mirrored here — a silent repaint of the status pill
+  // after a push event or a ladder action is invisible to assistive tech.
+  const [announcement, setAnnouncement] = useState('');
   const lastActionAtRef = useRef(0);
   const syncTimerRef = useRef<number | null>(null);
   const missedSyncRef = useRef(false);
@@ -73,6 +89,28 @@ export default function DriverPage() {
       );
       if (result.ok) {
         if (mode === 'silent' && pollIsStaleVsAction(startedAt, lastActionAtRef.current)) return;
+        // Snapshot diff over the feed (session 78's dashboard idiom, applied
+        // to the driver ladder): external status moves that repaint this
+        // list must land in the polite region, not just on screen. Only a
+        // PREVIOUS snapshot qualifies — the first load never announces.
+        const prev = pageRef.current;
+        if (prev && prev.items.length > 0) {
+          const before = new Map(prev.items.map((o) => [o.id, o.status] as const));
+          const notes: string[] = [];
+          for (const o of result.data.items) {
+            const old = before.get(o.id);
+            if (old !== undefined && old !== o.status) {
+              notes.push(
+                tc('announceMoved', {
+                  code: o.code,
+                  from: tc(`word${STATUS_CAP[old as OrderStatus]}`),
+                  to: tc(`word${STATUS_CAP[o.status as OrderStatus]}`),
+                }),
+              );
+            }
+          }
+          if (notes.length) setAnnouncement(notes.join(' '));
+        }
         setPage(result.data);
         setLoadFailed(null);
         setSyncIssue(null);
@@ -181,6 +219,13 @@ export default function DriverPage() {
             }
           : current,
       );
+      setAnnouncement(
+        tc('announceMoved', {
+          code: order.code,
+          from: tc(`word${STATUS_CAP[order.status as OrderStatus]}`),
+          to: tc(`word${STATUS_CAP[next.to as OrderStatus]}`),
+        }),
+      );
       lastActionAtRef.current = Date.now();
       void fetchSummary();
     } else if (result.kind === 'error') {
@@ -231,13 +276,26 @@ export default function DriverPage() {
             onClick={() => setLive((current) => !current)}
             aria-pressed={live}
             data-feed-transport={transport}
-            className={`rounded-full px-3.5 py-2 text-xs font-bold ${live ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600'}`}
+            className={`inline-flex min-h-11 items-center rounded-full px-3.5 py-2 text-xs font-bold ${live ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600'}`}
           >
             {live ? (wsUp ? tc('pillPush') : tc('pillPolling')) : tc('pillPaused')}
           </button>
-          <button type="button" onClick={() => { void fetchOrders('full'); void fetchSummary(); }} data-testid="driver-refresh" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">{tc('refresh')}</button>
+          <button type="button" onClick={() => { void fetchOrders('full'); void fetchSummary(); }} data-testid="driver-refresh" className="inline-flex min-h-11 items-center rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">{tc('refresh')}</button>
         </div>
       </div>
+
+      {/* Session 168 a11y: polite region mirroring every status move (own
+          Enter-activated ladder action or a feed-driven repaint). Always
+          mounted; announcements land when its text CHANGES (session 78). */}
+      <p
+        role="status"
+        aria-live="polite"
+        className="sr-only"
+        data-testid="driver-live-region"
+        aria-label={tc('liveRegionLabel')}
+      >
+        {announcement}
+      </p>
 
       {summary ? (
         <section data-testid="driver-summary" className="mt-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm" aria-label={tc('driverSummaryLabel')}>
@@ -292,7 +350,16 @@ export default function DriverPage() {
             const orderStatus = order.status as OrderStatus;
             const next = NEXT_STATUS[orderStatus];
             return (
-              <article key={order.id} data-testid={`driver-order-${order.code}`} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+              <article
+                key={order.id}
+                data-testid={`driver-order-${order.code}`}
+                role="group"
+                aria-label={tc('groupAria', {
+                  code: order.code,
+                  status: tc(`word${STATUS_CAP[orderStatus]}`),
+                })}
+                className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-extrabold">{order.code}</h2>
@@ -320,9 +387,15 @@ export default function DriverPage() {
                   <button
                     type="button"
                     onClick={() => void advance(order, next)}
-                    disabled={busyOrderId !== null}
+                    // Session 168: aria-disabled, NOT disabled. A `disabled`
+                    // attr on the FOCUSED button drops focus to <body> the
+                    // moment Enter fires — the keyboard courier loses their
+                    // place on every rung. Double activation stays blocked by
+                    // the advance() busyOrderId guard + the server-side CAS.
+                    aria-disabled={busyOrderId !== null || undefined}
                     aria-busy={busyOrderId === order.id}
-                    className="mt-4 min-h-12 w-full rounded-xl bg-stone-900 px-4 py-3 text-sm font-extrabold text-white hover:bg-stone-700 disabled:cursor-wait disabled:opacity-50"
+                    aria-label={tc('actionAria', { label: tc(next.labelKey), code: order.code })}
+                    className="mt-4 min-h-12 w-full rounded-xl bg-stone-900 px-4 py-3 text-sm font-extrabold text-white hover:bg-stone-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
                   >
                     {busyOrderId === order.id ? tc('updatingDots') : tc(next.labelKey)}
                   </button>

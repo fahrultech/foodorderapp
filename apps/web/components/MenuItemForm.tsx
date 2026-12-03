@@ -307,7 +307,7 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
                 data-testid="mi-track-stock"
               />
               {t('mfStockToggle')}
-              <span className="font-normal text-stone-400">{t('mfStockToggleHint')}</span>
+              <span id="mi-stock-hint" className="font-normal text-stone-400">{t('mfStockToggleHint')}</span>
             </label>
             {f.trackStock && (
               <div className="mt-2">
@@ -323,6 +323,7 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
                   placeholder="e.g. 12 (0 = sold out)"
                   disabled={busy}
                   data-testid="mi-stock"
+                  aria-describedby="mi-stock-hint"
                 />
               </div>
             )}
@@ -355,6 +356,7 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
               maxLength={500}
               placeholder="https://… (optional)"
               disabled={busy || uploading}
+              aria-describedby={editing ? undefined : 'mi-image-url-hint'}
             />
             {editing ? (
               <div className="mt-3 rounded-xl border border-dashed border-stone-300 bg-stone-50 p-3">
@@ -371,6 +373,7 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
                       setUploadNotice(null);
                     }}
                     disabled={busy || uploading}
+                    aria-describedby="mi-image-file-hint"
                     className="min-w-0 flex-1 text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-stone-700"
                   />
                   <button
@@ -382,7 +385,7 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
                     {uploading ? t('mfUploading') : t('mfUploadImage')}
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-stone-500">{t('mfImageHint')}</p>
+                <p id="mi-image-file-hint" className="mt-2 text-xs text-stone-500">{t('mfImageHint')}</p>
                 {uploadNotice && (
                   <p className="mt-2 text-xs font-semibold text-emerald-700" role="status">
                     {uploadNotice}
@@ -390,7 +393,7 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
                 )}
               </div>
             ) : (
-              <p className="mt-2 text-xs text-stone-500">{t('mfSaveFirstHint')}</p>
+              <p id="mi-image-url-hint" className="mt-2 text-xs text-stone-500">{t('mfSaveFirstHint')}</p>
             )}
           </div>
 

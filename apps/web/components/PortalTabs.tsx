@@ -37,7 +37,7 @@ export default function PortalTabs() {
           key={tab.href}
           href={tab.href}
           aria-current={tab.active ? 'page' : undefined}
-          className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+          className={`inline-flex min-h-11 items-center rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
             tab.active
               ? 'bg-brand-600 text-white'
               : 'border border-stone-300 bg-white text-stone-600 hover:bg-stone-100'

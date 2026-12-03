@@ -1,8 +1,25 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { API, bearer, createOrder, loginToken, payOrder, signInUi, warungFixture } from '../helpers/fixtures';
 
+/** Owner route for a status move (portal-a11y fixtures walk this ladder). */
+async function patchStatus(
+  request: APIRequestContext,
+  ownerToken: string,
+  restaurantId: string,
+  orderId: string,
+  status: string,
+) {
+  const res = await request.patch(
+    `${API}/restaurants/${restaurantId}/orders/${orderId}/status?status=${status}`,
+    { headers: bearer(ownerToken) },
+  );
+  expect(res.status(), await res.text()).toBe(200);
+}
+
 /**
- * Phase 6 a11y pass on checkout + owner portal (session 78):
+ * Phase 6 a11y pass on checkout + owner portal (session 78), extended by
+ * session 168's pass #3 on the remaining portal surfaces (driver ladder
+ * keyboard flow, kitchen 44px targets + names, menu dialog descriptions):
  *
  *  - EVERY checkout field has a programmatic <label for> association and the
  *    email help text is wired as the field's accessible description;
@@ -10,10 +27,14 @@ import { API, bearer, createOrder, loginToken, payOrder, signInUi, warungFixture
  *    tabindex, Arrow/Home/End move+select, an aria-controls-wired tabpanel;
  *  - live inbox changes (new order, owner accept) are mirrored into a
  *    polite aria-live region — a silent push repaint is otherwise invisible
- *    to assistive tech;
+ *    to assistive tech; the DRIVER ladder mirrors its Enter-activated
+ *    status moves (and feed repaints) into its own polite region (168);
  *  - the dish dialog keeps keyboard focus inside (Tab trap) and hands focus
- *    back to its opener when it closes;
- *  - the tracking page announces ORDER STATUS transitions over the live feed.
+ *    back to its opener when it closes; its hint texts are wired as
+ *    accessible descriptions in both create and edit modes (168);
+ *  - tracking announces ORDER STATUS transitions over the live feed;
+ *  - portal touch targets honour the session-83 44px contract and every
+ *    ladder/lane action carries its order code in the accessible name (168).
  *
  * Named to sort AFTER admin/owner-analytics (those assert seed-absolute
  * counts; this file creates orders). Fixtures mirror live-feed.spec:
@@ -201,4 +222,150 @@ test('tracking page announces order status transitions over the live feed', asyn
   await expect(live).toContainText('Order status changed from confirmed to preparing', {
     timeout: 10_000,
   });
+});
+
+// ---------------------------------------------------------------------------
+// Session 168 a11y pass #3 — driver status ladder (keyboard flow), kitchen
+// board (session-83 44px contract), menu dialog label wiring. Same file by
+// design: these ARE the portal-a11y pins, extended (the sort-after-
+// seed-absolute contract and the shared fixtures ride along).
+// ---------------------------------------------------------------------------
+
+test('kitchen board hits the 44px contract and names every lane action by order', async ({
+  page,
+  request,
+}) => {
+  const demoToken = await loginToken(request, 'demo@foodorder.app');
+  const ownerToken = await loginToken(request, 'owner@foodorder.app');
+  const fx = await warungFixture(request);
+  const order = await createOrder(request, fx, { token: demoToken });
+  await payOrder(request, demoToken, order.id);
+  await patchStatus(request, ownerToken, fx.restaurantId, order.id, 'confirmed');
+
+  await signInUi(page, 'owner@foodorder.app', { goto: '/login?next=/dashboard/kitchen' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Kitchen display' })).toBeVisible();
+  const switcher = page.locator('label:has-text("Restaurant") select');
+  await expect(switcher).toBeVisible({ timeout: 10_000 });
+  await switcher.selectOption({ label: 'Warung Nusantara' });
+
+  const card = page.getByTestId(`kitchen-card-${order.code}`);
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  // The card is a labelled group, mirroring the dashboard inbox idiom.
+  await expect(card).toHaveAttribute('aria-label', `Order ${order.code}, confirmed`);
+  // Accessible name disambiguates the button across lanes AND still carries
+  // the pre-pass label as a substring, so the older getByRole pins hold.
+  const action = card.getByRole('button', {
+    name: `Start preparing for order ${order.code}`,
+  });
+  await expect(action).toBeVisible();
+
+  // WCAG 2.5.5 / session-83 contract, measured on real boxes: every primary
+  // board control is at least 44x44 CSS px.
+  const targets: Array<[string, ReturnType<Page['locator']>]> = [
+    ['live pill', page.locator('[data-feed-transport]')],
+    ['refresh', page.getByTestId('kitchen-refresh')],
+    ['restaurant switcher', switcher],
+    ['lane action', action],
+    ['kitchen tab', page.getByRole('link', { name: /Kitchen/ }).first()],
+  ];
+  for (const [label, loc] of targets) {
+    const box = await loc.boundingBox();
+    expect(box, `control rendered: ${label}`).toBeTruthy();
+    expect(box!.height, `height >= 44px: ${label}`).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test('driver status ladder is keyboard-driven: named actions, group labels, Enter advances, live region announces', async ({
+  page,
+  request,
+}) => {
+  const demoToken = await loginToken(request, 'demo@foodorder.app');
+  const ownerToken = await loginToken(request, 'owner@foodorder.app');
+  const driverToken = await loginToken(request, 'driver@foodorder.app');
+  const fx = await warungFixture(request);
+  const order = await createOrder(request, fx, { token: demoToken });
+  await payOrder(request, demoToken, order.id);
+  await patchStatus(request, ownerToken, fx.restaurantId, order.id, 'confirmed');
+  await patchStatus(request, ownerToken, fx.restaurantId, order.id, 'preparing');
+  // Owner assigns the courier through the documented PATCH (driver id rides
+  // the JWT the fixtures helper minted — no admin surface needed).
+  const driverId = JSON.parse(
+    Buffer.from(driverToken.split('.')[1], 'base64url').toString(),
+  ).sub as string;
+  expect(driverId).toBeTruthy();
+  const assign = await request.patch(
+    `${API}/restaurants/${fx.restaurantId}/orders/${order.id}/driver`,
+    { data: { driverId }, headers: bearer(ownerToken) },
+  );
+  expect(assign.status(), await assign.text()).toBe(200);
+
+  await signInUi(page, 'driver@foodorder.app', { goto: '/login?next=/driver' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Driver deliveries' })).toBeVisible();
+  // The newest job sorts first (findForDriver: createdAt DESC).
+  const card = page.getByTestId(`driver-order-${order.code}`);
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  await expect(card).toHaveAttribute('aria-label', `Order ${order.code}, preparing`);
+
+  const live = page.getByTestId('driver-live-region');
+  await expect(live).toBeAttached();
+  await expect(live).toHaveAttribute('aria-live', 'polite');
+
+  // Real keyboard flow: focus the rung, press ENTER (not click).
+  const rung = card.getByRole('button', { name: `Start delivery for order ${order.code}` });
+  await expect(rung).toBeVisible();
+  await rung.focus();
+  await page.keyboard.press('Enter');
+  await expect(live).toContainText(`${order.code} moved from preparing to delivering.`, {
+    timeout: 10_000,
+  });
+  await expect(card).toHaveAttribute('aria-label', `Order ${order.code}, delivering`);
+  // Focus SURVIVED the in-place repaint: the same DOM node is now the next
+  // rung, so a keyboard courier can keep walking the ladder without tabbing
+  // the whole page again.
+  const next = card.getByRole('button', { name: `Mark delivered for order ${order.code}` });
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(live).toContainText(`${order.code} moved from delivering to completed.`, {
+    timeout: 10_000,
+  });
+  await expect(card.getByRole('button')).toHaveCount(0);
+});
+
+test('menu dish dialog wires hints as accessible descriptions in both modes', async ({ page }) => {
+  await signInUi(page, 'owner@foodorder.app', { goto: '/login?next=/dashboard/menu' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Menu manager' })).toBeVisible();
+  const addBtn = page.getByRole('button', { name: '+ Add dish' });
+  await expect(addBtn).toBeEnabled({ timeout: 10_000 });
+  await addBtn.click();
+  const dialog = page.getByRole('dialog', { name: 'Add a dish' });
+  await expect(dialog).toBeVisible();
+
+  // Every field label ASSOCIATES (getByLabel only sees real relationships).
+  for (const name of ['Name *', 'Price (USD) *', 'Prep min', 'Category', 'Description', 'Image URL']) {
+    await expect(dialog.getByLabel(name, { exact: true })).toBeVisible();
+  }
+  // Create mode: the URL field is described by the save-first hint.
+  await expect(
+    dialog.getByRole('textbox', { name: 'Image URL', description: /Save the dish first/ }),
+  ).toBeVisible();
+  // Stock units field is described by the toggle hint once the tracker is on.
+  await dialog.locator('label', { hasText: 'Limit sellable units' }).click();
+  await expect(
+    dialog.getByRole('textbox', { name: 'Units left', description: /off = unlimited/ }),
+  ).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // Edit mode: the file picker carries the format hint, and the URL field
+  // drops the now-absent save-first description (no dangling reference).
+  const row = page.locator('[data-testid^="menu-row-"]').first();
+  await row.getByRole('button', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog');
+  await expect(edit).toBeVisible();
+  await expect(edit.getByLabel('Image file')).toHaveAttribute('aria-describedby', 'mi-image-file-hint');
+  await expect(edit.getByLabel('Image file')).toHaveAccessibleDescription(/JPEG, PNG, WebP or AVIF/);
+  await expect(edit.getByLabel('Image URL')).not.toHaveAttribute('aria-describedby', /.+/);
+  await page.keyboard.press('Escape');
+  await expect(edit).toHaveCount(0);
 });

@@ -257,6 +257,7 @@
     "badgeNewAria": "New order since last sync",
     "groupAria": "Order {code}, {status}",
     "receiptAria": "View receipt for order {code}",
+    "actionAria": "{label} for order {code}",
     "details": "Details",
     "inclDelivery": "incl. {fee} delivery",
     "announceNew": "{code} is a new order, currently {status}.",
