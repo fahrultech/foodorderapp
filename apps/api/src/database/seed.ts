@@ -6,7 +6,7 @@ import { RestaurantHours } from '../restaurants/restaurant-hours.entity';
 import { In } from 'typeorm';
 import { MenuItem } from '../menu/menu-item.entity';
 import { MenuOptionGroup } from '../menu/menu-option-group.entity';
-import { Order, OrderStatus } from '../orders/order.entity';
+import { Order, OrderCancelReason, OrderStatus } from '../orders/order.entity';
 import { Favorite } from '../users/favorite.entity';
 import { DeliveryAddress } from '../users/delivery-address.entity';
 import { Review } from '../reviews/review.entity';
@@ -452,6 +452,10 @@ async function main() {
     driverId?: string;
     lines: [number, number][]; // [menu index, quantity]
     promoCode?: string; // must pass the same gates the API enforces
+    // Cancel reason (roadmap Phase 20): only legal on a CANCELLED row; the
+    // sweep of demo data carries one of each shape (reasoned + bare cancel).
+    cancelReasonCode?: OrderCancelReason;
+    cancelReasonText?: string;
   }> = [
     {
       slug: 'warung-nusantara', code: 'FO-SEED1', status: OrderStatus.PENDING,
@@ -496,6 +500,10 @@ async function main() {
       customerName: 'Andi Wijaya', contactPhone: '+62 812 9999 0000',
       contactEmail: 'andi.wijaya@example.com',
       deliveryAddress: 'Jl. Cihampelas No. 9, Bandung', lines: [[2, 1]],
+      // The one seeded cancel that knows WHY (roadmap Phase 20): the admin
+      // order row shows the code, and e2e pins this exact value.
+      cancelReasonCode: OrderCancelReason.OUT_OF_STOCK,
+      cancelReasonText: 'Sold out of the gochujang rice cakes - closed early.',
     },
     {
       slug: 'sushi-kan', code: 'FO-SEED7', status: OrderStatus.PENDING,
@@ -585,6 +593,9 @@ async function main() {
         deliveryAddress: spec.deliveryAddress,
         note: spec.note ?? null as any,
         status: spec.status,
+        // Cancel reason (roadmap Phase 20): flows straight to the columns.
+        cancelReasonCode: spec.cancelReasonCode ?? null,
+        cancelReasonText: spec.cancelReasonText ?? null,
         ...seedStepStamps(spec.status),
         subtotalCents: subtotal,
         discountCents,

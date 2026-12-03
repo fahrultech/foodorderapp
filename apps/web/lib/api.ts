@@ -600,6 +600,11 @@ export interface AdminOverview {
     restaurantId: string;
     restaurantName: string | null;
     createdAt: string;
+    // Cancel reason (API session 165): controlled code + optional detail,
+    // non-null only on orders cancelled WITH a reason. Raw enum tokens are
+    // DATA (like the role column), deliberately not chrome-translated.
+    cancelReasonCode?: string | null;
+    cancelReasonText?: string | null;
   }>;
 }
 

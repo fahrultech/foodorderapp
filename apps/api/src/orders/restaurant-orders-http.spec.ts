@@ -304,6 +304,9 @@ describe('PATCH /restaurants/:id/orders/:orderId/status — status move guards +
       ORDER_ID,
       OrderStatus.CONFIRMED,
       expect.objectContaining({ sub: OWNER_ID, role: UserRole.OWNER }),
+      // Optional cancel-reason body (roadmap Phase 20): a body-less PATCH
+      // reaches the controller as an empty DTO — both fields undefined.
+      { reasonCode: undefined, reasonText: undefined },
     );
     expect(res.json).toMatchObject({ status: 'confirmed' });
   });
@@ -316,6 +319,7 @@ describe('PATCH /restaurants/:id/orders/:orderId/status — status move guards +
       ORDER_ID,
       OrderStatus.PREPARING,
       expect.objectContaining({ sub: ADMIN_ID, role: UserRole.ADMIN }),
+      { reasonCode: undefined, reasonText: undefined },
     );
   });
 

@@ -11,7 +11,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOperator, FindOptionsWhere, Repository } from 'typeorm';
-import { Order, OrderStatus } from './order.entity';
+import { Order, OrderCancelReason, OrderStatus } from './order.entity';
+import { CancelReasonDto } from './dto/cancel-reason.dto';
 import { OrderStatusAudit, OrderStatusAuditSource } from './order-status-audit.entity';
 import { Payment, PaymentStatus } from '../payments/payment.entity';
 import { AppException } from '../common/app-exception';
@@ -124,6 +125,47 @@ export function normalizeOrderNote(value: string | undefined | null): string | n
   if (typeof value !== 'string') return null;
   const v = value.trim();
   return v ? v : null;
+}
+
+/** Normalized, DB-ready cancel reason (see `normalizeCancelReason`). */
+export interface CancelReasonInput {
+  code: OrderCancelReason | null;
+  text: string | null;
+}
+
+/**
+ * Cancel-reason normalization (roadmap Phase 20) built on the same
+ * one-function idiom as `normalizeOrderNote`: the BodyCodepointsPipe has
+ * already stripped illegal codepoints, `@IsIn` has already rejected junk
+ * codes at the pipe, so all that is left is collapsing a whitespace-only
+ * free text to NULL and treating an all-absent body as NO reason at all
+ * (a bare cancel records NULL/NULL, never an empty-string ghost). The DTO
+ * itself stays untouched — this is the single service-side gate every
+ * cancel path shares.
+ */
+export function normalizeCancelReason(dto?: CancelReasonDto): CancelReasonInput | null {
+  if (!dto) return null;
+  const code = dto.reasonCode ?? null;
+  const text = normalizeOrderNote(dto.reasonText);
+  if (code === null && text === null) return null;
+  return { code, text };
+}
+
+/**
+ * The reason fields ONLY make sense on a transition INTO `cancelled` —
+ * a present reason aimed at any other target is a client bug (or a smuggle
+ * attempt), answered as a clean 400 BEFORE any row is touched, matching the
+ * "denial wrote nothing" doctrine of the status sweeps.
+ */
+function assertCancelReasonApplies(
+  status: OrderStatus,
+  reason: CancelReasonInput | null,
+): void {
+  if (reason && status !== OrderStatus.CANCELLED) {
+    throw new BadRequestException(
+      'Cancel reason fields are only accepted when moving an order to cancelled',
+    );
+  }
 }
 
 @Injectable()
@@ -1110,6 +1152,7 @@ export class OrdersService {
     orderId: string,
     status: OrderStatus,
     actor: { sub: string; role: UserRole; email?: string },
+    reason?: CancelReasonDto,
   ) {
     await this.getOwnedRestaurant(restaurantId, actor);
     if (!isUuid(orderId)) throw new NotFoundException('Order not found');
@@ -1126,8 +1169,16 @@ export class OrdersService {
         `Cannot move order from ${order.status} to ${status}`,
       );
     }
+    // Cancel reason (roadmap Phase 20): only a transition INTO cancelled may
+    // carry one, and the row stays untouched when this 400s.
+    const normalized = normalizeCancelReason(reason);
+    assertCancelReasonApplies(status, normalized);
     await this.assertConfirmGate(order, status);
     const fromStatus = order.status;
+    if (status === OrderStatus.CANCELLED) {
+      order.cancelReasonCode = normalized?.code ?? null;
+      order.cancelReasonText = normalized?.text ?? null;
+    }
     this.applyStatus(order, status);
     const saved = await this.orders.save(order);
     await this.auditStatusChange(
@@ -1233,7 +1284,13 @@ export class OrdersService {
    * (pending/confirmed/preparing). Once the food is out for delivery the
    * customer has no self-service cancel — the restaurant/admin path stands.
    */
-  async cancel(id: string, userId: string, role?: UserRole, email?: string) {
+  async cancel(
+    id: string,
+    userId: string,
+    role?: UserRole,
+    email?: string,
+    reason?: CancelReasonDto,
+  ) {
     if (!isUuid(id)) throw new NotFoundException('Order not found');
     const order = await this.orders.findOne({
       where: { id },
@@ -1249,6 +1306,10 @@ export class OrdersService {
         `Order can no longer be cancelled (status: ${order.status})`,
       );
     }
+    // Cancel reason (roadmap Phase 20): optional; a bare cancel records NULL/NULL.
+    const normalized = normalizeCancelReason(reason);
+    order.cancelReasonCode = normalized?.code ?? null;
+    order.cancelReasonText = normalized?.text ?? null;
     const fromStatus = order.status;
     this.applyStatus(order, OrderStatus.CANCELLED);
     const saved = await this.orders.save(order);
@@ -1268,6 +1329,7 @@ export class OrdersService {
     id: string,
     status: OrderStatus,
     actor?: { sub: string; role: UserRole; email?: string },
+    reason?: CancelReasonDto,
   ) {
     const order = await this.findOne(id);
     if (!STATUS_FLOW[order.status].includes(status)) {
@@ -1275,8 +1337,16 @@ export class OrdersService {
         `Cannot move order from ${order.status} to ${status}`,
       );
     }
+    // Cancel reason (roadmap Phase 20): only a transition INTO cancelled may
+    // carry one, and the row stays untouched when this 400s.
+    const normalized = normalizeCancelReason(reason);
+    assertCancelReasonApplies(status, normalized);
     await this.assertConfirmGate(order, status);
     const fromStatus = order.status;
+    if (status === OrderStatus.CANCELLED) {
+      order.cancelReasonCode = normalized?.code ?? null;
+      order.cancelReasonText = normalized?.text ?? null;
+    }
     this.applyStatus(order, status);
     const saved = await this.orders.save(order);
     await this.auditStatusChange(

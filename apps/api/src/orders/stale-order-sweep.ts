@@ -1,5 +1,5 @@
 import { LessThan, Repository } from 'typeorm';
-import { Order, OrderStatus } from './order.entity';
+import { Order, OrderCancelReason, OrderStatus } from './order.entity';
 
 /**
  * Auto-cancel stale *pending* orders (roadmap Phase 5 — "Scheduled cron:
@@ -106,6 +106,11 @@ export async function runStaleOrderSweep(
   for (const order of candidates) {
     order.status = OrderStatus.CANCELLED;
     if (!order.cancelledAt) order.cancelledAt = now;
+    // Cancel reason (roadmap Phase 20): the MACHINE knows its own reason —
+    // every swept order carries `stale_timeout`, written-once alongside the
+    // cancelledAt policy. A pre-set reason on a pending row is impossible
+    // (only cancels write it), so this never overwrites a human's answer.
+    if (!order.cancelReasonCode) order.cancelReasonCode = OrderCancelReason.STALE_TIMEOUT;
     await orders.save(order);
     cancelled.push({ id: order.id, code: order.code });
     await options.onCancelled?.(order);

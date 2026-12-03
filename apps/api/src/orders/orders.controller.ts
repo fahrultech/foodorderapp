@@ -11,6 +11,7 @@ import {
 import { UuidParam } from '../common/uuid';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
@@ -29,6 +30,7 @@ import {
 } from '../common/swagger-response-models';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { CancelReasonDto } from './dto/cancel-reason.dto';
 import { CancelStaleDto } from './dto/cancel-stale.dto';
 import { RestockRepairDto } from './dto/restock-repair.dto';
 import { ListMyOrdersRangeDto } from './dto/list-my-orders.dto';
@@ -88,14 +90,15 @@ export class OrdersController {
   @UseGuards(RateLimitGuard, JwtAuthGuard)
   @ApiBearerAuth()
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
-  @ApiOperation({ summary: 'Cancel my order (while still cancellable)', description: 'Allowed until the order is out for delivery: pending/confirmed/preparing may move to cancelled; anything later answers 400. Foreign or unknown ids answer the same 404 (no existence leak). Rate-limited per IP.' })
+  @ApiOperation({ summary: 'Cancel my order (while still cancellable)', description: 'Allowed until the order is out for delivery: pending/confirmed/preparing may move to cancelled; anything later answers 400. Foreign or unknown ids answer the same 404 (no existence leak). Optional JSON body `{reasonCode?, reasonText?}` records WHY (roadmap Phase 20); a bare cancel stays legal and records NULL. Rate-limited per IP.' })
   @ApiCreatedResponse({ type: OrderResponse, description: 'The cancelled order. Nest default POST status is 201.' })
-  @ApiError(400, 'Order already delivering/completed/cancelled — no longer cancellable; a malformed (non-UUID) id also answers 400.')
+  @ApiBody({ type: CancelReasonDto, required: false })
+  @ApiError(400, 'Order already delivering/completed/cancelled — no longer cancellable; a malformed (non-UUID) id, a junk reasonCode, or an over-long reasonText also answers 400.')
   @ApiError(401, 'Missing/invalid/expired access token.')
   @ApiError(404, 'Unknown order id or an order belonging to another customer (guest orders cannot be cancelled either).')
   @ApiError(429, 'Orders rate limit exceeded.')
-  cancel(@UuidParam('id') id: string, @CurrentUser() user: any) {
-    return this.service.cancel(id, user.sub, user.role, user.email);
+  cancel(@UuidParam('id') id: string, @CurrentUser() user: any, @Body() dto?: CancelReasonDto) {
+    return this.service.cancel(id, user.sub, user.role, user.email, dto);
   }
 
     /**
@@ -182,9 +185,10 @@ export class OrdersController {
   @ApiBearerAuth()
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
   @ApiQuery({ name: 'status', enum: OrderStatus, description: 'Target status; illegal transitions answer 400' })
-  @ApiOperation({ summary: 'Admin: force a status transition', description: 'Ops backdoor (ADMIN role required). Owner-portal transitions go through PATCH /restaurants/:id/orders/:orderId/status instead.' })
+  @ApiOperation({ summary: 'Admin: force a status transition', description: 'Ops backdoor (ADMIN role required). Owner-portal transitions go through PATCH /restaurants/:id/orders/:orderId/status instead. Optional JSON body `{reasonCode?, reasonText?}` records a cancel reason (roadmap Phase 20) and is only legal with status=cancelled — any other target answers 400 without touching the row.' })
   @ApiOkResponse({ type: OrderResponse })
-  @ApiError(400, 'Illegal transition from the current status, or the path id is not a UUID.')
+  @ApiBody({ type: CancelReasonDto, required: false })
+  @ApiError(400, 'Illegal transition from the current status, a reason body on a non-cancel target, a junk reasonCode, or a path id that is not a UUID.')
   @ApiError(401, 'Missing/invalid/expired access token.')
   @ApiError(403, 'Valid token but role is not ADMIN.')
   @ApiError(404, 'Unknown order id.')
@@ -192,12 +196,13 @@ export class OrdersController {
     @UuidParam('id') id: string,
     @Query('status') status: OrderStatus,
     @CurrentUser() user: any,
+    @Body() dto?: CancelReasonDto,
   ) {
     return this.service.updateStatus(id, status, {
       sub: user.sub,
       role: user.role,
       email: user.email,
-    });
+    }, dto);
   }
 
   /**

@@ -899,11 +899,39 @@ describe('customer POST /orders/:id/cancel sweep', () => {
     expect(res.status).toBe(404);
   });
 
-  it('the route has NO DTO: smuggled body keys cannot retarget the status; body is inert', async () => {
+  it('non-reason body keys cannot retarget the status: whitelist strips them; body stays inert', async () => {
     const res = await hit(O_CONF, { body: { status: 'completed', userId: OTHER_ID }, label: 'smuggle' });
     expect(res.status).toBe(201);
     expect(res.json.status).toBe('cancelled'); // CANCELLED is hardcoded in the service
     expect(res.json.userId).toBe(USER_ID); // body identity injection dies
+    // The route gained a DTO (roadmap Phase 20) but ONLY for the two reason
+    // fields; everything else is whitelist-stripped and never reaches the
+    // service — the session-145 "body is inert" contract holds unchanged.
+    expect(res.json.cancelReasonCode).toBeNull(); // smuggle carried no reason
+  });
+
+  it('cancel reason ladder: code+text land on the row, junk code 400s pre-DB, whitespace text collapses to null', async () => {
+    const good = await hit(O_CONF, { body: { reasonCode: 'delivery_issue', reasonText: '  Courier van broke down  ' }, label: 'cancel-with-reason' });
+    expect(good.status).toBe(201);
+    expect(good.json.cancelReasonCode).toBe('delivery_issue');
+    expect(good.json.cancelReasonText).toBe('Courier van broke down'); // trimmed, kept
+    expect(h.state.orders.get(O_CONF).cancelReasonCode).toBe('delivery_issue');
+
+    const bare = await hit(O_PEND, { label: 'cancel-bare' });
+    expect(bare.status).toBe(201);
+    expect(bare.json.cancelReasonCode).toBeNull(); // honest NULL, no ghost
+    expect(bare.json.cancelReasonText).toBeNull();
+
+    const savesBeforeJunk = h.counts.save;
+    const junk = await hit(O_DELIV, { body: { reasonCode: 'NOT_A_CODE' }, label: 'cancel-junk-code' });
+    expect(junk.status).toBe(400); // pipe rung (IsIn) BEFORE the service
+    expect(h.counts.save).toBe(savesBeforeJunk); // denied path wrote NOTHING
+    expect(h.state.audits.filter((a) => a.orderId === O_DELIV)).toHaveLength(0);
+    expect(h.state.orders.get(O_DELIV).status).toBe(OrderStatus.DELIVERING); // denied path wrote NOTHING
+
+    const blank = await hit(O_DELIV, { body: { reasonText: '   ' }, label: 'cancel-blank-text' });
+    expect(blank.status).toBe(400); // O_DELIV is not cancellable — service rung, also nothing
+    expect(h.state.orders.get(O_DELIV).cancelReasonText).toBeUndefined();
   });
 
   it('missing/garbage/refresh tokens all 401 before the uuid pipe', async () => {

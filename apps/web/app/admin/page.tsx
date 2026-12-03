@@ -300,7 +300,9 @@ export default function AdminPage() {
                       <td className="px-4 py-3"><Link href={`/orders/${order.id}${order.contactEmail ? `?email=${encodeURIComponent(order.contactEmail)}` : ''}`} className="font-bold text-brand-600 hover:underline">{order.code}</Link></td>
                       <td className="px-4 py-3 text-stone-600">{order.restaurantName ?? t('unknownFallback')}</td>
                       <td className="px-4 py-3 text-stone-600">{order.customerName}</td>
-                      <td className="px-4 py-3"><StatusBadge status={order.status} /></td>
+                      <td className="px-4 py-3"><StatusBadge status={order.status} />{order.status === 'cancelled' && order.cancelReasonCode ? (
+                        <span data-testid="admin-order-cancel-reason" className="mt-1 block truncate text-xs text-stone-500" title={order.cancelReasonText ?? undefined}>{order.cancelReasonCode}</span>
+                      ) : null}</td>
                       <td className="whitespace-nowrap px-4 py-3 font-bold text-stone-900">{formatPrice(order.totalCents)}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-stone-500">{formatDate(order.createdAt)}</td>
                     </tr>

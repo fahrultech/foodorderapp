@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { OrderStatus } from '../orders/order.entity';
+import { OrderCancelReason, OrderStatus } from '../orders/order.entity';
 import { SafeUserResponse } from '../common/swagger-response-models';
 
 export class AdminUserCountsResponse {
@@ -54,6 +54,8 @@ export class AdminOrderRowResponse {
   @ApiProperty({ type: 'string', format: 'uuid' }) restaurantId: string;
   @ApiProperty({ type: 'string', nullable: true }) restaurantName: string | null;
   @ApiProperty({ type: 'string', format: 'date-time' }) createdAt: string;
+  @ApiProperty({ enum: OrderCancelReason, enumName: 'OrderCancelReason', nullable: true, description: 'Cancel reason code shown on the admin order row (roadmap Phase 20); NULL when no reason was recorded.' }) cancelReasonCode: OrderCancelReason | null;
+  @ApiProperty({ type: 'string', nullable: true, description: 'Free-text cancel detail beside the code (erased on account deletion).' }) cancelReasonText: string | null;
 }
 
 export class AdminOverviewResponse {

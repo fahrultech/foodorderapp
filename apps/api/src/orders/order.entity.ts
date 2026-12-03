@@ -24,6 +24,25 @@ export enum OrderStatus {
 }
 
 /**
+ * Controlled vocabulary for WHY an order moved to `cancelled` (roadmap
+ * Phase 20 — cancellation reason). The audit table records WHO/THROUGH-WHICH
+ * path (source + actor); these codes are the human-meaningful "why" stored
+ * on the order itself. Every path into `cancelled` MAY carry one; the stale
+ * sweep always stamps `stale_timeout` because the machine knows its reason.
+ * The migration's CHECK domain must stay in lockstep with these values.
+ */
+export enum OrderCancelReason {
+  CUSTOMER_REQUEST = 'customer_request',
+  OUT_OF_STOCK = 'out_of_stock',
+  RESTAURANT_CLOSED = 'restaurant_closed',
+  PAYMENT_FAILED = 'payment_failed',
+  DELIVERY_ISSUE = 'delivery_issue',
+  SUSPECTED_FRAUD = 'suspected_fraud',
+  STALE_TIMEOUT = 'stale_timeout',
+  OTHER = 'other',
+}
+
+/**
  * Query-shape indexes (roadmap Phase 4, session 32):
  * - (userId, createdAt)         — /orders/my: WHERE userId ORDER BY createdAt DESC
  * - (restaurantId, createdAt)   — portal inbox: WHERE restaurantId ORDER BY createdAt DESC
@@ -90,6 +109,23 @@ export class Order {
 
   @Column({ type: 'timestamp', nullable: true })
   cancelledAt: Date | null;
+
+  /**
+   * WHY this order was cancelled (roadmap Phase 20). Controlled code from
+   * `OrderCancelReason`; NULL when the cancelling actor gave no reason
+   * (every pre-feature row and every bare cancel stays honest NULL).
+   * Write-once like `cancelledAt`: only a path INTO `cancelled` may set it,
+   * and the stale sweep stamps `stale_timeout` itself. DB CHECK pins the
+   * domain to the enum values (migration AddOrderCancelReason).
+   */
+  @Column({ type: 'varchar', length: 24, nullable: true })
+  cancelReasonCode: OrderCancelReason | null;
+
+  /** Optional free-text detail beside the code (operator note). Trimmed to
+   * NULL when blank; erased on account deletion like `note` — the code alone
+   * survives erasure because it is a classification, not user content. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  cancelReasonText: string | null;
 
   @Column({ type: 'int', default: 0 })
   subtotalCents: number;

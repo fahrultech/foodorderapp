@@ -11,6 +11,7 @@ import {
 import { UuidParam } from '../common/uuid';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -31,6 +32,7 @@ import {
 } from './order-events.service';
 import { ListMyOrdersDto } from './dto/list-my-orders.dto';
 import { SetOrderStatusDto } from './dto/set-order-status.dto';
+import { CancelReasonDto } from './dto/cancel-reason.dto';
 import { AssignDriverDto } from './dto/assign-driver.dto';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { SseJwtAuthGuard } from '../common/sse-jwt-auth.guard';
@@ -141,9 +143,10 @@ export class RestaurantOrdersController {
   @ApiBearerAuth()
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
   @ApiParam({ name: 'orderId', schema: { type: 'string', format: 'uuid' } })
-  @ApiOperation({ summary: 'Owner: move one of my restaurant\u2019s orders (accept/start/deliver/complete/cancel)', description: '`status` is a QUERY param validated against the OrderStatus enum (junk → 400 before touching the DB); illegal transitions of a valid status also answer 400. Customer tokens get 403 from RolesGuard; admins pass and rely on the service-side ownership bypass.' })
+  @ApiOperation({ summary: 'Owner: move one of my restaurant\u2019s orders (accept/start/deliver/complete/cancel)', description: '`status` is a QUERY param validated against the OrderStatus enum (junk → 400 before touching the DB); illegal transitions of a valid status also answer 400. Optional JSON body `{reasonCode?, reasonText?}` records a cancel reason (roadmap Phase 20), only legal with status=cancelled. Customer tokens get 403 from RolesGuard; admins pass and rely on the service-side ownership bypass.' })
   @ApiOkResponse({ type: OrderResponse })
-  @ApiError(400, 'Junk status value (enum validation), illegal transition, or a path id that is not a UUID.')
+  @ApiBody({ type: CancelReasonDto, required: false })
+  @ApiError(400, 'Junk status value (enum validation), illegal transition, a reason body on a non-cancel target, or a path id that is not a UUID.')
   @ApiError(401, 'Missing/invalid/expired access token.')
   @ApiError(403, 'Valid token but role is not OWNER (admins bypass).')
   @ApiError(404, 'Unknown restaurant/order, or an order that does not belong to this restaurant.')
@@ -152,12 +155,14 @@ export class RestaurantOrdersController {
     @UuidParam('orderId') orderId: string,
     @CurrentUser() user: any,
     @Query() dto: SetOrderStatusDto,
+    @Body() reason?: CancelReasonDto,
   ) {
     return this.service.setStatusForRestaurant(
       id,
       orderId,
       dto.status,
       { sub: user.sub, role: user.role, email: user.email },
+      reason,
     );
   }
 

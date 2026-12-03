@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, ApiResponse } from '@nestjs/swagger';
-import { OrderStatus } from '../orders/order.entity';
+import { OrderCancelReason, OrderStatus } from '../orders/order.entity';
 import { UserRole } from '../users/user.entity';
 import { PromoDiscountType } from '../promos/promo-code.entity';
 import { PaymentStatus } from '../payments/payment.entity';
@@ -864,6 +864,18 @@ export class OrderResponse {
 
   @ApiProperty({ type: 'string', format: 'date-time', nullable: true })
   cancelledAt: string | null;
+
+  @ApiProperty({
+  enum: OrderCancelReason,
+  enumName: 'OrderCancelReason',
+  nullable: true,
+  description:
+    'Why the order was cancelled (controlled vocabulary, roadmap Phase 20). NULL = no reason was recorded (a bare cancel, or every pre-feature row). Only ever set by a path INTO cancelled; the stale sweep stamps stale_timeout itself. Never changes any money field.',
+  })
+  cancelReasonCode: OrderCancelReason | null;
+
+  @ApiProperty({ type: 'string', nullable: true, maxLength: 255, description: 'Optional free-text detail beside the reason code. Whitespace-only trims to NULL. Erased on account deletion (the code survives).' })
+  cancelReasonText: string | null;
 
   @ApiProperty({ type: 'integer', description: 'Server-computed subtotal in cents (pre-discount).' })
   subtotalCents: number;

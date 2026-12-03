@@ -115,6 +115,9 @@ export class AdminService {
         restaurantId: order.restaurantId,
         restaurantName: order.restaurant?.name ?? null,
         createdAt: order.createdAt,
+        // Cancel reason (roadmap Phase 20): NULL/NULL = nothing recorded.
+        cancelReasonCode: order.cancelReasonCode ?? null,
+        cancelReasonText: order.cancelReasonText ?? null,
       })),
     };
   }

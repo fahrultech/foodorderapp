@@ -57,6 +57,11 @@ function mapOrder(row: Order) {
     contactEmail: row.contactEmail ?? null,
     deliveryAddress: row.deliveryAddress,
     note: row.note ?? null,
+    // Cancel reason (roadmap Phase 20): the code is an order classification
+    // (like status), the text is actor-authored free text shown on the
+    // receipt — both are order data, both ride the allowlisted export.
+    cancelReasonCode: row.cancelReasonCode ?? null,
+    cancelReasonText: row.cancelReasonText ?? null,
     items: (row.items ?? []).map((item) => ({
       id: item.id,
       orderId: item.orderId,
@@ -265,7 +270,7 @@ export class AccountDataService {
       const affectedRestaurantIds = [...new Set(affectedReviewRows.map((review) => review.restaurantId))];
       const anonymized = await orders.update(
         { userId },
-        { customerName: 'Deleted user', contactPhone: '[deleted]', contactEmail: null, deliveryAddress: '[deleted]', note: null },
+        { customerName: 'Deleted user', contactPhone: '[deleted]', contactEmail: null, deliveryAddress: '[deleted]', note: null, cancelReasonText: null },
       );
       await refunds.update({ actingAdminId: userId }, { actingAdminEmail: null });
       const unassignedOrders = await orders.count({

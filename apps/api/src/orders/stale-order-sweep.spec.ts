@@ -1,4 +1,4 @@
-import { Order, OrderStatus } from './order.entity';
+import { Order, OrderCancelReason, OrderStatus } from './order.entity';
 import {
   DEFAULT_STALE_ORDER_BATCH,
   DEFAULT_STALE_ORDER_MINUTES,
@@ -74,6 +74,24 @@ describe('runStaleOrderSweep — selection', () => {
     expect(where.status).toBe(OrderStatus.PENDING);
     // 45 min before NOW
     expect(new Date(cutoffVal).toISOString()).toBe(new Date(NOW.getTime() - 45 * 60_000).toISOString());
+  });
+
+  it('stamps stale_timeout as the machine reason on every swept order', async () => {
+    const stale = mk({ code: 'STALE_R', createdAt: ago(90) });
+    const repo = fakeRepo([stale]);
+    await runStaleOrderSweep(repo as any, { staleMinutes: 45, now: NOW });
+    const saved: Order = repo.save.mock.calls[0][0];
+    expect(saved.status).toBe(OrderStatus.CANCELLED);
+    // Roadmap Phase 20: the machine knows its own reason.
+    expect(saved.cancelReasonCode).toBe(OrderCancelReason.STALE_TIMEOUT);
+  });
+
+  it('never overwrites an already-recorded reason (write-once)', async () => {
+    const stale = mk({ code: 'STALE_W', createdAt: ago(90), cancelReasonCode: OrderCancelReason.OTHER });
+    const repo = fakeRepo([stale]);
+    await runStaleOrderSweep(repo as any, { staleMinutes: 45, now: NOW });
+    const saved: Order = repo.save.mock.calls[0][0];
+    expect(saved.cancelReasonCode).toBe(OrderCancelReason.OTHER);
   });
 
   it('orders candidates oldest-first', async () => {
