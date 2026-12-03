@@ -3,6 +3,90 @@
 Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
+
+## 2026-12-03 19:00 — Session 168 — a11y pass #3 CLOSES the remaining portal surfaces: the driver status ladder is now keyboard-driven (Enter advances, focus SURVIVES each rung, a polite region announces every move), the kitchen board and driver chrome hit the session-83 44px contract, and the dish dialog's hint texts became real accessible descriptions — plus the pass FOUND a live focus-killer class: `disabled` on the focused button drops focus to <body> the moment Enter fires, now `aria-disabled` + the existing busy guard on both ladder surfaces — (Web/Phase 20 evergreen, the item after session 167's tail-stabilization; full e2e 168/168 green x2 fresh-seed, bundle A/B uniform +25 pre-funded whole, API delta-0)
+
+**Built:**
+
+- `apps/web/messages/{en,id}.json` — ONE new Portal key `actionAria`
+  ("{label} for order {code}"), surgical line-inserts (net +1 line each,
+  duplicate-key-veto re-parse passed). Every name below rides existing keys:
+  the announcement idiom reuses the dashboard's `announceMoved` + `word*`
+  set (zero further catalog churn).
+- `apps/web/app/driver/page.tsx` — dashboard-parity a11y on the ladder:
+  STATUS_CAP map; an always-mounted sr-only polite region
+  (`data-testid="driver-live-region"`) fed BOTH by the own-action advance
+  success path and by a snapshot diff inside `fetchOrders` (external
+  status moves that arrive over the WS feed now announce, mirroring
+  session 78's inbox doctrine — the first load never announces); every
+  card is a labelled group ("Order CODE, delivering", the `groupAria`
+  idiom); action buttons carry `actionAria` accessible names so tabbing
+  five cards no longer reads "Start delivery" five times; the pill and
+  Refresh controls got `inline-flex min-h-11` (44px contract); the
+  busy-cycle `disabled={busyOrderId !== null}` became `aria-disabled` +
+  `aria-disabled:` styling classes — the focus-killer fix, double-submit
+  stays blocked by the advance() guard and the server CAS.
+- `apps/web/app/dashboard/kitchen/page.tsx` — same trio on the board:
+  pill/refresh/select `min-h-11`, cards labelled groups, lane actions
+  `actionAria`-named, busy buttons `aria-disabled` (same class).
+- `apps/web/components/PortalTabs.tsx` — nav chips `inline-flex min-h-11
+  items-center`: the section switcher on EVERY portal page now clears 44px.
+- `apps/web/components/MenuItemForm.tsx` — hint wiring only: the units
+  input is described by the stock toggle hint, the URL input by the
+  save-first hint in CREATE mode (attribute absent in edit, no dangling
+  reference), the file picker by the format hint (ids `mi-stock-hint`,
+  `mi-image-url-hint`, `mi-image-file-hint`).
+- `e2e/tests/portal-a11y.spec.ts` +3 specs (5->8) — kitchen 44px boxes
+  measured via boundingBox on five controls + per-order action name +
+  group label; driver ladder E2E: real Enter key presses walk
+  preparing->delivering->completed asserting exact announcement strings,
+  `toBeFocused` carried ACROSS the rung repaint (this pin caught the
+  disabled focus-killer class), final rung removal; dialog descriptions
+  both modes incl. the negative dangling-reference pin. Driver id comes
+  from the driver JWT's `sub` — no new API surface.
+- `docs/PERFORMANCE.md` — bundle table pre-funded uniform +25 on ALL
+  seven rows (session-138/140 rule for catalog + shared-chain edits).
+
+**Verified:**
+
+- IN-PATH A/B (the honest one): stash push -u -> clean build -> --print ->
+  pop -> rebuild -> --print measured UNIFORM +25 B on all seven budget
+  routes (the diff is exactly +25 on every row); the adopted table reads
+  margin +56..+58 B locally — session-141's phantom band.
+- `next build` green; full e2e 168/168 (165->168) GREEN x2 on fresh seed
+  each (6.2/6.1 min, Playwright booting both apps itself) and the
+  fixture-timing gate OK (31 labels, 20 prior runs merged).
+- First portal-a11y run before the fix: 7/8 — the `toBeFocused` pin failed
+  with "Received: inactive", proving the focus-killer class was REAL in
+  the product, not a harness artifact; after the aria-disabled fix the
+  same tree reads 8/8, and no other spec depended on those buttons'
+  disabled state (grep zero hits).
+- API untouched: `nest build` clean, jest 122 suites / 1876 tests —
+  EXACTLY the session-167 pin, delta 0. No entity/migration touched ->
+  the CI drift gate is N-A; no endpoint touched -> no live curl smoke
+  beyond the e2e suite exercising the assign-driver + status PATCHes
+  against the real API.
+- Message inserts: strict re-parse with object_pairs_hook duplicate-key
+  veto passed; `git diff --numstat` shows exactly 1/0 per file; EN/ID ICU
+  token sets of the new key match ({label},{code}); no new string
+  collides with an existing spec-pinned substring ("for order" appears in
+  owner-reviews' announce text only, a live-region pin, not a role-name
+  match — full suite confirms).
+- Sanitizer scan: every added diff line + all touched files codepoint-checked
+  for U+2026 / asterisk-mask / backslash-u sequences — zero hits (the one
+  U+2026 in MenuItemForm is the pre-existing placeholder, byte-identical
+  to HEAD). `git diff --check` clean.
+
+**Left for next sessions:**
+
+- Watch the next CI runs: the uniform +25 adoption is locally-measured
+  (session-141 band); a few-byte CI re-measure is one documented re-adopt.
+- The dashboard inbox action buttons still use the `disabled` busy pattern
+  (same focus-killer class, out of this item's three named surfaces) —
+  next portal a11y increment can convert them + add a focus-carries pin.
+- 320px phone-viewport pass on kitchen/driver chrome remains from
+  session 83's carry-over list.
+---
 ## 2026-12-03 17:25 — Session 167 — the tail receipt/rt/offline flake class is CLOSED AT THE MECHANISM: the default 30/min `orders` bucket was leaking into the suite through TWO boot sites, and both now carry `RATE_LIMIT_ORDERS_MAX=100` — (1) the playwright webServer command (the session-136 payments-bucket precedent, extended) and (2) the NEWLY-DISCOVERED second boot point: `zz-receipt-offline.spec.ts` SIGTERMs the config-booted API mid-suite and re-spawns one with a hardcoded env block that had silently drifted (no orders raise), so every spec sorting after it — zz-restaurant-eta, zz-tracking-polish, both run-234 members — rode the DEFAULT bucket even once the config was fixed; a new CI-wired guard test (`e2e/boot-env-contract.test.mjs`) pins the two blocks byte-equal (negative-control proven) — mechanism reproduced deterministically (tightened bucket=10 arm: 5 failed/10 passed with the exact RATE_LIMITED bucket:orders envelope; contract arm: 15/15 green, zero 429s), tail density measured at 25 orders-bucket calls in one sliding 60s (83 pct of the prod default), CI-shape full suite 165/165 green x2 fresh-seed with the post-restart API env verified live via /proc, jest 122/1876 delta-0
 
 **Built:**

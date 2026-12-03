@@ -1247,9 +1247,20 @@
   165/165 green x2 fresh-seed + timing gate OK, restart env verified live
   via /proc, jest 122/1876 delta-0. Confirmation window: next CI runs
   235+ expected green.
-- [ ] UX: a11y pass #3 on the remaining portal surfaces (driver status
+- [x] UX: a11y pass #3 on the remaining portal surfaces (driver status
   ladder keyboard flow, kitchen board touch targets under the session-83
   44px contract, menu dialog label wiring) mirroring portal-a11y pins.
+  ✅ 2026-12-03 session 168: driver ladder is keyboard-driven — Enter
+  advances preparing->delivering->completed with focus CARRIED across each
+  rung repaint (caught+fixed the `disabled` focus-killer class: busy buttons
+  are now `aria-disabled` + the advance guard), a polite
+  `driver-live-region` mirrors own-action AND feed-driven moves reusing the
+  dashboard's `announceMoved`/`word*` keys; cards are labelled groups,
+  actions named `{label} for order {code}` (one new `actionAria` key x2);
+  kitchen pill/refresh/switcher + PortalTabs + driver chrome all >= 44px;
+  dish-dialog hints wired as accessible descriptions both modes (units,
+  image URL, image file; no dangling ref in edit). e2e 165->168 green x2
+  fresh-seed, in-path A/B uniform +25 pre-funded whole, jest delta-0.
 - [ ] Perf: statement-budget audit of `GET /orders/:id` (receipt detail)
   — rides eager relations today; apply the session-144/146
   `loadEagerRelations:false` / QB idiom wherever the response template

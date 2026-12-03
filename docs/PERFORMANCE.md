@@ -716,13 +716,20 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 136153 |
-| `/restaurants/[id]` | 139227 |
-| `/cart` | 139691 |
-| `/checkout` | 142718 |
-| `/map` | 137393 |
-| `/orders/[id]` | 165522 |
-| `/orders/my` | 146201 |
+| `/` | 136178 |
+| `/restaurants/[id]` | 139252 |
+| `/cart` | 139716 |
+| `/checkout` | 142743 |
+| `/map` | 137418 |
+| `/orders/[id]` | 165547 |
+| `/orders/my` | 146226 |
+
+Session-168 adoption (a11y pass #3 — driver/kitchen/portal-tabs/menu-dialog):
+IN-PATH stash/pop A/B measured a UNIFORM +25 B on all seven routes (1 key x2
+locales `Portal.actionAria` + the PortalTabs/driver/kitchen/MenuItemForm
+edits riding the shared chain — session-132/138 class, pre-funded whole).
+Adopted rows = prior CI-measured rows +25; a CI re-measure of a few bytes is
+one documented re-adopt cycle.
 
 Session-166 adoption (cancel-reason composer): IN-PATH stash/pop A/B measured
 a UNIFORM +134 B on all seven routes (the 15-key `CancelReason` catalog +
