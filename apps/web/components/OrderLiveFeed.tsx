@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useTranslations } from 'next-intl';
-import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS } from '@/lib/live-sync';
+import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS, ETA_REFRESH_INTERVAL_MS } from '@/lib/live-sync';
 import { useOrderFeed } from '@/lib/use-order-feed';
 import { isTerminalOrderStatus, type FeedEventPayload } from '@/lib/ws-feed';
 
@@ -103,6 +103,28 @@ export default function OrderLiveFeed({
     };
   }, [enabled, wsUp, router]);
 
+  // Phase 21 UX audit (session 173) — countdown FRESHNESS under the push
+  // transport. The delivery embed's `remainingMinutes` is server-derived and
+  // true only at READ time; while the WS is up, a `delivering` order emits no
+  // events until it COMPLETES, so the flip above is the LAST time the page
+  // revalidates — the minute number would silently age upward forever (the
+  // promise inflates with every real minute). A slow tick revalidates a
+  // signed-in, VISIBLE, delivering page regardless of transport (60s = the
+  // value's one-minute granularity; the server recomputes per fetch). Guests
+  // keep the point-in-time snapshot + reloadHint (pre-existing contract), and
+  // non-delivering statuses never spend a request on an absent card. The
+  // `data-eta-tick-sec` attribute makes the ARM observable — the e2e pins it
+  // armed iff signed-in + delivering and absent on every other shape.
+  const etaTicking = enabled && orderStatus === 'delivering';
+  useEffect(() => {
+    if (!etaTicking) return;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      router.refresh();
+    }, ETA_REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [etaTicking, router]);
+
   if (terminal) {
     // No transport UI once the order is final, but the polite region STAYS
     // mounted so the last transition (final one to completed) was announced.
@@ -134,6 +156,7 @@ export default function OrderLiveFeed({
       <span
         role="status"
         data-feed-transport={transport}
+        data-eta-tick-sec={etaTicking ? ETA_REFRESH_INTERVAL_MS / 1000 : undefined}
         className="flex items-center gap-1.5 text-xs font-semibold text-stone-400"
       >
         <span

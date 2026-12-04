@@ -721,8 +721,17 @@ their split decisions separately.
 | `/cart` | 139803 |
 | `/checkout` | 142830 |
 | `/map` | 137505 |
-| `/orders/[id]` | 165791 |
+| `/orders/[id]` | 165850 |
 | `/orders/my` | 146332 |
+
+Session-173 adoption (tracking-page delivery ETA tick): IN-PATH stash/pop A/B
+measured +59 B PAGE-LOCAL on `/orders/[id]` (OrderLiveFeed tick effect + the
+`data-eta-tick-sec` attribute + live-sync constant folding into the receipt
+route's own chunk) and BYTE-IDENTICAL sums on the other six routes — the new
+`ETA_REFRESH_INTERVAL_MS` export adds no bytes to chunks that never reference
+it, so no uniform class this session. Adopted row = prior CI-measured row
++59 (session-149/159/172 doctrine); a CI re-measure of a few bytes is one
+documented re-adopt cycle if it lands.
 
 Session-172 adoption (customer-side cancel reason): IN-PATH stash/pop A/B
 measured a UNIFORM +87 B on all seven routes (`CancelReason.shownLabel`

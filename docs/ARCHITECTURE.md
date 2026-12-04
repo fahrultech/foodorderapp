@@ -98,6 +98,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   the SSR card gates on the same wire truth, so a status flip surfaces
   via the live feed's router.refresh with zero client-chunk growth.
   Only the driver's FIRST name token ever leaves the API on this surface.
+  Freshness (Phase 21 UX audit, session 173): the minute number is true
+  ONLY AT READ TIME, and while the WS is up a `delivering` order emits no
+  further event until it COMPLETES — so `OrderLiveFeed` revalidates a
+  signed-in, visible, delivering page on a slow `ETA_REFRESH_INTERVAL_MS`
+  tick (60s = the value's one-minute granularity) regardless of transport,
+  the armed state being observable as `data-eta-tick-sec` on the feed pill.
+  The flip frame itself is an ATOMIC RSC swap (no client fetch, so no
+  skeleton window exists; the polite live region announces the move), and
+  guests stay a point-in-time snapshot + reloadHint by design.
 - **The receipt route map plots coordinate truth only** (session 159, two-pin
   pass session 160, `components/OrderRouteMap(.View).tsx`): the tracking
   page's compact read-only Leaflet card reads the restaurant's nullable

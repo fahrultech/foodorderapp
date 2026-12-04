@@ -158,7 +158,17 @@ export default function ReceiptBody({
             `delivery` ONLY on this read and ONLY while `delivering`, so the
             gate here mirrors the wire contract; router.refresh() from the
             live-feed island above re-runs the server fetch, so a status
-            flip to `delivering` surfaces this card without a manual reload. */}
+            flip to `delivering` surfaces this card without a manual reload.
+            Phase 21 UX audit (session 173) — flip-frame verdict: the flip
+            arrives as an ATOMIC RSC swap (no client fetch of its own, so no
+            in-between frame exists to skeleton), and the transition is
+            already mirrored into OrderLiveFeed's polite live region; that
+            island's ETA tick now keeps the server-derived minute number
+            fresh while the page stays open under a healthy WS. Shapes
+            pinned e2e (zz-delivery-states): no-estimate degrade renders
+            `deliveryEtaUnknown`, a driver-less delivering order keeps ONE
+            honest line (never a fabricated name), `remainingMinutes: 0`
+            renders the arriving-soon copy ladder only. */}
         {order.status === 'delivering' && order.delivery && (
           <div
             className="mt-4 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm"

@@ -16,6 +16,19 @@ export const POLL_INTERVAL_MS = 10_000;
 export const PUSH_SYNC_DEBOUNCE_MS = 400;
 
 /**
+ * Revalidation cadence for the tracking page's delivery countdown (Phase 21
+ * UX audit, session 173). The receipt's `delivery.remainingMinutes` is
+ * server-derived and true ONLY AT READ TIME; while the WS feed is up, a
+ * `delivering` order emits no further events until it COMPLETES, so the
+ * displayed minute number would silently age upward forever (the promise
+ * inflates with every real minute). A signed-in customer watching a
+ * delivering order therefore revalidates on this slow tick regardless of
+ * transport. 60s matches the value's one-minute granularity — a minute-
+ * resolution number does not need 10s traffic to stay honest.
+ */
+export const ETA_REFRESH_INTERVAL_MS = 60_000;
+
+/**
  * Push-channel liveness budget. The API stream emits a `ping` every 15s
  * (ORDER_STREAM_HEARTBEAT_MS in apps/api/src/orders/order-events.service.ts);
  * two missed intervals mean the connection is a zombie (a proxy quietly ate
