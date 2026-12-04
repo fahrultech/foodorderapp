@@ -4,6 +4,70 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-04 13:20 — Session 170 — `GET /orders/:id/next-statuses` now answers the status-flow probe with ONE SQL statement — the eager DISTINCT-ids probe + IN-batch pair is gone (repo findOne with `loadEagerRelations:false` + an isUuid guard), measured live OLD-vs-NEW on one scratch DB with byte-identical `{next:[...]}` bodies across all four reachable statuses, and pinned in-process by 4 new spec cases — (API/Phase 21 #1; jest 122 suites/1880 tests (+4), live smoke 29/29, no web/entity/migration changes)
+
+**Built:**
+
+- `apps/api/src/orders/orders.service.ts` — `nextStatuses(id)` no longer
+  delegates to the shared eager `findOne` (which hydrates items +
+  restaurant for a response that reads ONE column). New shape:
+  `isUuid` guard first (malformed id 404s BEFORE any read — zero
+  statements), then `this.orders.findOne({ where: { id },
+  loadEagerRelations: false })` — the standing session-146 opt-out idiom
+  (plain single SELECT; explicit `relations` would survive opt-out, none
+  requested) — and `STATUS_FLOW[row.status]` returned. Unknown ids keep
+  the exact same `NotFoundException('Order not found')`; the controller
+  `ParseUUIDPipe` keeps the 400 ahead of the service. Return type pinned
+  to `Promise<OrderStatus[]>`.
+- `apps/api/src/orders/orders-ownership.spec.ts` — new describe
+  "single-statement status read" with a `flowRepo` fake whose
+  `createQueryBuilder` THROWS (the QB receipt read must not be touched)
+  and whose `findOne` records call shapes: (1) exactly one call with the
+  exact `{where, loadEagerRelations:false}` object — a regressed
+  `relations: {...}` fails the deep-equality pin; (2) every STATUS_FLOW
+  arm (confirmed/preparing/delivering + the two terminal empties)
+  answers from that same one read; (3) unknown id = canonical 404 after
+  exactly one read; (4) malformed id = 404 BEFORE any read (zero calls).
+- Docs: `docs/PERFORMANCE.md` receipt-budget section extended with the
+  flip outcome; `docs/ARCHITECTURE.md` order-reads bullet closes its
+  forward-looking sentence (next-statuses is now the documented opt-out
+  case); `docs/ROADMAP.md` Phase 21 #1 ticked.
+
+**Verified:**
+
+- `nest build` clean; FULL jest **122 suites / 1880 tests** green
+  (baseline session 169: 122/1876 — delta +4, the new pins; suite count
+  unchanged).
+- LIVE OLD-vs-NEW A/B (the roadmap's query-logger recipe): one
+  36-migration from-empty scratch DB, `log_statement='all'` set BEFORE
+  any connect (postgres role), HEAD dist and new dist booted
+  SEQUENTIALLY on :4131 against the SAME seeded rows, RUN-UNIQUE MARK
+  probes bracketing each leg, marker lines excluded, per-arm counts
+  parsed in python from the PG log tail: **pending/preparing/completed/
+  cancelled legs 2 -> 1 statements each** (OLD measured the eager pair
+  EXACT-2, NEW EXACT-1), unknown uuid 404 = 1 statement both arms,
+  malformed uuid 400 = **ZERO** statements both arms. All twelve response
+  bodies byte-identical across arms (plain equality, no normalizer
+  needed — the payload carries no timestamps). Smoke 29/29 PASS.
+- Sanitizer scan on all added lines (service + spec + 4 docs files):
+  zero U+2026, zero asterisk-mask sequences, zero backslash-u escapes;
+  the single U+2026 found in the spec file is a pre-existing HEAD comment
+  line, byte-identical in `git show HEAD` (not in any diff hunk).
+  `git diff --check` clean. Drift gate N/A — no entity or migration
+  touched; DriftCheck file count 0 in src and dist.
+
+**Left for next:**
+
+- Phase 21 #2: make the session-169/170 statement budgets MECHANICAL
+  (in-process query counter around the real DataSource) — this session's
+  opt-out shape pin catches the regression class it guards, but a real
+  harness would catch ANY new per-request statement, not just the known
+  shapes.
+- Phase 21 #3: customer-side cancel-reason display (receipt/tracking/
+  history + confirmation email), no new API surface.
+
+---
+
 ## 2026-12-03 20:50 — Session 169 — receipt-detail statement budget: `GET /orders/:id` (and every rider — `rt` link, buy-again) now hydrates the ladder read in EXACTLY ONE SQL statement via a QueryBuilder join instead of the eager-riding repo `findOne`, measured live OLD-vs-NEW on one scratch DB with byte-identical responses — (API/Phase 20 last item; the audit FOUND the roadmap's premise needed a correction: the receipt template DOES embed items, so the joins are load-bearing and the flip idiom is not `loadEagerRelations:false`-opt-out but the QB single-join; full e2e 168/168 green x2 fresh-seed, jest 122/1876 delta-0, web delta-0)
 
 **Built:**

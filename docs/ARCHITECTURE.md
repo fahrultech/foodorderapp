@@ -219,8 +219,9 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   the ladder read costs ONE statement instead of the DISTINCT-ids probe +
   IN-batch fetch pair (denied rungs and the malformed-id 404 — which now
   reads nothing — included). `next-statuses`, whose template is
-  status-only, still hydrates through the eager read today (Phase 21
-  carries the projection flip).
+  status-only, opts the eager relations OUT entirely (session 170):
+  `repo.findOne({where, loadEagerRelations:false})` — ONE plain SELECT,
+  measured live, never the eager pair or the receipt QB join.
 - **Public browse routes publish server-derived SEO metadata** — each
   `/restaurants/:id` response uses the canonical restaurant row for its title,
   description, canonical URL, Open Graph card, and Twitter card. Missing

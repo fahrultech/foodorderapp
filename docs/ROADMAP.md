@@ -1282,12 +1282,16 @@
 
 ## Phase 21 — Receipt-path speed, mechanical pins & customer depth (opened 2026-12-03, Phase 20 exhausted; from the Perf / Test / Product / UX / Ops evergreen loops)
 
-- [ ] Perf: flip `GET /orders/:id/next-statuses` off the eager hydration —
+- [x] Perf: flip `GET /orders/:id/next-statuses` off the eager hydration —
   session 169's audit found `nextStatuses(id)` still loads the FULL order
   (items + restaurant, via `this.findOne`) to read ONE column (`status`).
   Apply the standing `loadEagerRelations:false` rule (or a status-only
   projection); verify with the query-logger recipe: the route must drop
   2->1 statements and the response stay `{next:[...]}` byte-identical.
+  (2026-12-04, session 170; opt-out repo findOne + isUuid guard, 4 in-process
+  pins, live OLD-vs-NEW A/B on a 36-migration scratch DB: 2->1 on all four
+  status legs, 0 statements on malformed, byte-identical bodies; jest
+  122/1880 +4)
 - [ ] Test: make the session-169 statement budgets MECHANICAL — the receipt
   QB-single-join and next-statuses flips were proven by a manual live A/B;
   add an in-process statement-count harness (query counter around the real

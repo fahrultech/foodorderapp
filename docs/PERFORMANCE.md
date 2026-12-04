@@ -1382,9 +1382,12 @@ keeps the canonical envelope. `EXPLAIN (ANALYZE, BUFFERS)` of the
 captured SQL: old = nested-loop + two PK probes across two round trips;
 new = one nested loop, `orders` PK index scan + `restaurants` PK +
 `IDX_order_items_orderId`, 6 shared buffers, no new scan class — the
-win is the eliminated round trip, not the plan. The `next-statuses`
-route still rides eager hydration for a status-only template —
-Phase 21 carries that flip.
+win is the eliminated round trip, not the plan. The `next-statuses` flip
+landed in session 170 (Phase 21 #1, same rig): the status-only template
+now reads through `repo.findOne({where, loadEagerRelations:false})` —
+measured 2 -> 1 statements on every reachable-status leg with
+byte-identical `{next:[...]}` bodies; malformed ids still 400 with ZERO
+statements, unknown ids keep the canonical 404 at one read.
 
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
