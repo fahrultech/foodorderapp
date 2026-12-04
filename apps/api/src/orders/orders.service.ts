@@ -1390,8 +1390,24 @@ export class OrdersService {
     return saved;
   }
 
-  nextStatuses(id: string) {
-    return this.findOne(id).then((o) => STATUS_FLOW[o.status]);
+  /**
+   * Status-flow probe (Phase 21 perf flip, session-169 audit): the response
+   * is `{next:[...]}` derived from ONE column, so this read must not hydrate
+   * items/restaurant. The shared `findOne` above pays the eager DISTINCT-ids
+   * probe + IN-batch PAIR (session-146 probe truth: bare repo findOne on the
+   * eager entity = 2 statements); `loadEagerRelations:false` answers a plain
+   * single SELECT. The isUuid guard keeps the malformed-id 404 BEFORE any
+   * read (zero statements), and unknown ids still throw the same
+   * NotFoundException `findOne` threw — the 400/404 bodies are unchanged.
+   */
+  async nextStatuses(id: string): Promise<OrderStatus[]> {
+    if (!isUuid(id)) throw new NotFoundException('Order not found');
+    const row = await this.orders.findOne({
+      where: { id },
+      loadEagerRelations: false,
+    });
+    if (!row) throw new NotFoundException('Order not found');
+    return STATUS_FLOW[row.status];
   }
 
   /**

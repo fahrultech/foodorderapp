@@ -356,3 +356,64 @@ describe('OrdersService.findOneForViewer — delivery embed', () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Phase 21 perf flip (#1, session-169 audit): the `GET /orders/:id/next-statuses`
+ * read must be ONE statement — the response embeds no items/restaurant, so the
+ * standing `loadEagerRelations:false` rule applies (repo findOne on the eager
+ * entity without the opt-out pays the DISTINCT-ids probe + IN-batch pair).
+ * These pins fail in-process if the read regresses to `this.findOne` (the
+ * relations-carrying shape) or grows any extra per-request read; the live
+ * 2->1 statement drop is proven by the scratch query-logger smoke.
+ */
+function flowRepo(order: Partial<Order> | null) {
+  const findOne = jest.fn(async () => (order ? { ...order } : null));
+  const createQueryBuilder = jest.fn(() => {
+    throw new Error('nextStatuses must not touch the QB receipt read');
+  });
+  const repo = { findOne, createQueryBuilder } as unknown as Repository<Order>;
+  const noop = {} as any;
+  return { svc: new OrdersService(repo, noop, noop, noop, noop, noop), findOne };
+}
+
+describe('OrdersService.nextStatuses — single-statement status read', () => {
+  it('reads via ONE opt-out findOne: no relations requested, no QB touched', async () => {
+    const { svc, findOne } = flowRepo(owned({ status: OrderStatus.PENDING }));
+    const next = await svc.nextStatuses(ORDER_ID);
+    expect(next).toEqual([OrderStatus.CONFIRMED, OrderStatus.CANCELLED]);
+    expect(findOne).toHaveBeenCalledTimes(1);
+    // Exact-shape pin: a regressed `relations: {...}` (or a drop of the
+    // opt-out flag) changes the emitted SQL to the eager pair.
+    expect(findOne).toHaveBeenCalledWith({
+      where: { id: ORDER_ID },
+      loadEagerRelations: false,
+    });
+  });
+
+  it('every flow arm answers from the same one read (terminal arms empty)', async () => {
+    const arms: Array<[OrderStatus, OrderStatus[]]> = [
+      [OrderStatus.CONFIRMED, [OrderStatus.PREPARING, OrderStatus.CANCELLED]],
+      [OrderStatus.PREPARING, [OrderStatus.DELIVERING, OrderStatus.CANCELLED]],
+      [OrderStatus.DELIVERING, [OrderStatus.COMPLETED]],
+      [OrderStatus.COMPLETED, []],
+      [OrderStatus.CANCELLED, []],
+    ];
+    for (const [status, expected] of arms) {
+      const { svc, findOne } = flowRepo(owned({ status }));
+      await expect(svc.nextStatuses(ORDER_ID)).resolves.toEqual(expected);
+      expect(findOne).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('unknown ids keep the canonical 404 after exactly one read', async () => {
+    const { svc, findOne } = flowRepo(null);
+    await expect(svc.nextStatuses(ORDER_ID)).rejects.toThrow(NotFoundException);
+    expect(findOne).toHaveBeenCalledTimes(1);
+  });
+
+  it('malformed ids 404 BEFORE any read is issued', async () => {
+    const { svc, findOne } = flowRepo(owned());
+    await expect(svc.nextStatuses('not-a-uuid')).rejects.toThrow(NotFoundException);
+    expect(findOne).not.toHaveBeenCalled();
+  });
+});
