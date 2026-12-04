@@ -48,13 +48,19 @@ never will — destructive traffic stays in its own scenario (below).
   no-cache` (e.g. `HTTP_CACHE_TTL_SEC=0` turns both cache arms off).
 
 - `ops/load-test-write.js` — the WRITE LADDER over the cached+compressed
-  stack (session 121, Phase 12): anonymous cache-whitelisted browse GET ->
-  signup -> order create -> payment intent -> capture -> receipt. Contracts:
+  stack (session 121, Phase 12; read ladder completed session 174, Phase 21
+  #5): anonymous cache-whitelisted browse GET ->
+  signup -> order create -> payment intent -> capture -> receipt GET +
+  next-statuses probe + buy-again-plan revalidation (7 requests per
+  iteration, the full post-checkout read family the real client makes).
+  Contracts:
   ZERO 429s (any throttled response aborts the run, naming the bucket), and
   under `CACHE_ARM=on` (default) every browse response must prove the
   strong ETag + `Cache-Control: public` + the both-sides-of-1024B gzip
   threshold (>= decoded -> `Content-Encoding: gzip` + numeric encoded
-  Content-Length; < -> byte-transparent identity). `CACHE_ARM=off` pairs
+  Content-Length; < -> byte-transparent identity). Each read leg also pins
+  NOT-cache-marked (the whitelist family stays exactly the three public
+  browse templates). `CACHE_ARM=off` pairs
   with an `HTTP_CACHE_TTL_SEC=0` boot for the control arm. Creates real
   rows: same isolated-rig rule as the auth scenario. This profile caught
   the `orders.code` birthday-collision 500 — see "Write ladder under the
@@ -1436,6 +1442,63 @@ service container exporting `DATABASE_URL` — CI can never go vacuously
 green. The gate was NEGATIVE-TESTED live: injecting the old eager shape
 into `loadReceiptRow` turned the four receipt budget pins red (4/10
 fail), and the reverted tree reads 10/10 again.
+
+## Write ladder gains the post-checkout READ legs — December 4, 2026 (session 174)
+
+Phase 21 #5: the ladder rode create -> intent -> capture -> receipt only —
+the other two reads a real client makes per order (the public
+`next-statuses` probe, the bearer `buy-again-plan` revalidation) never
+appeared under load, so the session-169/170 statement collapse on exactly
+those surfaces had no load-side regression net: a flip back to eager
+hydration would have stayed invisible to the scheduled gate.
+`ops/load-test-write.js` now drives the full SEVEN-request ladder; the
+paths and the response-shape predicates live in ONE source
+(`ops/load-test.lib.mjs`: `postCheckoutReadPaths`, `nextStatusesOk`,
+`buyAgainPlanOk`) pinned by `ops/load-test.contract.test.mjs` on the CI
+api job — ordered triple, no query strings, `confirmed` membership on a
+fresh pending order, and for the plan: id echo, `lines + skipped ==
+ordered` coverage (never a silent drop), integer cents everywhere and
+`priceDriftCents == planned - snapshot`. A `read_ms` trend separates the
+read aggregate from `write_ms`.
+
+Per-leg budget proof on the rig (scratch DB, `log_statement='all'` ALTERed
+BEFORE boot, 15 sequential single-client GETs per leg between run-unique
+MARK windows so the window IS the leg cost):
+
+| read leg | stmts in window | stmt/req |
+|---|---:|---:|
+| receipt GET (bearer) | 15 | **1.00** |
+| next-statuses GET (public) | 15 | **1.00** |
+| buy-again-plan GET (bearer) | 45 | **3.00** |
+
+The 1/1/3 the session-169/170 in-process pins promise, measured on the
+live driver. Load arm (shipped defaults, TTL 15 + gzip >= 1024, plateau
+5 VUs, 2m20s):
+
+| run | legs/iter | Iters | Requests | Logged stmts | stmt/req | stmt/iter |
+|---|---:|---:|---:|---:|---:|---:|
+| session 121 (historical) | 5 | 506 | 2,536 | 18,021 | 7.11 | 35.61 |
+| **session 174 (current)** | 7 | 494 | 3,464 | 16,110 | **4.65** | **32.61** |
+
+Honest reading: requests/iteration grew 40% while stmt/req FELL 7.11 ->
+4.65 — and the absolute per-iteration cost dropped (35.6 -> 32.6) despite
+the two new legs costing 5 statements each — the session-144/146
+eager-count folds and the 169/170 read collapses now dominate what the
+ladder writes and reads. The window carried ZERO background snapshot
+ticks (2m20s < the 300 s writer interval), so no reconciliation applies.
+Run-shape arithmetic closed: 494 x 7 + 1 bootstrap + 5 signups = 3,464
+requests exactly; 0 429s (abort contract), 100% checks, 0 failed
+requests; the post-run DB cross-check inside the marker-window timestamps
+was EXACT: 494 new orders, each with exactly one `succeeded` payment,
+0 orphans, 0 error-level lines in the scratch API log. Per-leg latency:
+`read_ms` avg 4.32 ms / p95 9.90 ms — the three reads together cost ~1/9
+of one write leg (`write_ms` avg 38.1 ms); `browse_ms` avg 2.30 ms held
+its cached-arm level. The scheduled gate itself re-ran GREEN over the new
+shape: `ops/perf-check.sh` smoke arm 29 iters / 205 requests
+(29x7+1+1 — the request-count arithmetic doubles as a legs-per-iteration
+pin), p95 20.1 ms, crosscheck 29/29/0. App source untouched — the
+statement budgets themselves remain pinned by session 171's in-process
+mechanical gate; this section is what rides them under load.
 
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 

@@ -1334,12 +1334,23 @@
   page revalidating; driver-less and the full degraded copy ladder pinned
   e2e (live ladder + session-141 offline restore); full e2e 172/172 x2,
   bundle +59 B page-local adopted)
-- [ ] Ops: k6 receipt-ladder leg on the write ladder — the profile drives
+- [x] Ops: k6 receipt-ladder leg on the write ladder — the profile drives
   create/pay/status but never the POST-checkout reads the real client
   makes every order (receipt GET, next-statuses, buy-again); add the read
   legs to `ops/load-test-write.js` and record the new stmt/req baseline
   (the session-169 collapse means receipt reads should now ride at ~1
   statement/req under load).
+  ✅ 2026-12-04 session 174: ladder is now 7 requests/iter (receipt +
+  next-statuses + buy-again legs, paths/predicates ONE lib source pinned
+  by the ops contract test incl. integer-cents + coverage + drift-identity
+  negatives); query-logger proves the per-leg budgets EXACT on the live
+  rig (1.00/1.00/3.00 stmt/req over 15-GET windows) and the load arm
+  lands 16,110 stmts / 3,464 reqs = 4.65 stmt/req vs 7.11 on the old
+  5-leg arm — reads added while per-iter cost FELL (35.6 -> 32.6).
+  Cross-check exact 494/494/0, zero 429s, zero 5xx; perf-check.sh smoke
+  re-ran GREEN over the new shape (29 iters = 205 reqs exactly);
+  PERFORMANCE.md gained the new section + Run-it update; app source
+  untouched (ops/docs only).
 - [ ] Test: error-envelope completeness sweep for the GET surfaces — every
   404/400/429 the receipt family answers must be byte-canonical (session
   169 proved it for the ladder; extend the CANONICAL_404/400 pin matrix

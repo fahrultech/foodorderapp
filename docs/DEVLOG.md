@@ -4,6 +4,79 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-04 20:09 — Session 174 — the k6 write ladder now drives the FULL post-checkout read family (receipt GET + next-statuses probe + buy-again-plan revalidation) on every iteration, so the session-169/170 statement collapse on those surfaces finally rides under load — new baseline 4.65 stmt/req on the 7-request arm (was 7.11 on the 5-request arm), with the 1/1/3 per-leg budgets proven EXACT on the live driver via query-logger windows — (Ops/Phase 21 #5; scheduled gate re-ran GREEN over the new shape; ops node:test suites all green; API/web app source untouched — jest stays session 172's 123 suites/1899 tests)
+
+**Built:**
+
+- `ops/load-test.lib.mjs` — ONE source for the new rungs:
+  `postCheckoutReadPaths(orderId)` (ordered triple receipt -> next-statuses
+  -> buy-again), `nextStatusesOk` (fresh-pending contract is MEMBERSHIP —
+  `confirmed` must ride, session-145 machine; array-of-strings + non-empty,
+  never a length pin so the machine can still evolve), `buyAgainPlanOk`
+  (id echo + `lines + skipped == ordered` coverage — a silently dropped
+  line reddens — INTEGER cents on all four money fields + the documented
+  `priceDriftCents == planned - snapshot` subtraction identity). Write-
+  profile comment records the iteration is now 7 requests.
+- `ops/load-test-write.js` — legs 5 and 6 added to the ladder (paths
+  destructured from the lib helper so the measured surface can never drift
+  from the documented one); next-statuses rides PUBLIC (no bearer — the
+  shipped route contract), buy-again on the owner bearer rung; every leg
+  guardThrottled (the zero-429 abort now covers the reads too) and carries
+  a NOT-cache-marked check (the whitelist family stays exactly the three
+  public browse templates). New `read_ms` trend separates the read
+  aggregate from `write_ms`; the receipt leg now also feeds it.
+- `ops/load-test.contract.test.mjs` — the pins CI runs: exact ordered
+  triple (no query strings, `/orders/` family), determinism, and the two
+  predicates with good/bad fixture matrices (8 negatives for the plan:
+  independent drift value, foreign id, coverage mismatch, float cents,
+  string units, missing arrays, null inputs; 6 for the ladder shape).
+- `ops/perf-check.sh` + `docs/PERFORMANCE.md` "Run it" — ladder
+  descriptions updated to the 7-request shape.
+
+**Verified:**
+
+- Per-leg statement budgets on the live rig (scratch DB,
+  `log_statement='all'` ALTERed before boot, 15 sequential single-client
+  GETs per leg between run-unique MARK windows): receipt 15 stmts =
+  **1.00/req**, next-statuses 15 = **1.00/req**, buy-again 45 =
+  **3.00/req** — exactly the 1/1/3 the in-process pins promise, on the
+  real driver.
+- LOAD arm (shipped defaults TTL 15 + gzip, plateau 5 VUs, 2m20s):
+  494 iterations / 3,464 requests = 494x7+1+1 arithmetic CLOSED, 0 429s,
+  100% checks, 0 failed requests, p95 20.6 ms; **16,110 logged statements
+  = 4.651 stmt/req / 32.61 stmt/iter** vs session 121's 7.11/35.61 on the
+  5-leg arm — requests/iter +40% while stmt/req FELL, and even the
+  absolute per-iteration cost dropped (5 stmt/iter for the new reads
+  paid for by the 144/146/169/170 collapses riding the whole ladder).
+  Window carried ZERO background snapshot ticks (2m20s < 300 s interval),
+  no reconciliation.
+- Post-run DB cross-check inside the marker timestamps EXACT: 494 new
+  orders, 494 succeeded payments, every order exactly one (0 orphans);
+  0 error-level lines in the scratch API log (3 boot warns are the
+  standard unconfigured-S3/SMTP/VAPID notices).
+- Scheduled gate `ops/perf-check.sh` re-ran end-to-end with the new legs:
+  GREEN, 29 iters / 205 requests (29x7+1+1 — request-count arithmetic
+  doubles as a legs-per-iteration pin), p95 20.1 ms, crosscheck 29/29/0.
+- All four `ops/*.test.mjs` node:test suites green (the ones the CI api
+  job runs); `node --check` clean on the k6 profile; k6 `K6_RC=0` both
+  arms. Sanitizer codepoint scan (U+2026 masks, asterisk-mask sequences,
+  literal backslash-u escapes) clean on every added line, `git diff
+  --check` clean. Scratch rig torn down (DB dropped, :4100 released; the
+  long-running :4000 dev API untouched).
+
+**Left for next sessions:**
+
+- Phase 21 #6 (Test) is the last open item of the phase: the
+  CANONICAL_404/400 pin-matrix sweep over `/:id/payments` +
+  `/next-statuses` malformed-uuid/junk-token crosses.
+- A TTL=0 CONTROL arm for the 7-request ladder was deliberately NOT
+  re-run — session 124's decision stands: the scheduled gate guards the
+  shipped-defaults arm only; the 4.65 baseline above is the cached-arm
+  number.
+- If the roadmap ever wants guest-shaped read legs (contactEmail/rt
+  rungs), the ladder currently models the signed-in client only — the
+  rung selection is an explicit decision, not an oversight.
+
 ## 2026-12-04 18:50 — Session 173 — loading/empty-state pass on the tracking page's delivery embed (Phase 21 UX item): the audit found ONE real dishonesty — while the WS feed is healthy a `delivering` order emits no further events until it COMPLETES, so the server-derived countdown was revalidated by NOTHING and the minute number silently aged upward (the promise inflated with every real minute); fixed with a slow 60s ETA tick armed iff signed-in + delivering, and the three shapes the item names (flip frame, eta-null degrade, driver-unassigned) are now pinned e2e-style for the first time — (UX/Phase 21 #4; full e2e 172/172 green x2 fresh-seed, the +4 tests being the new `zz-delivery-states` spec; API untouched; bundle IN-PATH A/B: +59 B PAGE-LOCAL on `/orders/[id]`, six routes byte-identical, adopted)
 
 **Built:**
