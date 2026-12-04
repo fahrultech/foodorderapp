@@ -4,6 +4,83 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-04 18:50 — Session 173 — loading/empty-state pass on the tracking page's delivery embed (Phase 21 UX item): the audit found ONE real dishonesty — while the WS feed is healthy a `delivering` order emits no further events until it COMPLETES, so the server-derived countdown was revalidated by NOTHING and the minute number silently aged upward (the promise inflated with every real minute); fixed with a slow 60s ETA tick armed iff signed-in + delivering, and the three shapes the item names (flip frame, eta-null degrade, driver-unassigned) are now pinned e2e-style for the first time — (UX/Phase 21 #4; full e2e 172/172 green x2 fresh-seed, the +4 tests being the new `zz-delivery-states` spec; API untouched; bundle IN-PATH A/B: +59 B PAGE-LOCAL on `/orders/[id]`, six routes byte-identical, adopted)
+
+**Built:**
+
+- `apps/web/components/OrderLiveFeed.tsx` — new effect: while
+  `enabled && orderStatus === 'delivering'`, a `ETA_REFRESH_INTERVAL_MS`
+  (60s, new constant in `lib/live-sync.ts` — the value's one-minute
+  granularity) `router.refresh()` tick, hidden-tab-skipped like the poll
+  fallback, transport-agnostic (it closes exactly the wsUp hole; the poll
+  arm was already fresh). The ARM is observable: the feed pill carries
+  `data-eta-tick-sec="60"` iff armed — guests (point-in-time + reloadHint,
+  pre-existing contract) and every non-delivering status never spend a
+  revalidation on an absent card.
+- Audit verdicts (recorded in ARCHITECTURE + the ReceiptBody comment):
+  the flip frame is an ATOMIC RSC swap — the card has no client fetch of
+  its own, so no skeleton window exists or is wanted; the always-mounted
+  polite live region already announces the transition, which session 119
+  only ever pinned via fresh-goto reads. `remainingMinutes: 0` renders the
+  arriving-soon copy, `etaSource: null` the no-estimate text (card
+  survives, driver line survives — the session-119 degrade doctrine).
+- `e2e/tests/zz-delivery-states.spec.ts` (4 tests, own proof emails, zero
+  shared-seed consumption, sorts before zz-driver-portal):
+  (1) the LIVE flip: preparing ships no card + no armed tick; the owner's
+  status PATCH surfaces the card IN PLACE under `data-feed-transport="ws"`
+  (no reload), the announce region carries 'Order status changed from
+  preparing to delivering.', the tick arms after the flip, and the ETA
+  copy cross-checks the API payload this test reads (one-minute
+  ceil-jitter allowed symmetrically, session-85 shape doctrine);
+  (2) driver-less delivering driven through the REAL ladder (STATUS_FLOW
+  has no assignment guard): wire carries `driverFirstName: null`, the
+  driver line is ABSENT (never an empty label or a fabricated name), the
+  observed tooltip rides only an actually-observed basis;
+  (3) the ETA tick executed under a FROZEN Playwright clock (installed
+  before the page boots): zero page `_rsc` revalidations across a 12s
+  real-time window (the ack-debounce is itself frozen — measured proof
+  the fake clock has the wheel), then one 65000ms jump fires the armed
+  machinery: 1..2 revalidations (tick + coalesced debounce; a stray poll
+  interval would land ~6 and blow the ceiling);
+  (4) the degraded copy ladder through the session-141 FULLY-OFFLINE
+  restore: crafted localStorage entries in the EXACT wire shapes the API
+  emits on read-failure degrade render behind the honest saved-copy
+  banner (no-estimate text + surviving driver line; estimate branch:
+  ONE line, no tooltip; zero floor: arriving-soon copy).
+
+**Verified:**
+
+- `next build` clean; bundle-budget gate OK after adoption: IN-PATH
+  stash/pop A/B measured +59 B on `/orders/[id]` and BYTE-IDENTICAL sums
+  on the other six routes (no uniform class this session — the new
+  constant adds zero bytes to chunks that never reference it), adopted
+  165791 -> 165850 in docs/PERFORMANCE.md (session-149/172 doctrine).
+- Targeted `zz-delivery-states` 4/4 after two first-burn HARNESS fixes
+  now pinned in the spec comments: a `/orders/`-PREFIX request matcher
+  counted the header's `/orders/my` nav PREFETCH (_rsc) and fabricated
+  the frozen-window FAIL (exact-pathname matcher); `clock.fastForward`
+  takes NUMBER ms or mm:ss — the '65s' shorthand throws.
+- FULL e2e 172/172 green x2 CONSECUTIVE on fresh seeds (168 + the 4 new);
+  fixture-timing gate OK both runs (20 prior runs merged).
+- API: zero source change (git status: apps/web + e2e + docs only) —
+  jest stays session 172's 123 suites/1899 tests; no entity/migration
+  touched, drift gate not in play.
+- Sanitizer codepoint scan clean on every added line (U+2026 masks,
+  asterisk-mask sequences, literal backslash-u escapes); `git diff
+  --check` clean.
+
+**Left for next sessions:**
+
+- Phase 21 #5 (Ops): the k6 write-ladder never drives the POST-checkout
+  reads (receipt GET, next-statuses, buy-again) — add the legs, record
+  the new stmt/req baseline (session-169 collapse says ~1 stmt/req).
+- Phase 21 #6 (Test): extend the CANONICAL_404/400 pin matrix to
+  `/:id/payments` + `/next-statuses` malformed-uuid/junk-token crosses.
+- The guest tracking page keeps the point-in-time countdown + reloadHint
+  (deliberate, documented) — if product later wants guest-page freshness,
+  it needs a proof-scoped poll decision, not this tick.
+
+---
 ## 2026-12-04 16:45 — Session 172 — the cancel reason finally reaches the CUSTOMER: a cancelled order now says WHY on the receipt hero (also the tracking view), on the history card, and in the cancelled-status email — EN and ID, reusing session 166's pick-list vocabulary through ONE shared code->key map, zero new API surface (the entity columns already ride every order read) — (Product/Phase 21 #3; jest 123 suites/1899 tests (+9), live smoke 23/23 on a 36-migration from-empty DB incl. the SMTP_JSON_CAPTURE email legs, full e2e 168/168 green x2 fresh-seed + timing gates, bundle A/B uniform +87 pre-funded whole)
 
 **Built:**

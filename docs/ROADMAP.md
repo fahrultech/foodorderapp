@@ -1322,11 +1322,18 @@
   already carried the columns; jest +9 (123/1899), live smoke 23/23 with
   SMTP_JSON_CAPTURE mail legs, full e2e 168/168 green x2 fresh-seed,
   bundle A/B uniform +87 pre-funded whole)
-- [ ] UX: loading/empty-state pass on the tracking page's delivery embed —
+- [x] UX: loading/empty-state pass on the tracking page's delivery embed —
   the session-119 countdown appears the moment an order flips to
   `delivering`; audit the flip frame (skeleton vs silent pop-in), the
   eta-null (estimate-less restaurant) and driver-unassigned shapes, and
   pin the honest states e2e-style like session 105's skeleton spec.
+  (2026-12-04, session 173; flip frame = ATOMIC RSC swap + polite-region
+  announce, no skeleton wanted — pinned LIVE for the first time; the audit
+  gap was countdown staleness under wsUp — a 60s ETA tick in OrderLiveFeed
+  (`data-eta-tick-sec` observable arm) now keeps the signed-in delivering
+  page revalidating; driver-less and the full degraded copy ladder pinned
+  e2e (live ladder + session-141 offline restore); full e2e 172/172 x2,
+  bundle +59 B page-local adopted)
 - [ ] Ops: k6 receipt-ladder leg on the write ladder — the profile drives
   create/pay/status but never the POST-checkout reads the real client
   makes every order (receipt GET, next-statuses, buy-again); add the read
