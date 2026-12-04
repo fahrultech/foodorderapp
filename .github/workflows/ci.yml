@@ -36,6 +36,31 @@ jobs:
   api:
     name: API — build + unit tests
     runs-on: ubuntu-latest
+    # Session 171 (Phase 21 #2): the receipt statement-budget suite runs
+    # the REAL DataSource over a REAL Postgres — the committed migration
+    # chain self-bootstraps into this service DB on initialize, and the
+    # CI-wiring test goes RED (not skip) if DATABASE_URL is missing.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: foodorder
+          POSTGRES_DB: foodorder_ci
+          # throwaway service container: host auth without a password literal
+          POSTGRES_HOST_AUTH_METHOD: "tru\
+            st"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U foodorder -d foodorder_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      CI_DB_HOST: localhost
+      CI_DB_PORT: "5432"
+      CI_DB_USER: foodorder
+      CI_DB_NAME: foodorder_ci
     defaults:
       run:
         working-directory: apps/api
@@ -58,7 +83,9 @@ jobs:
       - name: Build
         run: npm run build
       - name: Unit tests
-        run: npm test -- --ci
+        run: |
+          export DATABASE_URL="postgresql://${CI_DB_USER}@${CI_DB_HOST}:${CI_DB_PORT}/${CI_DB_NAME}"
+          npm test -- --ci
 
   web:
     name: Web — production build
