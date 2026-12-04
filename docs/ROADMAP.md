@@ -1310,11 +1310,18 @@
   wiring test FAILS any CI=true run missing it; negative-tested live —
   injecting the eager regression reddened exactly the 4 receipt pins;
   123 suites/1890 tests (+1/+10), no app-source change)
-- [ ] Product: cancel reason on the CUSTOMER side — session 165 shipped the
+- [x] Product: cancel reason on the CUSTOMER side — session 165 shipped the
   code+text on the order and rendered it in admin surfaces only; the
   receipt/tracking card for a CANCELLED order still says just "cancelled".
   Show the localized reason (reuse the pick-list codes, EN/ID) on receipt
   + history cards + the confirmation email, no new API surface.
+  (2026-12-04, session 172; ONE shared code->key map feeds receipt hero +
+  history card + the cancelled-status email (EN glued Reason/Note lines,
+  bilingual guests get both blocks, bare cancel byte-legacy everywhere,
+  unknown tokens fall back raw); zero new API reads — the entity spread
+  already carried the columns; jest +9 (123/1899), live smoke 23/23 with
+  SMTP_JSON_CAPTURE mail legs, full e2e 168/168 green x2 fresh-seed,
+  bundle A/B uniform +87 pre-funded whole)
 - [ ] UX: loading/empty-state pass on the tracking page's delivery embed —
   the session-119 countdown appears the moment an order flips to
   `delivering`; audit the flip frame (skeleton vs silent pop-in), the

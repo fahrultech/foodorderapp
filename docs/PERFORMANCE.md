@@ -716,13 +716,24 @@ their split decisions separately.
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/` | 136178 |
-| `/restaurants/[id]` | 139252 |
-| `/cart` | 139716 |
-| `/checkout` | 142743 |
-| `/map` | 137418 |
-| `/orders/[id]` | 165547 |
-| `/orders/my` | 146226 |
+| `/` | 136265 |
+| `/restaurants/[id]` | 139339 |
+| `/cart` | 139803 |
+| `/checkout` | 142830 |
+| `/map` | 137505 |
+| `/orders/[id]` | 165791 |
+| `/orders/my` | 146332 |
+
+Session-172 adoption (customer-side cancel reason): IN-PATH stash/pop A/B
+measured a UNIFORM +87 B on all seven routes (`CancelReason.shownLabel`
+1 key x2 locales + the runtime `CANCEL_REASON_LABEL_KEYS` map in lib/api
+riding the shared chain — session-132/138 class, pre-funded whole) and
+page-local on top: `/orders/[id]` +157 B (ReceiptBody line + the shared
+CancelReasonShown module folding into the receipt chunk), `/orders/my`
++19 B (card line; the module chunk is already counted on the receipt leg).
+Rebuild reproduced the measured numbers byte-identically. Adopted rows =
+prior CI-measured rows + the A/B deltas (session-149/159 doctrine); a CI
+re-measure of a few bytes is one documented re-adopt cycle if it lands.
 
 Session-168 adoption (a11y pass #3 — driver/kitchen/portal-tabs/menu-dialog):
 IN-PATH stash/pop A/B measured a UNIFORM +25 B on all seven routes (1 key x2

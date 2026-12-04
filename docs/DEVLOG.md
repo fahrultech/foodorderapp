@@ -4,6 +4,74 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-04 16:45 — Session 172 — the cancel reason finally reaches the CUSTOMER: a cancelled order now says WHY on the receipt hero (also the tracking view), on the history card, and in the cancelled-status email — EN and ID, reusing session 166's pick-list vocabulary through ONE shared code->key map, zero new API surface (the entity columns already ride every order read) — (Product/Phase 21 #3; jest 123 suites/1899 tests (+9), live smoke 23/23 on a 36-migration from-empty DB incl. the SMTP_JSON_CAPTURE email legs, full e2e 168/168 green x2 fresh-seed + timing gates, bundle A/B uniform +87 pre-funded whole)
+
+**Built:**
+
+- `apps/api/src/notifications/email-copy.ts` — `CANCEL_REASON_LABELS`
+  (EN + ID, all 8 codes, values mirror the storefront catalog so the
+  customer reads the SAME words in email and on the card; an unmapped
+  token renders the RAW code — data honesty, never a silent drop).
+  `StatusEmailView` gains the optional `cancelReasonCode`/`cancelReasonText`
+  (the service already spreads the entity in — zero extra queries, the
+  reason rides the findOne the notice already performs). `statusBody`
+  glues `Reason: ...` / `Note: ...` directly under the label line ONLY
+  on a cancelled notice carrying a code: the bare cancel and every other
+  status stay byte-identical to the session-45 templates.
+- `apps/web/components/CancelReasonShown.tsx` (new, ONE source both
+  surfaces) — renders nothing on NULL (bare cancel keeps an honest empty
+  DOM), localized pick-list label + optional note after an em-dash,
+  `data-testid=cancel-reason-shown`. Wired into `ReceiptBody` (receipt
+  hero, rides the offline restore + proof/bearer/rt rungs for free) and
+  the `/orders/my` card.
+- `apps/web/lib/api.ts` — `Order.cancelReasonCode/Text` (entity
+  passthrough typed) + exported `CANCEL_REASON_LABEL_KEYS` map: the
+  dialog now imports it too, so WHERE a reason is recorded and WHERE it
+  is read can never drift. Catalog: `CancelReason.shownLabel` 1 key x2
+  locales, chosen to contain NO substring of any spec-pinned string
+  (notably not "cancelled"/"dibatalkan" — the card-scoped
+  getByText('Cancelled') pins stay single-match).
+- Specs: +7 `email-copy.spec.ts` (byte-pins: EN code+note glued, no-ghost-
+  blank code-only, full ID render, bilingual both blocks, unmapped-token
+  raw fallback, non-cancelled byte-legacy, en/id vocabulary parity) and
+  +2 `order-notifications.service.spec.ts` (reason rides the entity
+  spread in ONE findOne; NULL/NULL stays the byte-legacy notice).
+- `e2e/tests/zz-cancel-reason.spec.ts` extended (no new fixtures):
+  history card + receipt carry the exact composed line (EN), the GUEST
+  receipt via the proof rung carries it too (owner-cancelled order),
+  ID chrome renders 'Alasan pembatalan: Stok habis', and the bare-cancel
+  card proves count 0.
+
+**Verified:**
+
+- `nest build` + full jest 123/1899 (+9 vs session 171's 1890); web
+  `next build` clean.
+- Live smoke 23/23 on a fresh 36-migration scratch DB with
+  `SMTP_JSON_CAPTURE=1`: reasoned cancel -> exactly 6 captured mails
+  (confirm+cancel x3), EN cancel mail carries the glued
+  Reason/Note lines with the hint still last, bare cancel mail has NO
+  'Reason:' line, the guest owner-cancel mail is bilingual with the
+  reason in BOTH blocks; DB stored delivery_issue/'Driver unavailable'
+  and NULL/NULL exactly; bearer + proof + history-list wires all carry
+  the codes; reads wrote nothing (audit rows stayed 3).
+- FULL e2e 168/168 green x2 on fresh seeds (targeted zz-cancel-reason
+  3/3 before it), fixture-timing gate OK both runs; ports freed per run.
+- Bundle: IN-PATH stash/pop A/B measured UNIFORM +87 B on all seven
+  rows + page-local +157 `/orders/[id]` / +19 `/orders/my`; rebuild
+  reproduced byte-identically; table pre-funded whole (local deltas on
+  the CI-measured rows, session-149/159 doctrine); local gate OK with
+  +56..+58 margin, budget selftests green.
+- Sanitizer scan: zero added U+2026/asterisk-mask/backslash-u tokens
+  across all touched files; `git diff --check` clean. Drift gate N/A
+  (no entity/migration touched).
+
+**Left for next sessions:**
+
+- Owner dashboard inbox card could mirror the reason line (admin table
+  already renders the raw code; the dashboard only has the pill).
+- A per-user stored locale would let the email pick ONE language instead
+  of the bilingual guest block (email-copy.ts header doctrine).
+
 ## 2026-12-04 15:14 — Session 171 — the session-169/170 statement budgets are now MECHANICAL: a real-DataSource statement counter runs in jest (`receipt-statement-budget.http.spec.ts`, 10 tests) — the receipt family is pinned at EXACTLY 1 joined SELECT per read, next-statuses at 1 join-free SELECT, malformed uuids at ZERO statements, and a CONTROL test measures the old eager shape at EXACTLY 2 on the same connection so a dead counter can never pass vacuously; the api CI job gained a postgres service container and a CI-wiring test fails any CI run that lacks the URL — (Test/Phase 21 #2; jest 123 suites/1890 tests (+1/+10), live negative test reddened exactly the 4 receipt pins, CI-shape arms proven locally on a fresh empty DB, no app-source change)
 
 **Built:**
