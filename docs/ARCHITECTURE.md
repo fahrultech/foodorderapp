@@ -221,7 +221,12 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   reads nothing — included). `next-statuses`, whose template is
   status-only, opts the eager relations OUT entirely (session 170):
   `repo.findOne({where, loadEagerRelations:false})` — ONE plain SELECT,
-  measured live, never the eager pair or the receipt QB join.
+  measured live, never the eager pair or the receipt QB join. Both budgets
+  are mechanically pinned (session 171) by
+  `src/orders/receipt-statement-budget.http.spec.ts` — a real-DataSource
+  statement counter that runs in jest against a live Postgres (api CI job
+  service container), with a CONTROL measurement of the eager shape so
+  the counter itself cannot die silently.
 - **Public browse routes publish server-derived SEO metadata** — each
   `/restaurants/:id` response uses the canonical restaurant row for its title,
   description, canonical URL, Open Graph card, and Twitter card. Missing

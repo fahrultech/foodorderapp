@@ -4,6 +4,97 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-04 15:14 — Session 171 — the session-169/170 statement budgets are now MECHANICAL: a real-DataSource statement counter runs in jest (`receipt-statement-budget.http.spec.ts`, 10 tests) — the receipt family is pinned at EXACTLY 1 joined SELECT per read, next-statuses at 1 join-free SELECT, malformed uuids at ZERO statements, and a CONTROL test measures the old eager shape at EXACTLY 2 on the same connection so a dead counter can never pass vacuously; the api CI job gained a postgres service container and a CI-wiring test fails any CI run that lacks the URL — (Test/Phase 21 #2; jest 123 suites/1890 tests (+1/+10), live negative test reddened exactly the 4 receipt pins, CI-shape arms proven locally on a fresh empty DB, no app-source change)
+
+**Built:**
+
+- `apps/api/src/orders/receipt-statement-budget.http.spec.ts` (new) —
+  boots the REAL TypeORM DataSource over `DATABASE_URL` (the committed
+  migration chain self-applies through the existing `migrationsRun: true`
+  option — no-op on the migrated dev DB, full 36-migration run on a
+  fresh CI service DB, live-proven on an empty scratch DB) plus the real
+  `OrdersController` behind `registerGlobalPipes` + `ErrorFormatFilter`
+  over live HTTP on an ephemeral port. The statement counter attaches AS
+  the connection's TypeORM logger: `PostgresQueryRunner.query` funnels
+  every executed statement through `logger.logQuery` (verified against
+  typeorm 0.3.31 source), and a per-request `window()` helper slices the
+  log so fixtures/migrations/auth noise can never pollute a count.
+  Pins: receipt proof-ok/owner-bearer/ADMIN-bearer AND both 404 denial
+  rungs = 1 statement each (SQL text additionally pinned to carry BOTH
+  `LEFT JOIN`s — the collapse must never shed the embedded items or the
+  restaurant summary); next-statuses = 1 statement that must NOT mention
+  `order_items` (the session-170 opt-out shape — an eager regression is
+  visible in the count AND the text); unknown ids 404 at 1; malformed
+  uuids 400 at ZERO on both routes (pipe rejects before any read).
+  CONTROL test: `svc.findOne` (the pre-session-169 eager `repo.findOne`
+  + relations shape) measures EXACTLY 2 on this same connection — the
+  anti-vacuity half of the gate.
+- Rig decisions written into the file header: schema-level isolation was
+  PROVEN impossible (the committed migrations hardcode `"public".`
+  qualifiers — the first schema-searchPath attempt died on
+  `users_role_enum already exists`; this TypeORM has no `searchPath`
+  option either) and DB-level isolation is impossible on the host role
+  (no CREATEDB), so fixtures live in public under per-run unique
+  user-id/restaurant-slug/order-code tags (md5-derived uuids — two
+  concurrent runs cannot collide), are deleted in afterAll, and a
+  namespace sweep cleans crashed-run leftovers first. The owner-bearer
+  rung needs a REAL user row (orders.userId FK — the session-132
+  fixture trap, same class) — created and swept.
+- Gating honesty: `DATABASE_URL` unset skips the real-DB suite (a dev
+  box with no Postgres stays green, loudly warned), but an ALWAYS-ON
+  CI-wiring test throws when `CI=true` and the URL is missing, so CI can
+  never take the skip path silently.
+- `.github/workflows/ci.yml` — the api job gains a `postgres:16-alpine`
+  service container (block copied VERBATIM from db-bootstrap, including
+  the sanitizer-safe auth-method continuation; the matrix image
+  reference was corrected to the pinned 16 since the api job has no
+  matrix) + the same `CI_DB_*` job env + `Unit tests` now exports
+  `DATABASE_URL` before `npm test -- --ci`.
+- Docs: PERFORMANCE.md receipt-budget section gained the mechanical-pin
+  paragraph (idiom + negative-test outcome + rig-honesty decisions);
+  ARCHITECTURE.md order-reads bullet records that both budgets now fail
+  jest; ROADMAP Phase 21 #2 ticked.
+
+**Verified:**
+
+- `nest build` clean; targeted spec 10/10 against the dev DB, then
+  CI-shape arms on fresh EMPTY databases: (1) full 36-migration chain
+  self-applied inside jest initialize — 10/10; (2) CI-shape replica
+  (`CI=true`, throwaway JWT secret, `.env` moved aside, empty DB) —
+  10/10; (3) no-URL + no-CI skip path — 9 skipped + wiring test passes;
+  (4) `CI=true` + no URL — wiring test RED as designed (1 failed/9
+  skipped). Post-run dev-DB residue probe: zero fixture rows
+  (users+restaurants+orders count = 0).
+- NEGATIVE test of the gate itself: `loadReceiptRow` temporarily
+  re-instrumented to the old eager repo shape — the suite reddened
+  EXACTLY the four receipt budget pins (4/10) while next-statuses, the
+  zero-statement pins and the CONTROL stayed green (correct attribution:
+  only the receipt path changed); `git checkout` of the service, re-run
+  10/10. The injected edit was never committed.
+- FULL jest **123 suites / 1890 tests** green (baseline session 170:
+  122/1880 — delta +1 suite/+10 tests, all in the new spec).
+- ci.yml parses (yaml.safe_load; api job keys + service image + auth
+  value read back as truth on disk) and the Unit-tests run line exports
+  the URL from the job env (no inline credentials anywhere).
+- Sanitizer scan on every added line (spec + ci.yml + 3 docs): zero
+  U+2026 codepoints, zero asterisk-mask sequences, zero backslash-u
+  escapes in the new files; `git diff --check` clean. No entity or
+  migration touched — drift gate N/A (the spec READS the existing
+  chain; `orders.service.ts` ends byte-identical to HEAD after the
+  reverted negative test).
+- Web untouched: no e2e/bundle delta by construction.
+
+**Left for next:**
+
+- Phase 21 #3: customer-side cancel-reason display (receipt/tracking/
+  history cards + confirmation email), no new API surface.
+- Possible follow-up once the harness is proven on CI: extend the same
+  counter rig to the buy-again and payments rider budgets (the rt+ETA
+  ladder measured 3 statements in session 169's table but is only
+  pinned by the scratch A/B today).
+
+---
+
 ## 2026-12-04 13:20 — Session 170 — `GET /orders/:id/next-statuses` now answers the status-flow probe with ONE SQL statement — the eager DISTINCT-ids probe + IN-batch pair is gone (repo findOne with `loadEagerRelations:false` + an isUuid guard), measured live OLD-vs-NEW on one scratch DB with byte-identical `{next:[...]}` bodies across all four reachable statuses, and pinned in-process by 4 new spec cases — (API/Phase 21 #1; jest 122 suites/1880 tests (+4), live smoke 29/29, no web/entity/migration changes)
 
 **Built:**

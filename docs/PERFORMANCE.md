@@ -1389,6 +1389,34 @@ measured 2 -> 1 statements on every reachable-status leg with
 byte-identical `{next:[...]}` bodies; malformed ids still 400 with ZERO
 statements, unknown ids keep the canonical 404 at one read.
 
+**Mechanical pin (session 171, Phase 21 #2)** — those budgets now fail
+`npm test`, not just a manual A/B:
+`src/orders/receipt-statement-budget.http.spec.ts` boots the REAL
+DataSource (the committed migration chain self-applies via
+`migrationsRun`) plus the real `OrdersController`/pipes/error filter over
+live HTTP on an ephemeral port, with a statement counter attached as the
+connection's TypeORM logger (`PostgresQueryRunner.query` routes every
+executed statement through `logger.logQuery`). Per-request `window()`
+slices pin EXACT counts: receipt proof-ok/owner/ADMIN and both 404 denial
+rungs = 1 joined statement each (SQL text pinned to carry BOTH
+LEFT JOINs — the collapse never sheds data); next-statuses = 1 plain
+SELECT that must NOT mention `order_items` (the session-170 opt-out
+shape); malformed uuids = 400 at ZERO statements on both routes. A
+CONTROL test measures the old eager repo shape (`findOne` with
+`relations`) at exactly 2 statements on the same connection — proving the
+counter sees driver traffic, so an empty or dead log can never vacuously
+pass the pins. Rig honesty: fixtures live in the PUBLIC schema under
+per-run unique tags (the migration chain hardcodes `"public".`
+qualifiers, so schema isolation is impossible; the host role has no
+CREATEDB) and are deleted in afterAll, with a namespace sweep for
+crashed-run leftovers. Gating: `DATABASE_URL` unset skips the real-DB
+suite on a developer box, but an always-on CI-wiring test FAILS any
+`CI=true` run without it, and the api job gained a `postgres:16-alpine`
+service container exporting `DATABASE_URL` — CI can never go vacuously
+green. The gate was NEGATIVE-TESTED live: injecting the old eager shape
+into `loadReceiptRow` turned the four receipt budget pins red (4/10
+fail), and the reverted tree reads 10/10 again.
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:

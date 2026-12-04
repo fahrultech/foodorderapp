@@ -1292,11 +1292,24 @@
   pins, live OLD-vs-NEW A/B on a 36-migration scratch DB: 2->1 on all four
   status legs, 0 statements on malformed, byte-identical bodies; jest
   122/1880 +4)
-- [ ] Test: make the session-169 statement budgets MECHANICAL — the receipt
+- [x] Test: make the session-169 statement budgets MECHANICAL — the receipt
   QB-single-join and next-statuses flips were proven by a manual live A/B;
   add an in-process statement-count harness (query counter around the real
   DataSource) so `GET /orders/:id` regressing back to a 2-statement repo
   read fails jest, not just the scratch smoke.
+  (2026-12-04, session 171; `receipt-statement-budget.http.spec.ts` —
+  real DataSource (self-applied migration chain via `migrationsRun`) +
+  real controller/pipes/filter over live HTTP, statement counter attached
+  as the TypeORM logger with per-request `window()` slices: 1 joined
+  statement on all four receipt rungs incl. both 404 denials (SQL pinned
+  to carry BOTH LEFT JOINs), 1 join-free SELECT on next-statuses, ZERO
+  statements on both malformed-uuid 400s; a CONTROL test measures the old
+  eager `findOne+relations` shape at EXACTLY 2 on the same connection so
+  a dead counter can never pass vacuously; api CI job gained a
+  postgres:16-alpine service + DATABASE_URL export, and an always-on
+  wiring test FAILS any CI=true run missing it; negative-tested live —
+  injecting the eager regression reddened exactly the 4 receipt pins;
+  123 suites/1890 tests (+1/+10), no app-source change)
 - [ ] Product: cancel reason on the CUSTOMER side — session 165 shipped the
   code+text on the order and rendered it in admin surfaces only; the
   receipt/tracking card for a CANCELLED order still says just "cancelled".
