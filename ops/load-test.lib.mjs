@@ -355,6 +355,10 @@ export function revalidateProfile(name) {
 // HTTP_CACHE_TTL_SEC and compression defaults. Same executor shape as the
 // auth profile, plateau 5 not 10: the ladder now carries an extra browse
 // request per iteration, so the request rate lands in the same band.
+// Session 174 completed the iteration with the full post-checkout read
+// ladder (receipt / next-statuses / buy-again — helpers below), so the
+// collapsed statement budgets ride under load from then on: 7 requests per
+// iteration.
 // ---------------------------------------------------------------------------
 
 const WRITE_PROFILES = Object.freeze({
@@ -388,4 +392,66 @@ export function writeProfile(name) {
     throw new Error(`Unknown write load-test profile: ${name}. Expected smoke or load.`);
   }
   return profile;
+}
+
+/**
+ * The POST-CHECKOUT READ family for every order the ladder places
+ * (session 174, Phase 21 #5): the receipt GET (rung 1, since session 121),
+ * the status-transition probe (rung 2 — PUBLIC route: no bearer is the
+ * shipped contract), and the buy-again revalidation (rung 3, the
+ * OrderAgain island's server authority, session 149). Session 169/170
+ * collapsed these reads to their 1/1/3-statement budgets in-process —
+ * but no k6 profile ever rode them under load, so a regression back to
+ * eager hydration would have stayed invisible to the scheduled gate.
+ * ONE source for all three paths: the profile builds its URLs here and
+ * load-test.contract.test.mjs pins the exact ordered triple, so the
+ * measured surface can never drift from the documented one.
+ */
+export function postCheckoutReadPaths(orderId) {
+  return [
+    `/orders/${orderId}`,
+    `/orders/${orderId}/next-statuses`,
+    `/orders/${orderId}/buy-again-plan`,
+  ];
+}
+
+/**
+ * Pure: the transition probe's `{next:[...]}` for a FRESH pending order.
+ * Non-empty and carrying `confirmed` is the session-145-pinned status
+ * machine (pending -> confirmed/cancelled are the only edges); membership
+ * is pinned, not array length, so the machine can still evolve without
+ * invalidating old baselines.
+ */
+export function nextStatusesOk(json) {
+  const next = json?.next;
+  return (
+    Array.isArray(next) &&
+    next.length > 0 &&
+    next.every((s) => typeof s === 'string') &&
+    next.includes('confirmed')
+  );
+}
+
+/**
+ * Pure: the buy-again plan shape — money stays INTEGER CENTS (hard rule),
+ * every ordered line rides OR is named-skipped (never silently dropped:
+ * lines + skipped cover exactly what the iteration created), and the
+ * drift field is the documented subtraction, never an independent number.
+ */
+export function buyAgainPlanOk(json, orderId, orderedLines) {
+  if (!json || json.orderId !== orderId) return false;
+  const ints = [
+    json.addedUnits,
+    json.plannedSubtotalCents,
+    json.snapshotSubtotalCents,
+    json.priceDriftCents,
+  ];
+  return (
+    Array.isArray(json.lines) &&
+    Array.isArray(json.skipped) &&
+    Array.isArray(json.clamped) &&
+    json.lines.length + json.skipped.length === orderedLines &&
+    ints.every(Number.isInteger) &&
+    json.plannedSubtotalCents - json.snapshotSubtotalCents === json.priceDriftCents
+  );
 }

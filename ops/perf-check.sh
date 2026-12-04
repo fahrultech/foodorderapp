@@ -3,7 +3,8 @@
 # (Phase 13 Test item, session 124).
 #
 # Runs the k6 WRITE LADDER (ops/load-test-write.js: anonymous cached browse ->
-# signup -> order create -> payment intent -> capture -> receipt) as a smoke
+# signup -> order create -> payment intent -> capture -> receipt / next-statuses
+# / buy-again post-checkout reads) as a smoke
 # arm against a THROWAWAY instance: fresh scratch DB on the full migration
 # chain + seed, production build on a dedicated port, limiter buckets relaxed
 # boot-time only on this instance. The verdict comes from

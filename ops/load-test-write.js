@@ -1,7 +1,10 @@
 // k6 WRITE ladder against the CACHED + COMPRESSED stack (session 121,
 // Phase 12 Test item): public browse GET (the session-103 cache + session-108
 // gzip live here) -> signup -> order create -> payment intent -> capture ->
-// receipt. It closes the gap session 104 left open: the conditional replay
+// the FULL post-checkout read ladder: receipt GET, next-statuses probe and
+// buy-again revalidation (session 174 added the last two rungs — the
+// session-169/170 statement-collapse on those reads had never ridden under
+// load). It closes the gap session 104 left open: the conditional replay
 // profile never exercised writes, and the session-82 write ladder predates
 // the cache AND reads the restaurant detail BEARER'd, which opts out of the
 // anonymous-only cache whitelist entirely.
@@ -30,8 +33,11 @@ import exec from 'k6/execution';
 import { Counter } from 'k6/metrics';
 import { Trend } from 'k6/metrics';
 import {
+  buyAgainPlanOk,
+  nextStatusesOk,
   orderPayload,
   planCart,
+  postCheckoutReadPaths,
   restaurantIds,
   thresholds,
   writeProfile,
@@ -58,9 +64,12 @@ const paymentsCaptured = new Counter('payments_captured');
 const throttled = new Counter('rate_limited_429s');
 // Per-leg latency trends (session 108 method): the cached browse leg and the
 // transactional write legs are different animals — never smear them into
-// one aggregate.
+// one aggregate. Session 174 adds the post-checkout READ aggregate (receipt,
+// transition probe, buy-again plan) so a hydration regression on those legs
+// shows up as its own latency row, not smeared into write_ms.
 export const browse_ms = new Trend('browse_ms', true);
 export const write_ms = new Trend('write_ms', true);
+export const read_ms = new Trend('read_ms', true);
 
 export const options = {
   scenarios: writeProfile(profile),
@@ -269,18 +278,54 @@ export default function ladder(data) {
     paymentsCaptured.add(1);
   }
 
-  // 4. the post-write read: receipt via the bearer rung (deliberately NOT
-  //    the contactEmail rung — this leg must not be cacheable; /orders/:id
-  //    is outside the session-103 whitelist anyway, the check below just
-  //    pins that the layers stay byte-transparent off-whitelist).
-  const receiptRes = http.get(`${baseUrl}/orders/${order.id}`, {
+  // 4. the POST-CHECKOUT READ LADDER (session 174 completed it): the three
+  //    reads a real client makes per order, paths from the ONE lib source the
+  //    contract test pins. All three live OUTSIDE the session-103 anonymous
+  //    whitelist — the per-leg "NOT cache-marked" checks pin that the layers
+  //    stay byte-transparent off-whitelist (receipt wording since session 121,
+  //    now the whole family).
+  const [receiptPath, nextPath, buyAgainPath] = postCheckoutReadPaths(order.id);
+  const receiptRes = http.get(`${baseUrl}${receiptPath}`, {
     headers: bearer(),
     tags: { endpoint: 'order-receipt' },
   });
   guardThrottle(receiptRes, 'order-receipt');
+  read_ms.add(receiptRes.timings.duration);
   check(receiptRes, {
     'receipt 200 via bearer rung': (res) => res.status === 200 && res.json()?.id === order.id,
     'receipt is NOT cache-marked': (res) =>
+      !/^public, max-age=\d+$/.test(String(res.headers['Cache-Control'] || '')),
+  });
+
+  // 5. status-transition probe — PUBLIC route (no bearer is the shipped
+  //    contract), {next:[...]} for a fresh pending order must name `confirmed`
+  //    (session-145 status machine; the predicate is contract-pinned pure).
+  const nextRes = http.get(`${baseUrl}${nextPath}`, {
+    tags: { endpoint: 'order-next-statuses' },
+  });
+  guardThrottle(nextRes, 'order-next-statuses');
+  read_ms.add(nextRes.timings.duration);
+  check(nextRes, {
+    'next-statuses 200 fresh-pending ladder': (res) =>
+      res.status === 200 && nextStatusesOk(res.json()),
+    'next-statuses is NOT cache-marked': (res) =>
+      !/^public, max-age=\d+$/.test(String(res.headers['Cache-Control'] || '')),
+  });
+
+  // 6. buy-again revalidation (bearer rung, the OrderAgain island's read):
+  //    the plan must echo this order, cover EXACTLY the lines this iteration
+  //    created (ride OR named-skip, never silent loss), and keep every money
+  //    figure an integer cents value with drift == planned - snapshot.
+  const buyAgainRes = http.get(`${baseUrl}${buyAgainPath}`, {
+    headers: bearer(),
+    tags: { endpoint: 'order-buy-again' },
+  });
+  guardThrottle(buyAgainRes, 'order-buy-again');
+  read_ms.add(buyAgainRes.timings.duration);
+  check(buyAgainRes, {
+    'buy-again 200 integer-cents plan': (res) =>
+      res.status === 200 && buyAgainPlanOk(res.json(), order.id, plan.lines.length),
+    'buy-again is NOT cache-marked': (res) =>
       !/^public, max-age=\d+$/.test(String(res.headers['Cache-Control'] || '')),
   });
 

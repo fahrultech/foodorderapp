@@ -5,14 +5,17 @@ import {
   REPLAYS_PER_ITERATION,
   authProfile,
   browsePath,
+  buyAgainPlanOk,
   cacheBrowsePath,
   isStrongEtag,
   loadProfile,
   mixSearchUrl,
   mixedLegKind,
   mixedProfile,
+  nextStatusesOk,
   orderPayload,
   planCart,
+  postCheckoutReadPaths,
   restaurantIds,
   revalidateProfile,
   thresholds,
@@ -202,6 +205,67 @@ assert.deepEqual(
   planCart(menu, 1000, 0),
   'planCart must stay deterministic for cross-baseline comparability',
 );
+
+// --- post-checkout READ ladder (session 174, Phase 21 #5) ------------------
+
+// ONE ordered triple, receipt first (the rung that proves the row is
+// readable at all), then the public probe, then the bearer buy-again plan.
+// No query strings, uuid interpolated verbatim — the profile's URLs come
+// from here, so what the docs measure and what the gate runs can't diverge.
+const READ_UUID = '0e12ab34-cd56-4ef0-9a8b-7c6d5e4f3a2b';
+assert.deepEqual(postCheckoutReadPaths(READ_UUID), [
+  `/orders/${READ_UUID}`,
+  `/orders/${READ_UUID}/next-statuses`,
+  `/orders/${READ_UUID}/buy-again-plan`,
+]);
+assert.deepEqual(
+  postCheckoutReadPaths(READ_UUID),
+  postCheckoutReadPaths(READ_UUID),
+  'read-ladder paths must stay byte-stable for cross-baseline comparability',
+);
+for (const p of postCheckoutReadPaths(READ_UUID)) {
+  assert.ok(!p.includes('?'), `read leg ${p} must not carry query strings`);
+  assert.ok(p.startsWith('/orders/'), `read leg ${p} left the receipt family`);
+}
+
+// nextStatusesOk: the fresh-pending contract is MEMBERSHIP (confirmed rides;
+// session-145 machine), not array length — shapes that fake it go false.
+assert.equal(nextStatusesOk({ next: ['confirmed', 'cancelled'] }), true);
+assert.equal(nextStatusesOk({ next: ['confirmed'] }), true);
+assert.equal(nextStatusesOk({ next: [] }), false, 'empty ladder is a dead machine');
+assert.equal(nextStatusesOk({ next: ['cancelled'] }), false, 'fresh pending must offer accept');
+assert.equal(nextStatusesOk({ next: 'confirmed' }), false, 'string is not the ladder array');
+assert.equal(nextStatusesOk({ next: [1] }), false, 'ladder entries are status tokens');
+assert.equal(nextStatusesOk({}), false);
+assert.equal(nextStatusesOk(undefined), false);
+
+// buyAgainPlanOk: id echo + exact ordered coverage + INTEGER cents + the
+// drift-subtraction identity. Every negative is a class the roadmap's
+// money-honesty rules forbid shipping silently.
+const goodPlan = {
+  orderId: READ_UUID,
+  lines: [{}, {}],
+  skipped: [],
+  clamped: [],
+  addedUnits: 3,
+  plannedSubtotalCents: 2500,
+  snapshotSubtotalCents: 2400,
+  priceDriftCents: 100,
+};
+assert.equal(buyAgainPlanOk(goodPlan, READ_UUID, 2), true);
+assert.equal(buyAgainPlanOk({ ...goodPlan, priceDriftCents: 0 }, READ_UUID, 2), false,
+  'drift must equal planned - snapshot, never an independent number');
+assert.equal(buyAgainPlanOk({ ...goodPlan, orderId: 'other' }, READ_UUID, 2), false);
+assert.equal(buyAgainPlanOk(goodPlan, READ_UUID, 3), false,
+  'lines + skipped must cover EXACTLY the ordered rows (no silent loss)');
+assert.equal(buyAgainPlanOk({ ...goodPlan, lines: [{}], skipped: [{}], }, READ_UUID, 2), true,
+  'named skips count as coverage');
+assert.equal(buyAgainPlanOk({ ...goodPlan, plannedSubtotalCents: 2500.5 }, READ_UUID, 2), false,
+  'money stays integer cents');
+assert.equal(buyAgainPlanOk({ ...goodPlan, addedUnits: '3' }, READ_UUID, 2), false);
+assert.equal(buyAgainPlanOk({ ...goodPlan, clamped: undefined }, READ_UUID, 2), false);
+assert.equal(buyAgainPlanOk(undefined, READ_UUID, 2), false);
+assert.equal(buyAgainPlanOk(null, READ_UUID, 2), false);
 
 // --- mixed hit/miss RATIO scenario (session 128, Phase 14 #1) --------------
 
