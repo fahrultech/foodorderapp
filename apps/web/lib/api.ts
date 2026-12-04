@@ -304,6 +304,15 @@ export interface Order {
   completedAt?: string | null;
   cancelledAt?: string | null;
   /**
+   * Cancel reason (API session 165; customer-side display is session 172).
+   * Entity passthrough on EVERY order read (receipt ladder, history list,
+   * buy-again) — non-null only on orders cancelled WITH a reason. The web
+   * renders the localized pick-list label beside the code, never the raw
+   * token, and shows NOTHING for NULL (the honest bare-cancel state).
+   */
+  cancelReasonCode?: string | null;
+  cancelReasonText?: string | null;
+  /**
    * Tracking-page delivery polish (session 119): present ONLY on
    * GET /orders/:id AND only while `status === 'delivering'`.
    */
@@ -348,6 +357,25 @@ export interface CancelReason {
   reasonCode?: CancelReasonCode;
   reasonText?: string;
 }
+
+/**
+ * Enum token -> storefront catalog key (labels live in the `CancelReason`
+ * namespace). ONE source shared by the composer's pick list (session 166)
+ * and the cancelled-order displays (session 172), so a code and its words
+ * can never diverge between WHERE a reason is recorded and WHERE it is read.
+ * Typed as catalog keys (string); unknown-code fallback lives in the
+ * renderers (data honesty: raw token, never a silent drop).
+ */
+export const CANCEL_REASON_LABEL_KEYS: Record<CancelReasonCode, string> = {
+  customer_request: 'reasonCustomerRequest',
+  out_of_stock: 'reasonOutOfStock',
+  restaurant_closed: 'reasonRestaurantClosed',
+  payment_failed: 'reasonPaymentFailed',
+  delivery_issue: 'reasonDeliveryIssue',
+  suspected_fraud: 'reasonSuspectedFraud',
+  stale_timeout: 'reasonStaleTimeout',
+  other: 'reasonOther',
+};
 
 /** Statuses from which a customer may still cancel (mirrors STATUS_FLOW in the API). */
 export const CANCELABLE_STATUSES: ReadonlySet<OrderStatus> = new Set([

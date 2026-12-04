@@ -4,24 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   CANCEL_REASON_CODES,
+  CANCEL_REASON_LABEL_KEYS,
   type CancelReason,
   type CancelReasonCode,
 } from '@/lib/api';
 
 /** The API's CancelReasonDto @MaxLength(255) mirrored in the UI. */
 const REASON_TEXT_MAX = 255;
-
-/** Enum token -> catalog key (labels live in the CancelReason namespace). */
-const REASON_LABEL_KEYS: Record<CancelReasonCode, string> = {
-  customer_request: 'reasonCustomerRequest',
-  out_of_stock: 'reasonOutOfStock',
-  restaurant_closed: 'reasonRestaurantClosed',
-  payment_failed: 'reasonPaymentFailed',
-  delivery_issue: 'reasonDeliveryIssue',
-  suspected_fraud: 'reasonSuspectedFraud',
-  stale_timeout: 'reasonStaleTimeout',
-  other: 'reasonOther',
-};
 
 interface Props {
   /** Order code shown in the heading so the reason is never bound to the
@@ -120,7 +109,7 @@ export default function CancelReasonDialog({
           <option value="">{t('codeNone')}</option>
           {CANCEL_REASON_CODES.map((c) => (
             <option key={c} value={c}>
-              {t(REASON_LABEL_KEYS[c])}
+              {t(CANCEL_REASON_LABEL_KEYS[c])}
             </option>
           ))}
         </select>

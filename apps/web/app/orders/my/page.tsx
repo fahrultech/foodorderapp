@@ -15,6 +15,7 @@ import type { CancelReason as CancelReasonBody, MyOrdersPage as MyOrdersData, Or
 import StatusBadge from '@/components/StatusBadge';
 import OrderAgainButton from '@/components/OrderAgainButton';
 import CancelReasonDialog from '@/components/CancelReasonDialog';
+import CancelReasonShown from '@/components/CancelReasonShown';
 import { useTranslations } from 'next-intl';
 
 const PAGE_SIZE = 10;
@@ -450,6 +451,13 @@ export default function MyOrdersPage() {
                     {order.restaurant?.cuisine ? ` · ${order.restaurant.cuisine}` : ''}
                   </p>
                   <p className="mt-1 truncate text-sm text-stone-500">{summaryText(order)}</p>
+                  {/* Cancel reason line (session 172) — empty DOM on a bare
+                      cancel, so nothing about non-cancelled cards changes. */}
+                  <CancelReasonShown
+                    code={order.cancelReasonCode}
+                    text={order.cancelReasonText}
+                    className="mt-1 text-xs text-rose-700"
+                  />
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3">
                     <span className="text-sm font-extrabold">{formatPrice(order.totalCents)}</span>
                     <div className="flex items-center gap-2">

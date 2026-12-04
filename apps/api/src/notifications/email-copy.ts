@@ -17,7 +17,7 @@
  * The `locales` array IS the extension point: pass ['id'] (or ['en','id']
  * in either order) and the same builders render accordingly.
  */
-import { OrderStatus } from '../orders/order.entity';
+import { OrderCancelReason, OrderStatus } from '../orders/order.entity';
 
 export type EmailLocale = 'en' | 'id';
 
@@ -52,7 +52,45 @@ export interface StatusEmailView {
   customerName: string;
   restaurant: { name: string };
   receiptUrl?: string | null;
+  /**
+   * Cancel reason (roadmap Phase 21 #3): the controlled code + optional
+   * free text recorded by the path into `cancelled` (session 165). The
+   * service spreads the entity straight in, so both ride whenever present;
+   * NULL/absent renders the pre-feature notice byte-identical.
+   */
+  cancelReasonCode?: string | null;
+  cancelReasonText?: string | null;
 }
+
+/**
+ * Customer-facing labels for the cancel-reason codes, EN + ID. The values
+ * MIRROR the storefront `CancelReason.reason*` catalog (session 166's pick
+ * list) so a customer reads the same words in the email and on the receipt
+ * card. An unmapped token (a future code an older template never saw)
+ * renders the RAW code — data honesty over a silent drop.
+ */
+export const CANCEL_REASON_LABELS: Record<EmailLocale, Record<string, string>> = {
+  en: {
+    [OrderCancelReason.CUSTOMER_REQUEST]: 'Customer request',
+    [OrderCancelReason.OUT_OF_STOCK]: 'Out of stock',
+    [OrderCancelReason.RESTAURANT_CLOSED]: 'Restaurant closed',
+    [OrderCancelReason.PAYMENT_FAILED]: 'Payment failed',
+    [OrderCancelReason.DELIVERY_ISSUE]: 'Delivery issue',
+    [OrderCancelReason.SUSPECTED_FRAUD]: 'Suspected fraud',
+    [OrderCancelReason.STALE_TIMEOUT]: 'Left unprocessed too long',
+    [OrderCancelReason.OTHER]: 'Other',
+  },
+  id: {
+    [OrderCancelReason.CUSTOMER_REQUEST]: 'Permintaan pelanggan',
+    [OrderCancelReason.OUT_OF_STOCK]: 'Stok habis',
+    [OrderCancelReason.RESTAURANT_CLOSED]: 'Restoran tutup',
+    [OrderCancelReason.PAYMENT_FAILED]: 'Pembayaran gagal',
+    [OrderCancelReason.DELIVERY_ISSUE]: 'Masalah pengiriman',
+    [OrderCancelReason.SUSPECTED_FRAUD]: 'Dugaan penipuan',
+    [OrderCancelReason.STALE_TIMEOUT]: 'Terlalu lama tidak diproses',
+    [OrderCancelReason.OTHER]: 'Lainnya',
+  },
+};
 
 /**
  * Customer-facing status-update subjects/lines, per locale. PENDING is
@@ -105,6 +143,8 @@ interface LocaleStrings {
   viewOrder: string;
   restaurant: string;
   cancelHint: string;
+  cancelReason: string;
+  cancelNote: string;
 }
 
 const COPY: Record<EmailLocale, LocaleStrings> = {
@@ -122,6 +162,8 @@ const COPY: Record<EmailLocale, LocaleStrings> = {
     viewOrder: 'View your order',
     restaurant: 'Restaurant',
     cancelHint: 'If you did not request a cancellation, please contact support.',
+    cancelReason: 'Reason',
+    cancelNote: 'Note',
   },
   id: {
     greeting: (n) => `Hai ${n},`,
@@ -137,6 +179,8 @@ const COPY: Record<EmailLocale, LocaleStrings> = {
     viewOrder: 'Lihat pesanan Anda',
     restaurant: 'Restoran',
     cancelHint: 'Jika Anda tidak meminta pembatalan, silakan hubungi dukungan.',
+    cancelReason: 'Alasan',
+    cancelNote: 'Catatan',
   },
 };
 
@@ -214,10 +258,22 @@ export function confirmationEmail(
 
 function statusBody(order: StatusEmailView, label: string, locale: EmailLocale, status: OrderStatus): string {
   const c = COPY[locale];
+  // Cancel-reason lines (roadmap Phase 21 #3) render ONLY on a CANCELLED
+  // notice that carries a code, glued under the label line. A reason-less
+  // cancel (the bare wire) and every non-cancelled status stay BYTE-IDENTICAL
+  // to the pre-feature templates — the legacy pins prove both arms.
+  const reasonLines =
+    status === OrderStatus.CANCELLED && order.cancelReasonCode
+      ? [
+          `${c.cancelReason}: ${CANCEL_REASON_LABELS[locale][order.cancelReasonCode] ?? order.cancelReasonCode}`,
+          order.cancelReasonText ? `${c.cancelNote}: ${order.cancelReasonText}` : null,
+        ].filter((l): l is string => l !== null)
+      : [];
   return [
     c.greeting(order.customerName),
     ``,
     `${label}.`,
+    ...reasonLines,
     ``,
     `${c.order}: #${order.code}`,
     `${c.restaurant}: ${order.restaurant.name}`,

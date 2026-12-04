@@ -4,7 +4,7 @@ import { Subject } from 'rxjs';
 import { OrderNotificationsService } from './order-notifications.service';
 import { MailService } from './mail.service';
 import { OrderEventsService, OrderEvent } from '../orders/order-events.service';
-import { Order, OrderStatus } from '../orders/order.entity';
+import { Order, OrderCancelReason, OrderStatus } from '../orders/order.entity';
 import { User } from '../users/user.entity';
 import { PushService } from './push.service';
 import { verifyReceiptAccessToken } from '../orders/receipt-access';
@@ -279,6 +279,71 @@ describe('OrderNotificationsService', () => {
       await new Promise((r) => setTimeout(r, 10));
       expect(mailSend).not.toHaveBeenCalled();
       expect(pushSend).not.toHaveBeenCalled();
+    });
+
+    // Session 172 (Phase 21 #3): the service spreads the entity into the
+    // status view, so the reason columns stored by the cancel path ride the
+    // SAME read the notice already performs — zero extra queries.
+    it('cancelled notice carries the reason code + note from the entity', async () => {
+      ordersFindOne.mockResolvedValue(
+        makeOrder({
+          status: OrderStatus.CANCELLED,
+          cancelReasonCode: OrderCancelReason.OUT_OF_STOCK,
+          cancelReasonText: 'Kitchen overwhelmed',
+        }),
+      );
+      usersFindOne.mockResolvedValue(makeUser());
+
+      bus.next({
+        type: 'order.updated',
+        restaurantId: 'resto-1',
+        userId: 'user-1',
+        payload: { orderId: 'order-1', code: 'FO-TEST', status: 'cancelled' },
+      });
+
+      await new Promise((r) => setTimeout(r, 10));
+      expect(mailSend).toHaveBeenCalledTimes(1);
+      const call = mailSend.mock.calls[0][0] as Record<string, unknown>;
+      expect(String(call.text)).toContain(
+        'Your order has been cancelled.\nReason: Out of stock\nNote: Kitchen overwhelmed',
+      );
+      // The email read stays ONE statement-shaped findOne (session-146
+      // light-view rule): the reason rides it, never a second query.
+      expect(ordersFindOne).toHaveBeenCalledTimes(1);
+    });
+
+    it('bare cancel (NULL/NULL) stays the byte-legacy notice', async () => {
+      ordersFindOne.mockResolvedValue(
+        makeOrder({
+          status: OrderStatus.CANCELLED,
+          cancelReasonCode: null,
+          cancelReasonText: null,
+        }),
+      );
+      usersFindOne.mockResolvedValue(makeUser());
+
+      bus.next({
+        type: 'order.updated',
+        restaurantId: 'resto-1',
+        userId: 'user-1',
+        payload: { orderId: 'order-1', code: 'FO-TEST', status: 'cancelled' },
+      });
+
+      await new Promise((r) => setTimeout(r, 10));
+      expect(mailSend).toHaveBeenCalledTimes(1);
+      const call = mailSend.mock.calls[0][0] as Record<string, unknown>;
+      expect(String(call.text)).toBe(
+        [
+          'Hi Alice,',
+          '',
+          'Your order has been cancelled.',
+          '',
+          'Order: #FO-TEST',
+          'Restaurant: Burger Palace',
+          '',
+          'If you did not request a cancellation, please contact support.',
+        ].join('\n'),
+      );
     });
 
     it('sends a bilingual status-update email to guests with contactEmail, no push', async () => {

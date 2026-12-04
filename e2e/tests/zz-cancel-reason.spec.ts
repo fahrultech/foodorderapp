@@ -85,6 +85,17 @@ test('history card: composer sends code + note and the API stores them', async (
   expect(read.status).toBe('cancelled');
   expect(read.cancelReasonCode).toBe('payment_failed');
   expect(read.cancelReasonText).toBe('Card declined twice');
+
+  // Customer-facing display (session 172, Phase 21 #3): the SAME words the
+  // composer offered ride the refetched history card AND the receipt hero
+  // (which is also the tracking view — one ReceiptBody source).
+  await expect(card.getByTestId('cancel-reason-shown')).toHaveText(
+    'Cancellation reason: Payment failed — Card declined twice',
+  );
+  await page.goto(`/orders/${order.id}?email=${DEMO}`);
+  await expect(page.getByTestId('cancel-reason-shown')).toHaveText(
+    'Cancellation reason: Payment failed — Card declined twice',
+  );
 });
 
 test('dashboard card: owner cancel records the reason on a guest order', async ({
@@ -129,6 +140,20 @@ test('dashboard card: owner cancel records the reason on a guest order', async (
   });
   expect(read.status).toBe('cancelled');
   expect(read.cancelReasonCode).toBe('out_of_stock');
+
+  // Guest receipt via the contactEmail proof rung: a customer with NO
+  // account still reads WHY (the bare URL + proof email is the ladder).
+  await page.goto(`/orders/${order.id}?email=${GUEST_EMAIL}`);
+  await expect(page.getByTestId('cancel-reason-shown')).toHaveText(
+    'Cancellation reason: Out of stock',
+  );
+  // ID chrome renders the SAME pick-list vocabulary through shownLabel
+  // ('Alasan pembatalan' + 'Stok habis' — the composer's own words).
+  await page.context().addCookies([{ name: 'locale', value: 'id', url: WEB }]);
+  await page.goto(`/orders/${order.id}?email=${GUEST_EMAIL}`);
+  await expect(page.getByTestId('cancel-reason-shown')).toHaveText(
+    'Alasan pembatalan: Stok habis',
+  );
 });
 
 test('ID chrome: dismiss writes NOTHING; untouched defaults stay a BARE cancel', async ({
@@ -211,4 +236,8 @@ test('ID chrome: dismiss writes NOTHING; untouched defaults stay a BARE cancel',
   expect(read.status).toBe('cancelled');
   expect(read.cancelReasonCode).toBe(null);
   expect(read.cancelReasonText).toBe(null);
+
+  // Writes NOTHING -> shows NOTHING: the bare-cancelled card carries no
+  // reason line in either locale (session 172 honest-empty contract).
+  await expect(card.getByTestId('cancel-reason-shown')).toHaveCount(0);
 });

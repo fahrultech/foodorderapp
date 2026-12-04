@@ -844,6 +844,7 @@
     "title": "Alasan pembatalan {code}",
     "codeLabel": "Alasan",
     "codeNone": "Tanpa alasan",
+    "shownLabel": "Alasan pembatalan",
     "reasonCustomerRequest": "Permintaan pelanggan",
     "reasonOutOfStock": "Stok habis",
     "reasonRestaurantClosed": "Restoran tutup",

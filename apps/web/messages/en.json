@@ -844,6 +844,7 @@
     "title": "Cancel reason for {code}",
     "codeLabel": "Reason",
     "codeNone": "No reason recorded",
+    "shownLabel": "Cancellation reason",
     "reasonCustomerRequest": "Customer request",
     "reasonOutOfStock": "Out of stock",
     "reasonRestaurantClosed": "Restaurant closed",

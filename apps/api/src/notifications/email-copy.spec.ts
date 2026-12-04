@@ -1,5 +1,6 @@
-import { OrderStatus } from '../orders/order.entity';
+import { OrderCancelReason, OrderStatus } from '../orders/order.entity';
 import {
+  CANCEL_REASON_LABELS,
   confirmationEmail,
   formatCents,
   ownerDigestEmail,
@@ -175,6 +176,101 @@ describe('email-copy: Indonesian + bilingual rendering (guest path)', () => {
     expect(Object.keys(STATUS_UPDATE_LABELS.id).sort()).toEqual(en);
     for (const k of en) {
       expect(STATUS_UPDATE_LABELS.id[k as OrderStatus]).not.toBe(STATUS_UPDATE_LABELS.en[k as OrderStatus]);
+    }
+  });
+});
+
+// ── cancel-reason lines (Phase 21 #3, session 172) ─────────────────────────
+// Session 165 STORED the reason, session 166 shipped the composer; the
+// cancelled notice finally SAYS WHY. Byte-pins below define the exact
+// spacing: the reason lines glue directly under the label line, the blank
+// line before `Order:` is the one that was already there (no ghost blank
+// when the note is absent), and the support hint stays last.
+describe('email-copy: cancel reason on the cancelled notice', () => {
+  const reasonView = (code: string, text?: string) => ({
+    ...statusView,
+    cancelReasonCode: code,
+    cancelReasonText: text ?? null,
+  });
+
+  it('EN code + note glue under the label, hint stays last', () => {
+    const msg = statusUpdateEmail(reasonView('out_of_stock', 'Kitchen overwhelmed'), OrderStatus.CANCELLED, ['en'])!;
+    expect(msg.subject).toBe('Your order has been cancelled — #FO-TEST');
+    expect(msg.text).toBe(
+      [
+        'Hi Alice,',
+        '',
+        'Your order has been cancelled.',
+        'Reason: Out of stock',
+        'Note: Kitchen overwhelmed',
+        '',
+        'Order: #FO-TEST',
+        'Restaurant: Burger Palace',
+        '',
+        'If you did not request a cancellation, please contact support.',
+      ].join('\n'),
+    );
+  });
+
+  it('EN code WITHOUT note renders exactly one reason line (no ghost blank)', () => {
+    const msg = statusUpdateEmail(reasonView('other'), OrderStatus.CANCELLED, ['en'])!;
+    expect(msg.text).toBe(
+      [
+        'Hi Alice,',
+        '',
+        'Your order has been cancelled.',
+        'Reason: Other',
+        '',
+        'Order: #FO-TEST',
+        'Restaurant: Burger Palace',
+        '',
+        'If you did not request a cancellation, please contact support.',
+      ].join('\n'),
+    );
+  });
+
+  it('ID renders the Indonesian vocabulary', () => {
+    const msg = statusUpdateEmail(reasonView('payment_failed', 'Kartu ditolak'), OrderStatus.CANCELLED, ['id'])!;
+    expect(msg.text).toBe(
+      [
+        'Hai Alice,',
+        '',
+        'Pesanan Anda telah dibatalkan.',
+        'Alasan: Pembayaran gagal',
+        'Catatan: Kartu ditolak',
+        '',
+        'Pesanan: #FO-TEST',
+        'Restoran: Burger Palace',
+        '',
+        'Jika Anda tidak meminta pembatalan, silakan hubungi dukungan.',
+      ].join('\n'),
+    );
+  });
+
+  it('bilingual cancel renders the reason in BOTH blocks', () => {
+    const msg = statusUpdateEmail(reasonView('payment_failed'), OrderStatus.CANCELLED, ['en', 'id'])!;
+    const [enBlock, idBlock] = msg.text.split(/\n\n-+\n\n/);
+    expect(enBlock).toContain('Reason: Payment failed');
+    expect(idBlock).toContain('Alasan: Pembayaran gagal');
+    expect(idBlock).not.toContain('Reason:');
+  });
+
+  it('an UNMAPPED code renders the RAW token (data honesty, never a silent drop)', () => {
+    const msg = statusUpdateEmail(reasonView('future_code'), OrderStatus.CANCELLED, ['en'])!;
+    expect(msg.text).toContain('Reason: future_code');
+  });
+
+  it('a reason on a NON-cancelled notice renders NOTHING extra (byte-legacy)', () => {
+    const msg = statusUpdateEmail(reasonView('out_of_stock'), OrderStatus.DELIVERING, ['en'])!;
+    expect(msg.text).not.toContain('Reason');
+    expect(msg.text).toBe(legacyStatusText(statusView, 'Your order is on its way', OrderStatus.DELIVERING));
+  });
+
+  it('every OrderCancelReason value carries en + id labels (no half-localized vocabulary)', () => {
+    for (const v of Object.values(OrderCancelReason)) {
+      expect(CANCEL_REASON_LABELS.en[v]).toBeTruthy();
+      expect(CANCEL_REASON_LABELS.id[v]).toBeTruthy();
+      expect(CANCEL_REASON_LABELS.id[v]).not.toBe(CANCEL_REASON_LABELS.en[v]);
     }
   });
 });

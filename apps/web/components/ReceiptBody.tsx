@@ -11,6 +11,7 @@ import OrderLiveFeed from '@/components/OrderLiveFeed';
 import RateOrderCard from '@/components/RateOrderCard';
 import OrderAgainButton from '@/components/OrderAgainButton';
 import PaymentPanel from '@/components/PaymentPanel';
+import CancelReasonShown from '@/components/CancelReasonShown';
 
 /**
  * The receipt body (Phase 15 extraction): the entire successfully-fetched
@@ -119,6 +120,14 @@ export default function ReceiptBody({
         <p className="mt-4 inline-block rounded-full bg-stone-100 px-4 py-2 text-sm font-semibold">
           {STATUS_LABEL[order.status] ?? order.status}
         </p>
+        {/* Cancel reason (session 172): the WHY recorded at cancel time,
+            localized with the composer's own pick-list vocabulary. Renders
+            NOTHING on a bare cancel — the pill stays the whole story. */}
+        <CancelReasonShown
+          code={order.cancelReasonCode}
+          text={order.cancelReasonText}
+          className="mt-3 text-sm text-rose-700"
+        />
       </div>
 
       {/* Phase 5: pay-now affordance + payment receipt on the order page.
