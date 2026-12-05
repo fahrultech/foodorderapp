@@ -1378,12 +1378,26 @@
 
 ## Phase 22 — Portal-rung parity, budget truth & order notes (opened 2026-12-05, Phase 21 exhausted; from the Test / Perf / Ops / Product / UX evergreen loops)
 
-- [ ] Test: portal-rung envelope parity — extend the session-175
+- [x] Test: portal-rung envelope parity — extend the session-175
   canonical-envelope doctrine to `GET /restaurants/:id/metrics` and
   `GET /restaurants/:id/payouts`: malformed-uuid x non-owner x OWNER-vs-
   ADMIN crosses, the same 400/403/404 byte-identity per class, and a
   mechanical pin that an OWNER-rung payload NEVER carries a global field
   (session-85's rule proven structurally, not by convention).
+  ✅ 2026-12-05 session 176: one shared live-socket sweep with the REAL
+  RestaurantsService/PayoutsService ladders — the NEW class: a wrong-role
+  token 403s BEFORE the shape pipe (CUSTOMER/DRIVER see one 403 byte-
+  string for every id, malformed or not); anonymous 401 and junk-bearer
+  401 id-agnostic; admitted OWNER/ADMIN see the ONE 400, unknowns the ONE
+  404 (admin bypass mints no oracle), foreign owner the ONE 403 distinct
+  from the role 403; case flips ride the ROW (real Postgres uuid fold,
+  live-proven) while the metrics echo canonicalizes; session-85 pins
+  mechanical: exact key sets, no throttled/stored, zero foreign identity
+  bytes in the serialized owner payloads, global strictly larger; 60-
+  shape seeded sweep agrees with isUuid (self-check arm first), zero 5xx;
+  jest 125/2000 (+1/+40), live smoke 32/32 on a 36-migration from-empty
+  DB incl. the real payout ladder (close 201 gross == psql SUM, scoped
+  rows, honest-empty arm).
 - [ ] Perf: bundle-budget portal coverage — the gate monitors the seven
   storefront routes while `/dashboard`, `/dashboard/analytics`, `/kitchen`,
   `/driver` and `/admin` ship chunks to no watchdog; measure their full

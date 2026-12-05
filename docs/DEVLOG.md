@@ -4,6 +4,86 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-05 13:27 — Session 176 — the two OWNER-scoped portal GET rungs now ride the session-175 envelope doctrine mechanically: a 40-case sweep proves guard-before-pipe at BOTH rungs (anonymous 401 id-agnostic, junk bearer 401, the NEW class — a wrong-role 403 also beats the shape pipe, so a CUSTOMER/DRIVER token is not a shape/ownership/existence oracle at all), ONE byte-identical 400/403/404 per class across metrics+payouts, the REAL getOwned ladder answers OWNER-vs-ADMIN crosses (bypass mints no oracle), case flips ride the row via the live-Postgres uuid fold while the metrics echo canonicalizes — and the session-85 scoped-payload rule is pinned structurally (exact key sets, no throttled/stored, zero foreign identity bytes, owner bucket strictly < global) — (Test/Phase 22 #1; jest 125 suites/2000 tests (+1/+40), live smoke 32/32 on a 36-migration from-empty DB; no app-source/entity/migration change — no drift gate due)
+
+**Built:**
+
+- `apps/api/src/restaurants/portal-envelope-sweep.http.spec.ts` — ONE
+  shared boot of RestaurantMetricsController + PayoutsController over live
+  sockets with REAL RestaurantsService/PayoutsService (the ownership
+  ladder, the foreign 403 and the admin bypass run as product code, not
+  mocks — unlike the session-98/156 per-route harnesses), REAL
+  RolesGuard/JwtAuthGuard, REAL ParseUUIDPipe via UuidParam, real global
+  pipes + ErrorFormatFilter, REAL RequestMetricsService registry
+  arithmetic; fake restaurant/payout repos only (case-folded lookups
+  modeling Postgres uuid equality — the live arm below proves the claim;
+  the durability store stays stubbed per the session-98 precedent, its
+  arithmetic lives in metrics-persistence.spec). Arms:
+  - malformed 10-shape x 2-route x caller matrix: admitted OWNER/ADMIN
+    callers see the ONE C_400_UUID bytes; anonymous the ONE 401; a junk
+    bearer 401 beats the pipe; a CUSTOMER token 403s BEFORE the pipe —
+    the portal sibling of the session-175 pre-auth no-oracle, one rung
+    further in (a wrong-role caller learns NOTHING about id shape);
+  - id-agnostic denial pins: the role 403 answers identical bytes for
+    malformed, valid-unknown AND the real RID on both routes; the foreign
+    403 vs the role 403 are DIFFERENT canonical bytes (same code,
+    distinct messages) so the ladder class cannot be conflated;
+  - shape-valid unknowns (upper/nil/v1/variant-c) -> the ONE 404 for
+    OWNER and ADMIN alike — the bypass mints no existence oracle;
+  - case-cross: upper RID rides the row on BOTH rungs; the metrics
+    snapshot CANONICALIZES (restaurantSnapshot lowercases, so the echo
+    is the stored id — presentation case never round-trips), the payout
+    rows serialize stored ids; upper FOREIGN still DENIES 403;
+  - session-85 structural pins on the owner rung: exact top-level/totals/
+    durability key sets, no `throttled` anywhere (the 429 tops the 4xx
+    tally only), no `stored`, the serialized body contains no foreign
+    restaurant id / payout row id / foreign amounts, while the SAME
+    registry's global snapshot DOES see the throttle and is strictly
+    larger (anti-vacuity: the counter is alive); the admin bypass rung is
+    target-scoped, never sees-all;
+  - 60-shape seeded sweep (rng 0xf07a) agreeing with the pure isUuid
+    oracle over both routes with per-shape predictions (200/403/404 by
+    membership), corpus SELF-CHECK arm first (the session-175 rule),
+    zero 5xx, both classes present; the CUSTOMER arm answers the ONE
+    403 bytes for EVERY shape;
+  - 30-deep owner flood never throttles (the rungs carry only the
+    auth+roles guard inventory — pinned as a guard census).
+
+**Verified:**
+
+- `nest build` clean; FULL jest **125 suites / 2000 tests** (+1 suite/
+  +40 tests vs session 175's 124/1960 — exactly this spec; the one-off
+  force-exit-worker notice did not reproduce here, exit 0).
+- LIVE smoke **32/32** on a 36-migration from-empty scratch DB: the same
+  byte envelopes on every class through the real app (401/401/403/400/
+  403-foreign/404 id-agnostic crosses on both rungs), the REAL Postgres
+  uuid case-fold (upper metrics/payouts ride the row, echo lowercased,
+  upper foreign still 403), scoped metrics payload (exact key set, no
+  throttled/stored, no foreign id, owner bucket 1 < global 27), and the
+  real money ladder: admin close warung 201 with gross 7300 == the psql
+  SUM over the same window, honest-empty 0 for the second restaurant,
+  owner sees exactly 1 RID row (foreign row id/restaurant absent), admin
+  bypass target-scoped; zero level-50/60 or crash lines in the API log.
+- Two harness fixes en route (both rig, not product): a stray double
+  `/api` prefix (router echo caught it), and dropping an
+  attribution-order-dependent exact totals.requests pin in favor of the
+  strictly-smaller cross-check.
+- Sanitizer codepoint scan (asterisk-mask sequences, U+2026 masks,
+  literal backslash-u escapes) clean on the spec AND the smoke script;
+  `git diff --check` clean; scratch DB dropped by the trap.
+
+**Left for next sessions:**
+
+- Phase 22 #2 next: bundle-budget portal coverage (the five portal/admin
+  routes ship chunks to no watchdog).
+- The other two payouts MUTATION rungs (POST close, PATCH commission)
+  ride the same guard ladder; their 400-body-vs-400-uuid discrimination
+  is only pinned by session 156's per-route spec, not the sweep — fold
+  them in if touched.
+- If a limiter ever lands on the portal rungs the 30-flood census
+  re-baselines (today's guard inventory: JwtAuthGuard + RolesGuard only).
+---
+
 ## 2026-12-05 10:04 — Session 175 — the receipt family now has ONE mechanically pinned error envelope per class across all four GET surfaces and the money rung: a 61-case live-socket sweep proves every malformed-uuid answer is the byte-identical ParseUUIDPipe 400 (or the pre-auth 401 the guard issues FIRST on the payment list), every order denial the byte-identical 'Order not found' 404, and the 429 the canonical RATE_LIMITED shape — with seeded property sweeps agreeing with the pure isUuid and verifyReceiptAccessToken oracles, incl. the real-Postgres uuid case-fold the fakes previously only modeled — (Test/Phase 21 #6, closing the phase; jest 124 suites/1960 tests (+1/+61), live smoke 52/52 on a 36-migration from-empty DB; no app-source/entity/migration change — no drift gate due; Phase 22 opened)
 
 **Built:**
