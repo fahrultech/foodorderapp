@@ -53,6 +53,14 @@ export interface MetricsWindowRouteDelta {
   byStatus: Record<StatusClass, number>;
   /** avgMs over the WINDOW samples only (delta sumMs / delta requests); null when no samples. */
   avgMs: number | null;
+  /**
+   * Session 178 (persisted p95 trends): nearest-bound p95 estimate over
+   * THIS route's own delta histogram — the same honesty rules as the
+   * window-level percentile (always >= the true value; null when the rank
+   * lands in the +Inf bucket). Route rows only exist when reqDelta > 0, so
+   * the only null class here is the +Inf rank.
+   */
+  p95Ms: number | null;
 }
 
 export interface MetricsWindowDelta {
@@ -202,6 +210,17 @@ export function computeWindowDelta(
     }
     const sumDelta = Math.round(row.sumMs) - Math.round(prev?.sumMs ?? 0);
     if (sumDelta < 0) return null;
+    // Per-route delta buckets. mergedBuckets() already proved BOTH rows'
+    // histogram arrays have exactly `size` finite non-negative entries, so
+    // the element-wise walk is safe. A NEGATIVE bucket delta inside one
+    // route is a locally non-monotonic pair — the same whole-window refusal
+    // the merged histogram applies, applied per route (session 178: the
+    // per-route p95 estimate must never ride clamped-to-zero buckets).
+    const rowBuckets = new Array<number>(size);
+    for (let i = 0; i < size; i++) {
+      rowBuckets[i] = row.histogram[i].count - (prev?.histogram[i].count ?? 0);
+      if (rowBuckets[i] < 0) return null;
+    }
     sumMsDelta += sumDelta;
     if (reqDelta > 0) {
       routes.push({
@@ -209,6 +228,7 @@ export function computeWindowDelta(
         requests: reqDelta,
         byStatus: rowByStatus,
         avgMs: round1(sumDelta / reqDelta),
+        p95Ms: percentileFromBuckets(current.boundsMs, rowBuckets, reqDelta, 0.95),
       });
     }
   }

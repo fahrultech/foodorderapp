@@ -49,10 +49,13 @@ describe('computeWindowDelta — same-boot cumulative subtraction', () => {
     expect(w!.p95Ms).toBe(10);
     expect(w!.p99Ms).toBe(10);
 
-    // Per-route window tallies, ties sorted by route name:
+    // Per-route window tallies, ties sorted by route name. Session 178:
+    // each row carries its OWN nearest-bound p95 over the delta buckets —
+    // GET /a's single window sample (4ms) lands at leMs 5; POST /b's (7ms)
+    // at leMs 10, even though the window-level p95 is also 10.
     expect(w!.routes).toEqual([
-      { route: 'GET /a', requests: 1, byStatus: { '2xx': 1, '3xx': 0, '4xx': 0, '5xx': 0 }, avgMs: 4 },
-      { route: 'POST /b', requests: 1, byStatus: { '2xx': 0, '3xx': 0, '4xx': 1, '5xx': 0 }, avgMs: 7 },
+      { route: 'GET /a', requests: 1, byStatus: { '2xx': 1, '3xx': 0, '4xx': 0, '5xx': 0 }, avgMs: 4, p95Ms: 5 },
+      { route: 'POST /b', requests: 1, byStatus: { '2xx': 0, '3xx': 0, '4xx': 1, '5xx': 0 }, avgMs: 7, p95Ms: 10 },
     ]);
   });
 
@@ -81,6 +84,52 @@ describe('computeWindowDelta — same-boot cumulative subtraction', () => {
     expect(w!.requests).toBe(1);
     expect(w!.p95Ms).toBeNull();
     expect(w!.histogram[w!.histogram.length - 1].count).toBe(1);
+    // Session 178: the SAME refusal applies per route — the row still
+    // surfaces (requests/avg exist) with an honest null p95Ms.
+    expect(w!.routes).toHaveLength(1);
+    expect(w!.routes[0].route).toBe('GET /slow');
+    expect(w!.routes[0].avgMs).toBe(60000);
+    expect(w!.routes[0].p95Ms).toBeNull();
+  });
+
+  it('a route-local NEGATIVE delta bucket rejects the WHOLE window even when the merged histogram cancels out (session 178)', () => {
+    // Hand-built pair: the MERGED bucket tallies stay monotonic (GET /b's
+    // new sample cancels GET /a's impossible bucket shrink), but GET /a's
+    // own leMs-5 bucket DECREASES — a per-route histogram can never shrink
+    // within one boot, so the pair cannot describe one monotonic stream
+    // and the window is null, never a p95 estimate riding clamped buckets.
+    const routeAgg = (route: string, requests: number, hist: [number, number, number]) => ({
+      route,
+      requests,
+      byStatus: { '2xx': requests, '3xx': 0, '4xx': 0, '5xx': 0 },
+      sumMs: requests * 2,
+      avgMs: 2,
+      minMs: 1,
+      maxMs: 4,
+      p50Ms: 5,
+      p95Ms: 5,
+      p99Ms: 5,
+      histogram: [
+        { leMs: 5, count: hist[0] },
+        { leMs: 10, count: hist[1] },
+        { leMs: null, count: hist[2] },
+      ],
+    });
+    const prev = {
+      generatedAt: T0.toISOString(),
+      boundsMs: [5, 10],
+      totals: { requests: 5, byStatus: { '2xx': 5, '3xx': 0, '4xx': 0, '5xx': 0 } },
+      routes: [routeAgg('GET /a', 5, [5, 5, 5]), routeAgg('GET /b', 0, [0, 0, 0])],
+    } as unknown as MetricsSnapshot;
+    const cur = {
+      generatedAt: T1.toISOString(),
+      boundsMs: [5, 10],
+      totals: { requests: 6, byStatus: { '2xx': 6, '3xx': 0, '4xx': 0, '5xx': 0 } },
+      routes: [routeAgg('GET /a', 5, [4, 5, 5]), routeAgg('GET /b', 1, [1, 1, 1])],
+    } as unknown as MetricsSnapshot;
+    // The merged walk passes (buckets 5,6,6 minus 5,5,5 = all >= 0) — only
+    // the per-route walk catches GET /a's -1.
+    expect(computeWindowDelta(prev, cur)).toBeNull();
   });
 
   it('a 5xx in the window surfaces fiveXxRatePct exactly (the error-budget denominator that survives restarts)', () => {
@@ -166,7 +215,7 @@ describe('computeWindowDelta — same-boot cumulative subtraction', () => {
     expect(win!.byStatus).toEqual({ '2xx': 1, '3xx': 0, '4xx': 0, '5xx': 1 });
     expect(win!.fiveXxRatePct).toBe(50);
     expect(win!.routes).toEqual([
-      { route: 'GET /api/restaurants/:id/orders', requests: 2, byStatus: { '2xx': 1, '3xx': 0, '4xx': 0, '5xx': 1 }, avgMs: 50 },
+      { route: 'GET /api/restaurants/:id/orders', requests: 2, byStatus: { '2xx': 1, '3xx': 0, '4xx': 0, '5xx': 1 }, avgMs: 50, p95Ms: 100 },
     ]);
     expect(isSnapshotShape(prev)).toBe(true);
     // An EMPTY bucket as baseline behaves exactly like the session-116

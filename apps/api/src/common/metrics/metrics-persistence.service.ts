@@ -19,6 +19,17 @@ export const DEFAULT_METRICS_SNAPSHOT_RETENTION_SEC = 86400; // 24 h — at the 
 // interval that caps the table at 288 small jsonb rows, trivially bounded.
 
 /**
+ * Session 178 (persisted p95 trends): rows READ per trend request (newest
+ * first) and the hard cap on returned window points. Six rows give five
+ * consecutive same-boot windows — comfortably past the two-window chronic
+ * gate while keeping one bounded indexed read + one bounded jsonb parse
+ * cost per ADMIN poll. The table is retention-bounded by design, so the
+ * take() is a courtesy cap, not the real bound.
+ */
+export const TREND_ROWS = 6;
+export const TREND_POINTS_MAX = 5;
+
+/**
  * METRICS_SNAPSHOT_INTERVAL_SEC parsing — same rules as the pino fold knob
  * (resolveIntervalSec): unset/empty/negative/garbage → default (an
  * observability typo must NEVER crash boot); `0` disables persistence
@@ -79,6 +90,61 @@ export interface RestaurantMetricsDurability {
   error: boolean;
   /** Window delta over this restaurant's bucket since the newest same-boot snapshot row; null when not computable. */
   window: MetricsWindowDelta | null;
+}
+
+/**
+ * One persisted-window latency observation for the p95 trend line
+ * (session 178). Built from a PAIR of same-boot `metrics_snapshots` rows
+ * via computeWindowDelta — the exact window the writer tick covered,
+ * independent of the live registry. Percentiles ride the SAME nearest-bound
+ * rule as every other histogram estimate here: always >= the true value,
+ * null when the rank falls into the +Inf bucket (no honest bound).
+ */
+export interface MetricsP95TrendPoint {
+  /** generatedAt of the OLDER row of the pair. */
+  fromCapturedAt: string;
+  /** generatedAt of the NEWER row of the pair (window close). */
+  toCapturedAt: string;
+  spanSec: number;
+  requests: number;
+  /** Window-level global p95 estimate over this pair; null past the last bound / no samples. */
+  p95Ms: number | null;
+  /** True = p95Ms is non-null and STRICTLY above the ceiling used for this view. */
+  aboveCeiling: boolean;
+  /** The window route row with the highest non-null per-route p95 estimate
+   *  (from the capped top-routes list — never a claim about ALL routes). */
+  worstRoute: { route: string; p95Ms: number } | null;
+}
+
+/**
+ * GET /admin/metrics/trend payload (session 178). The trend line the
+ * roadmap item asks for: per-snapshot-window p95 estimates computed from
+ * the PERSISTED rows, so a restart that zeroes the live histogram cannot
+ * blind the chronic-latency signal. `chronic` is the two-consecutive-
+ * windows gate (the session-112 streak doctrine applied to windows): the
+ * alert-scan escalates its page note on it, and the side-read NEVER
+ * changes class when the store is unreadable — honesty flags, no fiction.
+ */
+export interface MetricsP95Trend {
+  generatedAt: string;
+  /** The ALERT_P95_MS_MAX ceiling the server evaluated against. */
+  p95MsMax: number;
+  /** Rows the read actually returned (0/1 -> no window is formable). */
+  rowsRead: number;
+  /** Oldest-first, at most TREND_POINTS_MAX entries. */
+  points: MetricsP95TrendPoint[];
+  /** Trailing run of points with aboveCeiling=true (chronological tail). */
+  consecutiveAbove: number;
+  /** True = consecutiveAbove >= 2 — chronic windowed creep (the page note gate). */
+  chronic: boolean;
+  /** True = at least one adjacent pair in the read set could NOT form a
+   *  window (boot boundary, malformed payload, non-monotonic pair). The
+   *  honest gap marker: a restart splits the series, it never fuses it. */
+  pairSkipped: boolean;
+  /** False = METRICS_SNAPSHOT_INTERVAL_SEC=0 — durability opted out, no series. */
+  enabled: boolean;
+  /** The row read FAILED (never a 5xx — dead smoke detector doctrine). */
+  error: boolean;
 }
 
 /**
@@ -334,6 +400,96 @@ export class MetricsPersistenceService implements OnModuleDestroy {
       );
       return { ...base, storeError: true };
     }
+  }
+
+  /**
+   * The persisted p95 TREND (session 178, Phase 22): one window per pair of
+   * ADJACENT same-boot `metrics_snapshots` rows, newest `TREND_ROWS` read.
+   * This is the restart-proof sibling of the live p95 rule: the registry
+   * histogram resets at boot, the stored rows do not, so a slow regime that
+   * predates a restart (or a creeping tail the cumulative estimate dilutes)
+   * still shows as consecutive windows above the ceiling. Honesty ladder
+   * mirrors describe():
+   *  - disabled -> points empty, enabled=false marker;
+   *  - <2 rows -> no window is formable (rowsRead says which);
+   *  - adjacent pair from DIFFERENT boots / malformed payload /
+   *    non-monotonic -> that pair is SKIPPED (never a cross-boot
+   *    subtraction, never a clamped window) and pairSkipped=true;
+   *  - ANY store read failure -> error=true, empty points, never throws.
+   * `chronic` = the trailing run of windows STRICTLY above the supplied
+   * ceiling reaches TWO — the same consecutive-evaluations bar the
+   * session-112 streak uses for verdict escalation.
+   */
+  async p95TrendView(p95MsMax: number): Promise<MetricsP95Trend> {
+    const view: MetricsP95Trend = {
+      generatedAt: new Date().toISOString(),
+      p95MsMax,
+      rowsRead: 0,
+      points: [],
+      consecutiveAbove: 0,
+      chronic: false,
+      pairSkipped: false,
+      enabled: this.enabled,
+      error: false,
+    };
+    if (!this.enabled) return view;
+
+    let rows: MetricsSnapshotRow[];
+    try {
+      // find({ order, take }) — never order-only findOne (session 89 pin).
+      rows = await this.repo.find({ order: { capturedAt: 'DESC' }, take: TREND_ROWS });
+    } catch (err) {
+      this.logger.warn(
+        `metrics p95 trend read failed: ${(err as Error)?.message ?? 'unknown error'}`,
+      );
+      view.error = true;
+      return view;
+    }
+    view.rowsRead = rows.length;
+    if (rows.length < 2) return view;
+
+    // DESC rows -> chronological (oldest first) pair walk.
+    const asc = rows.slice().reverse();
+    const points: MetricsP95TrendPoint[] = [];
+    for (let i = 1; i < asc.length; i++) {
+      const older = asc[i - 1];
+      const newer = asc[i];
+      const window =
+        older.bootStartedAt.getTime() === newer.bootStartedAt.getTime() &&
+        isSnapshotShape(older.payload) &&
+        isSnapshotShape(newer.payload)
+          ? computeWindowDelta(older.payload, newer.payload)
+          : null;
+      if (!window) {
+        view.pairSkipped = true;
+        continue;
+      }
+      let worstRoute: MetricsP95TrendPoint['worstRoute'] = null;
+      for (const r of window.routes) {
+        if (r.p95Ms !== null && (worstRoute === null || r.p95Ms > worstRoute.p95Ms)) {
+          worstRoute = { route: r.route, p95Ms: r.p95Ms };
+        }
+      }
+      points.push({
+        fromCapturedAt: window.fromCapturedAt,
+        toCapturedAt: window.toCapturedAt,
+        spanSec: window.spanSec,
+        requests: window.requests,
+        p95Ms: window.p95Ms,
+        aboveCeiling: window.p95Ms !== null && window.p95Ms > p95MsMax,
+        worstRoute,
+      });
+    }
+    view.points = points.slice(-TREND_POINTS_MAX);
+
+    let streak = 0;
+    for (let i = view.points.length - 1; i >= 0; i--) {
+      if (view.points[i].aboveCeiling) streak += 1;
+      else break;
+    }
+    view.consecutiveAbove = streak;
+    view.chronic = streak >= 2;
+    return view;
   }
 
   /** Convenience for the route: live snapshot + durability merged in. */

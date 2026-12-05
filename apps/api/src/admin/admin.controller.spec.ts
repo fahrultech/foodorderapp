@@ -103,7 +103,10 @@ describe('AdminController HTTP', () => {
         { provide: IntegrityService, useValue: { audit } },
         {
           provide: RequestMetricsService,
-          useValue: { snapshot, alerts, registry: { bootStartedAtMs: BOOT_MS } },
+          // Session 178: the trend route reads alertThresholds.p95MsMax —
+          // the fake carries the shipped default so the route plumbing is
+          // exercised against the SAME number production resolves to.
+          useValue: { snapshot, alerts, registry: { bootStartedAtMs: BOOT_MS }, alertThresholds: { p95MsMax: DEFAULT_ALERT_THRESHOLDS.p95MsMax } },
         },
         { provide: getRepositoryToken(MetricsSnapshotRow), useValue: repo },
         // Fake ALERT series store — the real AlertVerdictsService runs over
@@ -353,6 +356,10 @@ describe('AdminController HTTP', () => {
         requests: 2,
         byStatus: { '2xx': 1, '3xx': 0, '4xx': 1, '5xx': 0 },
         avgMs: 15,
+        // Session 178: window route rows carry their own p95 estimate.
+        // Fixture bounds are [5,10]; the delta histogram {5:0, 10:1, +Inf:2}
+        // puts the rank-2 p95 in the +Inf bucket -> honest null.
+        p95Ms: null,
       },
     ],
   };
@@ -411,6 +418,92 @@ describe('AdminController HTTP', () => {
     });
     // The LIVE snapshot is fully intact — observability survives its own store dying.
     expect(res.body.totals.requests).toBe(3);
+  });
+
+  // --- GET /admin/metrics/trend (session 178, persisted p95 trends) ---
+
+  // Rows built from a REAL registry stream (cumulative, internally
+  // consistent). Two windows each holding one 1500ms sample -> nearest
+  // bound 2500, strictly above the SHIPPED 1000ms ceiling the fake
+  // RequestMetricsService carries, proving the route plumbs the server's
+  // own ALERT_P95_MS_MAX into the evaluation.
+  const trendRows = () => {
+    const reg = new RequestMetricsRegistry();
+    const stamps = [
+      new Date('2026-11-12T03:40:00.000Z'),
+      new Date('2026-11-12T03:50:00.000Z'),
+      new Date('2026-11-12T04:00:00.000Z'),
+    ];
+    const rows = stamps.map((at) => {
+      reg.record('GET /api/orders/:id', 200, 1500);
+      return {
+        capturedAt: at,
+        bootStartedAt: new Date(BOOT_MS),
+        payload: reg.snapshot(at),
+      };
+    });
+    return rows.reverse(); // find() hands back DESC
+  };
+
+  it('trend: rejects anonymous + non-admin callers before the store', async () => {
+    const anon = await get(undefined, '/api/admin/metrics/trend');
+    expect(anon.status).toBe(401);
+    expect(anon.body.error.code).toBe('UNAUTHORIZED');
+    const customer = await get(`Bearer ${token(UserRole.CUSTOMER)}`, '/api/admin/metrics/trend');
+    expect(customer.status).toBe(403);
+    expect(customer.body.error.code).toBe('FORBIDDEN');
+    expect(repo.find).not.toHaveBeenCalled();
+  });
+
+  it('trend: returns the chronic series to admins (exact shape round-trip)', async () => {
+    repo.find.mockImplementation(async () => trendRows());
+    const res = await get(`Bearer ${token(UserRole.ADMIN)}`, '/api/admin/metrics/trend');
+    expect(res.status).toBe(200);
+    expect(typeof res.body.generatedAt).toBe('string');
+    const { generatedAt, ...rest } = res.body;
+    expect(rest).toEqual({
+      p95MsMax: DEFAULT_ALERT_THRESHOLDS.p95MsMax,
+      rowsRead: 3,
+      points: [
+        {
+          fromCapturedAt: '2026-11-12T03:40:00.000Z',
+          toCapturedAt: '2026-11-12T03:50:00.000Z',
+          spanSec: 600,
+          requests: 1,
+          p95Ms: 2500,
+          aboveCeiling: true,
+          worstRoute: { route: 'GET /api/orders/:id', p95Ms: 2500 },
+        },
+        {
+          fromCapturedAt: '2026-11-12T03:50:00.000Z',
+          toCapturedAt: '2026-11-12T04:00:00.000Z',
+          spanSec: 600,
+          requests: 1,
+          p95Ms: 2500,
+          aboveCeiling: true,
+          worstRoute: { route: 'GET /api/orders/:id', p95Ms: 2500 },
+        },
+      ],
+      consecutiveAbove: 2,
+      chronic: true,
+      pairSkipped: false,
+      enabled: true,
+      error: false,
+    });
+  });
+
+  it('trend: a dead store degrades to error=true + 200, never a 5xx (dead smoke detector doctrine)', async () => {
+    repo.find.mockRejectedValueOnce(new Error('connection terminated'));
+    const res = await get(`Bearer ${token(UserRole.ADMIN)}`, '/api/admin/metrics/trend');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ error: true, rowsRead: 0, points: [], chronic: false, enabled: true });
+  });
+
+  it('trend: ONE row cannot form a window — honest zeros (rowsRead=1)', async () => {
+    repo.find.mockImplementation(async () => trendRows().slice(0, 1));
+    const res = await get(`Bearer ${token(UserRole.ADMIN)}`, '/api/admin/metrics/trend');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ rowsRead: 1, points: [], consecutiveAbove: 0, chronic: false, pairSkipped: false });
   });
 
   // --- GET /admin/alerts (ops/alerts rule engine route, session 86) ---

@@ -10,7 +10,7 @@ import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { Roles } from '../common/roles.decorator';
 import { RolesGuard } from '../common/roles.guard';
 import { UserRole } from '../users/user.entity';
-import { AdminMetricsSnapshotResponse } from './admin-metrics.response';
+import { AdminMetricsSnapshotResponse, AdminMetricsTrendResponse } from './admin-metrics.response';
 import { AdminAlertsReportResponse, AdminAlertsHistoryResponse } from './admin-alerts.response';
 import { AlertsHistoryQueryDto } from './dto/alerts-history-query.dto';
 import { AdminOverviewResponse } from './admin.response';
@@ -79,6 +79,30 @@ export class AdminController {
   @ApiError(403, 'Valid token but role is not ADMIN.')
   async metricsSnapshot() {
     return this.persistence.decorate(this.metrics.snapshot());
+  }
+
+  @Get('metrics/trend')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Persisted p95 trend (windowed latency series)',
+    description:
+      'Session 178 (persisted p95 trends): one latency window per pair of ADJACENT same-boot rows in the ' +
+      '`metrics_snapshots` table (bounded to the newest rows), so the p95 signal SURVIVES the restart that silently zeroes the in-process ' +
+      'histogram the GET /admin/alerts rule reads. Each point carries the windowed global p95 estimate ' +
+      '(nearest bound, null past the last bound), requests, span and the slowest windowed route ' +
+      '(per-route p95 over the same delta histograms). `chronic` = the trailing TWO consecutive windows ' +
+      'both STRICTLY above the server-resolved ALERT_P95_MS_MAX ceiling — the two-window bar the ' +
+      'alert-scan side-read turns into an escalated page note (session-112 streak doctrine applied to ' +
+      'windows). A boot boundary splits the series honestly (`pairSkipped`), an unreadable store degrades ' +
+      'to `error=true` with 200 (dead smoke detector doctrine). Reads only, never writes. ADMIN only.',
+  })
+  @ApiOkResponse({ type: AdminMetricsTrendResponse })
+  @ApiError(401, 'Missing/invalid/expired access token.')
+  @ApiError(403, 'Valid token but role is not ADMIN.')
+  async metricsTrend() {
+    return this.persistence.p95TrendView(this.metrics.alertThresholds.p95MsMax);
   }
 
   @Get('alerts')

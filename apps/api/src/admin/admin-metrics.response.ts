@@ -196,6 +196,13 @@ export class MetricsWindowRouteResponse {
   byStatus: MetricsStatusClassesResponse;
   @ApiProperty({ type: 'number', nullable: true, description: 'Window avg duration in ms (delta sumMs / delta requests); null when no window samples.' })
   avgMs: number | null;
+  @ApiProperty({
+    type: 'number',
+    nullable: true,
+    description:
+      'Nearest-bound p95 estimate over THIS route\'s own delta histogram (session 178, persisted p95 trends): always >= the true value, null when the rank falls into the +Inf bucket. Rides BOTH the admin window and the OWNER-rung window — same engine, same honesty rules.',
+  })
+  p95Ms: number | null;
 }
 
 export class MetricsWindowResponse {
@@ -257,4 +264,63 @@ export class AdminMetricsSnapshotResponse {
       '(fresh restart — no false cross-boot baseline), the store errored, or subtraction would be negative.',
   })
   window: MetricsWindowResponse | null;
+}
+
+/**
+ * Response contract for GET /admin/metrics/trend (session 178, persisted
+ * p95 trends). Mirrors MetricsP95Trend in common/metrics/metrics-persistence
+ * .service.ts EXACTLY — the admin.controller HTTP spec pins a fixture
+ * round-trip, so a rename on one side without the other fails a test.
+ */
+export class MetricsP95TrendRouteResponse {
+  @ApiProperty({ type: 'string', description: 'METHOD + matched route template (never a concrete id).' })
+  route: string;
+  @ApiProperty({ type: 'number', description: 'Per-route windowed p95 estimate (nearest bound >= true value).' })
+  p95Ms: number;
+}
+
+export class MetricsP95TrendPointResponse {
+  @ApiProperty({ type: 'string', format: 'date-time', description: 'generatedAt of the OLDER snapshot row of the pair.' })
+  fromCapturedAt: string;
+  @ApiProperty({ type: 'string', format: 'date-time', description: 'generatedAt of the NEWER snapshot row of the pair (window close).' })
+  toCapturedAt: string;
+  @ApiProperty({ type: 'integer' })
+  spanSec: number;
+  @ApiProperty({ type: 'integer', description: 'Requests inside this persisted window.' })
+  requests: number;
+  @ApiProperty({
+    type: 'number',
+    nullable: true,
+    description: 'Window-level global p95 estimate over this pair (nearest bound); null when the rank lands in the +Inf bucket or the window is empty.',
+  })
+  p95Ms: number | null;
+  @ApiProperty({ type: 'boolean', description: 'True = p95Ms non-null and STRICTLY above p95MsMax.' })
+  aboveCeiling: boolean;
+  @ApiProperty({
+    type: () => MetricsP95TrendRouteResponse,
+    nullable: true,
+    description: 'Slowest route (highest non-null windowed p95) among the capped top-route window rows; null when every windowed route estimate is null.',
+  })
+  worstRoute: MetricsP95TrendRouteResponse | null;
+}
+
+export class AdminMetricsTrendResponse {
+  @ApiProperty({ type: 'string', format: 'date-time' })
+  generatedAt: string;
+  @ApiProperty({ type: 'integer', description: 'The resolved ALERT_P95_MS_MAX ceiling the server evaluated against.' })
+  p95MsMax: number;
+  @ApiProperty({ type: 'integer', description: 'metrics_snapshots rows the read returned (0/1 -> no window formable).' })
+  rowsRead: number;
+  @ApiProperty({ type: () => MetricsP95TrendPointResponse, isArray: true, description: 'Oldest-first, bounded (max 5 consecutive same-boot windows).' })
+  points: MetricsP95TrendPointResponse[];
+  @ApiProperty({ type: 'integer', description: 'Trailing run of windows strictly above the ceiling.' })
+  consecutiveAbove: number;
+  @ApiProperty({ type: 'boolean', description: 'True = consecutiveAbove >= 2 — chronic windowed creep, the alert-scan page-note escalation gate.' })
+  chronic: boolean;
+  @ApiProperty({ type: 'boolean', description: 'True = at least one adjacent row pair could not form a window (boot boundary / malformed payload / non-monotonic). The series splits honestly; it is never fused across a restart.' })
+  pairSkipped: boolean;
+  @ApiProperty({ type: 'boolean', description: 'False when METRICS_SNAPSHOT_INTERVAL_SEC=0 — durability opted out, no series exists.' })
+  enabled: boolean;
+  @ApiProperty({ type: 'boolean', description: 'The row read FAILED — the route still answers 200 with an empty series (dead smoke detector doctrine).' })
+  error: boolean;
 }

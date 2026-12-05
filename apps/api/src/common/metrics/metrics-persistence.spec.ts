@@ -8,6 +8,8 @@ import {
   MetricsPersistenceService,
   resolveSnapshotIntervalSec,
   resolveSnapshotRetentionSec,
+  TREND_POINTS_MAX,
+  TREND_ROWS,
 } from './metrics-persistence.service';
 import { MetricsSnapshotRow } from './metrics-snapshot.entity';
 import { computeWindowDelta } from './metrics-window';
@@ -210,7 +212,7 @@ describe('MetricsPersistenceService.describe (the additive /admin/metrics fields
     expect(window!.p95Ms).toBe(100);
     expect(window!.fromCapturedAt).toBe(base.generatedAt);
     expect(window!.routes).toEqual([
-      { route: 'GET /b', requests: 3, byStatus: { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 3 }, avgMs: 90 },
+      { route: 'GET /b', requests: 3, byStatus: { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 3 }, avgMs: 90, p95Ms: 100 },
     ]);
   });
 
@@ -446,5 +448,154 @@ describe('MetricsPersistenceService.freshnessInput (snapshot_stale observation, 
       lastCapturedAtMs: null,
       storeError: true,
     });
+  });
+});
+
+describe('MetricsPersistenceService.p95TrendView (session 178, persisted p95 trends)', () => {
+  const T2 = new Date('2026-11-12T04:10:00.000Z');
+
+  // Rows are handed back DESC exactly like the real repo; payloads are
+  // REAL registry snapshots so every monotonicity/shape guard is exercised
+  // against production output, not stubs.
+  function slowChain(bootMs: number, samples: number[]) {
+    const reg = new RequestMetricsRegistry();
+    const rows: MetricsSnapshotRow[] = [];
+    const stamps = [T0, T1, T2];
+    samples.forEach((ms, i) => {
+      reg.record('GET /slow', 200, ms);
+      rows.push({
+        capturedAt: stamps[i],
+        bootStartedAt: new Date(bootMs),
+        payload: reg.snapshot(stamps[i]),
+      } as unknown as MetricsSnapshotRow);
+    });
+    return rows.reverse(); // DESC
+  }
+
+  it('disabled writer: enabled=false, ZERO repo reads, empty series', async () => {
+    const { svc, repo } = makeFakes({ METRICS_SNAPSHOT_INTERVAL_SEC: '0' });
+    const view = await svc.p95TrendView(10);
+    expect(view).toMatchObject({ enabled: false, rowsRead: 0, points: [], consecutiveAbove: 0, chronic: false, error: false });
+    expect(repo.find).not.toHaveBeenCalled();
+  });
+
+  it('a same-boot chain yields one point per adjacent pair, oldest-first, with honest ceiling math', async () => {
+    const { svc, repo } = makeFakes();
+    repo.find.mockResolvedValue(slowChain(BOOT, [30, 40, 50]));
+    const view = await svc.p95TrendView(10);
+    // find({order,take}) only — never the session-89 rejected order findOne.
+    expect(repo.find).toHaveBeenCalledWith({ order: { capturedAt: 'DESC' }, take: TREND_ROWS });
+    expect(view.rowsRead).toBe(3);
+    expect(view.pairSkipped).toBe(false);
+    expect(view.points).toHaveLength(2);
+    expect(view.points.map((p) => p.fromCapturedAt)).toEqual([T0.toISOString(), T1.toISOString()]);
+    // Each window holds ONE 40ms/50ms sample -> nearest bound 50, strictly
+    // above the ceiling of 10; the route row rides the SAME estimate.
+    expect(view.points.map((p) => p.p95Ms)).toEqual([50, 50]);
+    expect(view.points.map((p) => p.aboveCeiling)).toEqual([true, true]);
+    expect(view.points[0].worstRoute).toEqual({ route: 'GET /slow', p95Ms: 50 });
+    expect(view.consecutiveAbove).toBe(2);
+    expect(view.chronic).toBe(true);
+  });
+
+  it('the gate is STRICT: a window estimate EXACTLY at the ceiling is not above it', async () => {
+    const { svc, repo } = makeFakes();
+    repo.find.mockResolvedValue(slowChain(BOOT, [30, 40, 50]));
+    const view = await svc.p95TrendView(50);
+    expect(view.points.map((p) => p.aboveCeiling)).toEqual([false, false]);
+    expect(view.consecutiveAbove).toBe(0);
+    expect(view.chronic).toBe(false);
+  });
+
+  it('ONE trailing window above the ceiling is NOT chronic — the bar is two consecutive', async () => {
+    const { svc, repo } = makeFakes();
+    // First window fast (10ms -> bound 10), second window slow (250 -> bound 250).
+    repo.find.mockResolvedValue(slowChain(BOOT, [10, 250]));
+    const view = await svc.p95TrendView(10);
+    expect(view.points.map((p) => p.p95Ms)).toEqual([250]);
+    expect(view.consecutiveAbove).toBe(1);
+    expect(view.chronic).toBe(false);
+  });
+
+  it('a boot boundary SPLITS the series honestly: the cross-boot pair is skipped, never subtracted', async () => {
+    const { svc, repo } = makeFakes();
+    // Four chronologically distinct rows: TWO from boot A (one shared
+    // cumulative stream, exactly like one process's ticks), TWO from boot B.
+    const mk = (bootMs: number, at: Date, reg: RequestMetricsRegistry, ms: number) => {
+      reg.record('GET /slow', 200, ms);
+      return {
+        capturedAt: at,
+        bootStartedAt: new Date(bootMs),
+        payload: reg.snapshot(at),
+      } as unknown as MetricsSnapshotRow;
+    };
+    const regA = new RequestMetricsRegistry();
+    const regB = new RequestMetricsRegistry();
+    const r1 = mk(BOOT, new Date('2026-11-12T03:40:00.000Z'), regA, 30);
+    const r2 = mk(BOOT, new Date('2026-11-12T03:50:00.000Z'), regA, 40);
+    const r3 = mk(BOOT + 600_000, new Date('2026-11-12T04:00:00.000Z'), regB, 50);
+    const r4 = mk(BOOT + 600_000, new Date('2026-11-12T04:10:00.000Z'), regB, 60);
+    repo.find.mockResolvedValue([r4, r3, r2, r1]); // DESC, exactly as the repo returns
+    const view = await svc.p95TrendView(10);
+    expect(view.rowsRead).toBe(4);
+    expect(view.pairSkipped).toBe(true);
+    expect(view.points).toHaveLength(2); // (r1,r2) + (r3,r4); the cross-boot pair is GONE
+    expect(view.points.map((p) => [p.fromCapturedAt, p.toCapturedAt])).toEqual([
+      [r1.payload.generatedAt, r2.payload.generatedAt],
+      [r3.payload.generatedAt, r4.payload.generatedAt],
+    ]);
+    // r1/r2 registries are INDEPENDENT processes' streams: window (r1,r2)
+    // is r2's snapshot minus r1's on the SAME boot = the 40ms sample (bound
+    // 50). Window (r3,r4) = r4 minus r3 — r3's registry recorded ONLY 50ms,
+    // so its own cumulative stream subtracts to the single 60ms sample's
+    // delta (bound 100 — 60ms rounds to the next bound up).
+    expect(view.points.map((p) => p.requests)).toEqual([1, 1]);
+    expect(view.points.map((p) => p.p95Ms)).toEqual([50, 100]);
+    // Both surviving windows are above the ceiling -> chronic rides the
+    // surviving same-boot windows (the split removes a pair, not the signal).
+    expect(view.consecutiveAbove).toBe(2);
+    expect(view.chronic).toBe(true);
+  });
+
+  it('an operator-corrupted payload row is skipped (pairSkipped), never subtracted', async () => {
+    const { svc, repo } = makeFakes();
+    const chain = slowChain(BOOT, [30, 40, 50]);
+    // Poison the MIDDLE row's payload (DESC index 1).
+    chain[1] = { ...chain[1], payload: { nope: true } } as unknown as MetricsSnapshotRow;
+    repo.find.mockResolvedValue(chain);
+    const view = await svc.p95TrendView(10);
+    expect(view.pairSkipped).toBe(true);
+    expect(view.points).toEqual([]);
+    expect(view.chronic).toBe(false);
+  });
+
+  it('fewer than two rows: empty points with the rowsRead marker, chronic false', async () => {
+    const { svc, repo } = makeFakes();
+    repo.find.mockResolvedValue([slowChain(BOOT, [30])[0]]);
+    const view = await svc.p95TrendView(10);
+    expect(view).toMatchObject({ rowsRead: 1, points: [], pairSkipped: false, chronic: false, error: false });
+  });
+
+  it('a store read failure NEVER throws: error=true, empty points (dead smoke detector doctrine)', async () => {
+    const { svc, repo } = makeFakes();
+    repo.find.mockRejectedValueOnce(new Error('connection terminated'));
+    const view = await svc.p95TrendView(10);
+    expect(view).toMatchObject({ error: true, rowsRead: 0, points: [], chronic: false });
+  });
+
+  it('the series is capped at TREND_POINTS_MAX points (bounded response)', async () => {
+    const { svc, repo } = makeFakes();
+    const reg = new RequestMetricsRegistry();
+    const stamps = Array.from({ length: TREND_POINTS_MAX + 1 }, (_, i) => new Date(T0.getTime() + i * 60_000));
+    const rows = stamps.map((at) => {
+      reg.record('GET /slow', 200, 30);
+      return { capturedAt: at, bootStartedAt: new Date(BOOT), payload: reg.snapshot(at) } as unknown as MetricsSnapshotRow;
+    });
+    repo.find.mockResolvedValue(rows.slice().reverse());
+    const view = await svc.p95TrendView(10);
+    // 6 rows -> 5 pair windows = exactly the cap; all above a 10ms ceiling.
+    expect(view.points.length).toBeLessThanOrEqual(TREND_POINTS_MAX);
+    expect(view.rowsRead).toBe(TREND_POINTS_MAX + 1);
+    expect(view.chronic).toBe(true);
   });
 });

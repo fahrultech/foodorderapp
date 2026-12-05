@@ -256,6 +256,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/notifications/push/subscriptions', 'delete'],
       ['/admin/overview', 'get'],
       ['/admin/metrics', 'get'],
+      ['/admin/metrics/trend', 'get'],
       ['/admin/alerts', 'get'],
       ['/admin/alerts/history', 'get'],
       ['/admin/integrity', 'get'],
@@ -314,6 +315,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/notifications/push/subscriptions', 'delete'],
       ['/admin/overview', 'get'],
       ['/admin/metrics', 'get'],
+      ['/admin/metrics/trend', 'get'],
       ['/admin/alerts', 'get'],
       ['/admin/alerts/history', 'get'],
       ['/admin/integrity', 'get'],
@@ -494,6 +496,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/notifications/push/subscriptions', 'delete', 200, 'ref:PushUnsubscribeResponse'],
       ['/admin/overview', 'get', 200, 'ref:AdminOverviewResponse'],
       ['/admin/metrics', 'get', 200, 'ref:AdminMetricsSnapshotResponse'],
+      ['/admin/metrics/trend', 'get', 200, 'ref:AdminMetricsTrendResponse'],
       ['/admin/alerts', 'get', 200, 'ref:AdminAlertsReportResponse'],
       ['/admin/alerts/history', 'get', 200, 'ref:AdminAlertsHistoryResponse'],
       ['/admin/integrity', 'get', 200, 'ref:AdminIntegrityReportResponse'],
@@ -503,7 +506,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}/usages', 'get', 200, 'ref:PromoUsageListResponse'],
       ['/search', 'get', 200, 'ref:SearchResultsResponse'],
     ];
-    expect(SUCCESS.length).toBe(86);
+    expect(SUCCESS.length).toBe(87);
     for (const [path, method, code, kind] of SUCCESS) {
       const res = doc.paths[P(path)]?.[method]?.responses?.[String(code)];
       if (!res) throw new Error(`${method} ${path}: no ${code} response documented`);
@@ -598,6 +601,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/notifications/push/subscriptions', 'delete', [400, 401]],
       ['/admin/overview', 'get', [401, 403]],
       ['/admin/metrics', 'get', [401, 403]],
+      ['/admin/metrics/trend', 'get', [401, 403]],
       ['/admin/alerts', 'get', [401, 403]],
       ['/admin/alerts/history', 'get', [400, 401, 403]],
       ['/admin/integrity', 'get', [401, 403]],
