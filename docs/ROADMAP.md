@@ -1280,7 +1280,7 @@
   Follow-up found: `next-statuses` still rides eager for a status-only
   template -> Phase 21 #1.
 
-## Phase 21 — Receipt-path speed, mechanical pins & customer depth (opened 2026-12-03, Phase 20 exhausted; from the Perf / Test / Product / UX / Ops evergreen loops)
+## Phase 21 — Receipt-path speed, mechanical pins & customer depth ✅ complete 2026-12-05 (opened 2026-12-03, Phase 20 exhausted; from the Perf / Test / Product / UX / Ops evergreen loops)
 
 - [x] Perf: flip `GET /orders/:id/next-statuses` off the eager hydration —
   session 169's audit found `nextStatuses(id)` still loads the FULL order
@@ -1351,11 +1351,67 @@
   re-ran GREEN over the new shape (29 iters = 205 reqs exactly);
   PERFORMANCE.md gained the new section + Run-it update; app source
   untouched (ops/docs only).
-- [ ] Test: error-envelope completeness sweep for the GET surfaces — every
+- [x] Test: error-envelope completeness sweep for the GET surfaces — every
   404/400/429 the receipt family answers must be byte-canonical (session
   169 proved it for the ladder; extend the CANONICAL_404/400 pin matrix
   to `/:id/payments`, `/next-statuses`, malformed-uuid + junk-token
   crosses per route) as a property sweep like session 132's.
+  (2026-12-05, session 175; ONE shared live-socket harness over the full
+  family — receipt / buy-again / next-statuses / payment-list + the money
+  POSTs — with real guards, real UuidParam pipes and the real filter:
+  malformed 10-shape x 4-route matrix (the ONE 400 everywhere an admitted
+  caller can see shape; the anonymous payment-list rung answers the ONE 401
+  for EVERY id — guard-before-pipe means no shape oracle exists pre-auth;
+  a garbage bearer's 401 beats the pipe there, degrades to the pipe's 400
+  on the optional-guard routes), shape-valid unknowns (upper/nil/v1/
+  variant-c) -> the ONE 404 family, case-cross pins (upper path rides the
+  ROW via uuid equality yet the rt rung denies — capability binds the
+  exact id string), seeded 80-shape isUuid agreement + 60-mutation
+  verifier agreement (deterministic equivalent-encoding arms unlock;
+  denials byte-canonical; zero 5xx), router-404 path-echo boundary, and a
+  drained-bucket 429 block (exact envelope + headers, throttle beats
+  guard AND pipe, GET surfaces never throttle, reads never refill);
+  corpus self-check arm after the first run caught two silent no-op
+  mutations; jest 124 suites/1960 tests (+1/+61), live smoke 52/52 on a
+  36-migration from-empty DB incl. the REAL Postgres case-fold proof;
+  no app source touched — web/e2e/swagger deltas 0.)
+
+## Phase 22 — Portal-rung parity, budget truth & order notes (opened 2026-12-05, Phase 21 exhausted; from the Test / Perf / Ops / Product / UX evergreen loops)
+
+- [ ] Test: portal-rung envelope parity — extend the session-175
+  canonical-envelope doctrine to `GET /restaurants/:id/metrics` and
+  `GET /restaurants/:id/payouts`: malformed-uuid x non-owner x OWNER-vs-
+  ADMIN crosses, the same 400/403/404 byte-identity per class, and a
+  mechanical pin that an OWNER-rung payload NEVER carries a global field
+  (session-85's rule proven structurally, not by convention).
+- [ ] Perf: bundle-budget portal coverage — the gate monitors the seven
+  storefront routes while `/dashboard`, `/dashboard/analytics`, `/kitchen`,
+  `/driver` and `/admin` ship chunks to no watchdog; measure their full
+  ancestor chains CI-clean, adopt a table extension, wire the gate, and
+  record the baselines in docs/PERFORMANCE.md (session-118 doctrine; the
+  layout-chunk blind spot is already fixed there).
+- [ ] Ops: persisted p95 trends — the p95 alert rule sees only the live
+  histogram, so a restart silently zeroes the memory between snapshots:
+  fold per-route p95 estimates into the `metrics_snapshots` payload,
+  expose windowed per-route deltas on `GET /admin/metrics`, and give
+  alert-scan a trend line (two consecutive snapshot deltas above the
+  ceiling escalates the note, like session 112's streak). Unit + live
+  smoke; no new table.
+- [ ] Product: order notes at checkout — a customer instruction field
+  (trim, length-capped, sanitized through the existing read-side set) on
+  the order entity + migration + receipt display + kitchen-board card +
+  driver handoff card + GDPR export allowlist, EN/ID; DTO decorator +
+  unit + live smoke + e2e (money stays integer cents; notes never enter
+  the pricing path).
+- [ ] UX: mobile bottom-bar keyboard pass on the checkout address +
+  promo rungs — session-120's full-cycle Tab walks at 360x800 extended to
+  the saved-address picker and the promo ladder (ring visible on every
+  stop, sticky handle last, disabled CTA skipped while inert), EN/ID.
+- [ ] Test: guest-shaped k6 read arm — the write ladder models the
+  signed-in client only (session 174's honest note); add a contactEmail/rt
+  rung arm over the receipt + payment-list reads, record guest parity
+  stmt/req in docs/PERFORMANCE.md, and pin the paths in the ops contract
+  test like the 7-request family.
 
 ## Completed
 

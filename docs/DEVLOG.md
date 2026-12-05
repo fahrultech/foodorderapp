@@ -4,6 +4,83 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-05 10:04 — Session 175 — the receipt family now has ONE mechanically pinned error envelope per class across all four GET surfaces and the money rung: a 61-case live-socket sweep proves every malformed-uuid answer is the byte-identical ParseUUIDPipe 400 (or the pre-auth 401 the guard issues FIRST on the payment list), every order denial the byte-identical 'Order not found' 404, and the 429 the canonical RATE_LIMITED shape — with seeded property sweeps agreeing with the pure isUuid and verifyReceiptAccessToken oracles, incl. the real-Postgres uuid case-fold the fakes previously only modeled — (Test/Phase 21 #6, closing the phase; jest 124 suites/1960 tests (+1/+61), live smoke 52/52 on a 36-migration from-empty DB; no app-source/entity/migration change — no drift gate due; Phase 22 opened)
+
+**Built:**
+
+- `apps/api/src/orders/receipt-envelope-sweep.http.spec.ts` — ONE shared
+  boot: real OrdersController + OrderPaymentsController + PaymentsController
+  + real guards (OptionalJwtAuthGuard / PaymentAccessGuard / RateLimitGuard
+  over a REAL SlidingWindowLogStore) + real UuidParam pipes + global pipes +
+  ErrorFormatFilter over live sockets; fake persistence only (the
+  session-132/136 harness shapes, joined; session-169 QB fake; the order-map
+  lookup is DELIBERATELY case-insensitive — it models Postgres uuid
+  equality, and the LIVE arm below is what proves that modeling claim).
+  Arms:
+  - malformed-uuid 10-shape x 4-route matrix: the ONE C_400_UUID bytes on
+    every admitted rung; on R4 (payment list) the anonymous caller answers
+    the same C_401_MISSING for malformed AND valid ids (guard BEFORE pipe —
+    no id-shape oracle exists pre-auth), a garbage bearer beats the pipe
+    with C_401_INVALID (session-136 doctrine extended to the read rung),
+    and a presented rt admits but NEVER outranks the 400;
+  - shape-valid unknown ids (upper-case, nil, v1, variant-c) -> the ONE
+    C_404 on every route — the 'all' regex checks SHAPE only (corpus
+    SELF-CHECK arm asserts the classifications first: the first run burned
+    two silent no-op `.replace()` entries that were secretly valid UNKNOWNs
+    honestly 404ing — the wire lied, the corpus did);
+  - case-cross: an upper-case path rides the ROW on the bearer/proof rungs
+    yet the rt rung DENIES as the canonical 404 — the capability binds the
+    exact id STRING (verify compares bytes, not uuids);
+  - router-404 boundary: 'Cannot GET <path>' echo is a DIFFERENT shape from
+    the resource 404 and order-agnostic (no existence probe);
+  - seeded sweeps: 80 uuid shapes agree with `isUuid()` over three
+    contexts (zero 5xx, both classes present, anti-vacuity counts) and 60
+    rt mutations agree with `verifyReceiptAccessToken` on receipt/buy-again/
+    pay-list — with DETERMINISTIC equivalent-encoding arms (trailing '='
+    pad, last-sig-char flip inside the ignored low 2 bits) that unlock,
+    pinning the session-135 truth instead of a blanket-denial fiction;
+  - 429 block (separate boot, payments limit 2): exact envelope +
+    Retry-After / X-RateLimit headers, byte-identity across throttle
+    responses once retry_after_sec is masked, throttle BEATS the auth
+    guard and the uuid pipe while drained, the four GET surfaces never
+    throttle (100-deep flood, only {200,400,401,404} seen), reads never
+    refill the drained bucket, and the refunds route sits OUTSIDE it.
+
+**Verified:**
+
+- `nest build` clean; FULL jest **124 suites / 1960 tests** (+1 suite/+61
+  vs session 172's 123/1899 — exactly this spec); targeted trio
+  (envelope + proof-sweep + magic-link) 115/115 green with no teardown
+  warnings (the one-off full-run force-exit-worker notice did not
+  reproduce in the targeted arms and rides suite-wide timing, not this
+  file; exit code 0 regardless).
+- LIVE smoke **52/52** on a 36-migration from-empty scratch DB through the
+  real Postgres driver + real env-configured limiter: the same byte
+  envelopes on every malformed/valid class, the 401-before-400 precedence
+  on the anonymous payment list, nil/v1/variant-c shape-valid 404s, the
+  REAL uuid case-fold (upper path + typed proof UNLOCKS 200, upper path +
+  captured-email rt = canonical 404 — the ladder denies, not the read),
+  the raw-plus email trap, repeated-key rt array, the router echo, the
+  drained-bucket ladder 201/201/429 with headers, throttle-over-guard/pipe,
+  GET flood never throttling, reads never refilling, refunds-outside-bucket
+  401 — zero level-50 or crash lines in the API log.
+- Sanitizer codepoint scan (asterisk-mask sequences, U+2026 masks,
+  literal backslash-u escapes) clean on the spec AND the smoke script
+  before the first run; `git diff --check` clean; scratch DB dropped.
+
+**Left for next sessions:**
+
+- Phase 21 is CLOSED; **Phase 22 opened** (portal-rung envelope parity,
+  portal bundle coverage, persisted p95 trends, checkout order notes,
+  mobile keyboard pass, guest-shaped k6 read arm).
+- The case-cross pins the bearer/proof/rt rungs for the receipt route;
+  buy-again rides the same ladder but its upper-case arm is only swept
+  at the shape class — fold it into the portal-rung sweep if touched.
+- If a limiter ever lands on the family GET surfaces this sweep re-baselines
+  (the 429-never arm pins today's guard inventory).
+
+---
+
 ## 2026-12-04 20:09 — Session 174 — the k6 write ladder now drives the FULL post-checkout read family (receipt GET + next-statuses probe + buy-again-plan revalidation) on every iteration, so the session-169/170 statement collapse on those surfaces finally rides under load — new baseline 4.65 stmt/req on the 7-request arm (was 7.11 on the 5-request arm), with the 1/1/3 per-leg budgets proven EXACT on the live driver via query-logger windows — (Ops/Phase 21 #5; scheduled gate re-ran GREEN over the new shape; ops node:test suites all green; API/web app source untouched — jest stays session 172's 123 suites/1899 tests)
 
 **Built:**
