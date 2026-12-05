@@ -4,6 +4,51 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-05 15:25 — Session 177 — the bundle-budget gate now covers the five portal/admin surfaces too: the baseline table gained `/dashboard`, `/dashboard/analytics`, `/dashboard/kitchen`, `/driver` and `/admin` rows adopted from a deliberate budget-1 CI probe (run 47491904386 - the web job RED on exactly the five portal violations, live proof the new rows are ENFORCED, and its anonymously readable `bundle-budget` annotations carried the runner-measured sums with the portal rows led first so they survived annotation truncation; node v22.23.5 pin confirmed by the job's toolchain notice) — (Perf/Phase 22 #2; probe-and-adopt cycle, deltas vs the CI-clean local build +3..+8 B, kitchen −2 B adopted band-top per session-159 rule; the five visible storefront rows measured 13 B UNDER their budgets in the same run, confirming build-lineage stability)
+
+**Built:**
+
+- `docs/PERFORMANCE.md` — BUNDLE-BASELINE table now lists 12 routes (the
+  portal rows lead for annotation priority; the seven storefront rows are
+  untouched). Adoption paragraph records the probe run id, toolchain, the
+  delta band and the kitchen band-top exception; the Route-set paragraph
+  replaces the portal-routes-are-not-budgeted note and records that the
+  kitchen board ships at `/dashboard/kitchen` (the roadmap shorthand
+  `/kitchen` is not a route).
+- `apps/web/scripts/check-bundle-budget.mjs` — wording only (two strings):
+  the gate budgets "routes with a baseline", no longer "core storefront
+  routes". Zero logic change — the gate budgets whatever the table lists,
+  so extending coverage needed NO code edit at all.
+
+**Verified:**
+
+- CI-clean local cold build (gitignored `apps/web/.env.local` moved aside,
+  restored after): `next build` green; gate selftests 16/16 before and
+  after the wording edit; full-table local gate run green — all five new
+  ancestor chains resolved (3-4 layout entries each), storefront rows at
+  margin +16..+18 B against the committed budgets.
+- Probe push (`375771f`) CI: web job failed on EXACTLY the five portal
+  rows; api / e2e / db-bootstrap (PG15+16) all green on both the probe and
+  adoption commits. Public-API check-run annotations gave the adopted
+  numbers: dashboard 157868, analytics 141731, kitchen CI 156153 (row
+  adopts 156155 = the higher local leg), driver 155069, admin 141102.
+- Adoption run (this commit): expected green by construction — the five
+  CI numbers equal the budgets (zero margins) except kitchen +2 and the
+  storefront rows are unchanged; post-push CI poll is the final proof.
+- No app-source/entity/migration change: jest untouched (session-176
+  counts stand: 125 suites / 2000 tests), drift gate N/A, sanitizer
+  codepoint scan on added lines clean, `git diff --check` clean.
+
+**Left for next sessions:**
+
+- Portal rows are adopted near-exact: a future +N wobble leg on a shared
+  chunk can nick `/dashboard` or `/dashboard/analytics` (+3 margins) -
+  re-adopt to the observed band top (session-159).
+- Remaining unbudgeted routes (login/register/favorites/account/addresses/
+  offline) can ride the same probe-and-adopt cycle if ever deemed core.
+
+---
+
 ## 2026-12-05 13:27 — Session 176 — the two OWNER-scoped portal GET rungs now ride the session-175 envelope doctrine mechanically: a 40-case sweep proves guard-before-pipe at BOTH rungs (anonymous 401 id-agnostic, junk bearer 401, the NEW class — a wrong-role 403 also beats the shape pipe, so a CUSTOMER/DRIVER token is not a shape/ownership/existence oracle at all), ONE byte-identical 400/403/404 per class across metrics+payouts, the REAL getOwned ladder answers OWNER-vs-ADMIN crosses (bypass mints no oracle), case flips ride the row via the live-Postgres uuid fold while the metrics echo canonicalizes — and the session-85 scoped-payload rule is pinned structurally (exact key sets, no throttled/stored, zero foreign identity bytes, owner bucket strictly < global) — (Test/Phase 22 #1; jest 125 suites/2000 tests (+1/+40), live smoke 32/32 on a 36-migration from-empty DB; no app-source/entity/migration change — no drift gate due)
 
 **Built:**

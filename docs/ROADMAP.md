@@ -1398,12 +1398,22 @@
   jest 125/2000 (+1/+40), live smoke 32/32 on a 36-migration from-empty
   DB incl. the real payout ladder (close 201 gross == psql SUM, scoped
   rows, honest-empty arm).
-- [ ] Perf: bundle-budget portal coverage — the gate monitors the seven
+- [x] Perf: bundle-budget portal coverage — the gate monitors the seven
   storefront routes while `/dashboard`, `/dashboard/analytics`, `/kitchen`,
   `/driver` and `/admin` ship chunks to no watchdog; measure their full
   ancestor chains CI-clean, adopt a table extension, wire the gate, and
   record the baselines in docs/PERFORMANCE.md (session-118 doctrine; the
   layout-chunk blind spot is already fixed there).
+  ✅ 2026-12-05 session 177: five new table rows (`/dashboard`,
+  `/dashboard/analytics`, `/dashboard/kitchen` — the roadmap's `/kitchen`
+  shorthand is not a route — `/driver`, `/admin`), adopted from a
+  deliberate-budget-1 CI probe (run 47491904386: web job RED on exactly
+  the 5 portal rows = live gate-enforcement proof + all five
+  `bundle-budget` annotations read anonymously with the portal rows led
+  first; node 22.23.5 pin confirmed); gate needs no wiring change — it
+  budgets whatever the table lists; local CI-clean cold build cross-check
+  deltas +3..+8 B (kitchen −2), storefront rows measured 13 B UNDER their
+  budgets in the same run (lineage stable, headroom kept).
 - [ ] Ops: persisted p95 trends — the p95 alert rule sees only the live
   histogram, so a restart silently zeroes the memory between snapshots:
   fold per-route p95 estimates into the `metrics_snapshots` payload,

@@ -715,25 +715,41 @@ back or re-measured deliberately on CI (or an exact-path replica build),
 committing the new numbers WITH the change that grew the bundle.
 
 Route set = the core storefront funnel (home, restaurant detail, cart,
-checkout, map, receipt, order history). Portal routes (`/admin`,
-`/dashboard`, `/driver`) are not budgeted yet — session 90/114 covered
-their split decisions separately.
+checkout, map, receipt, order history) PLUS the portal/admin surfaces
+(`/dashboard`, `/dashboard/analytics`, `/dashboard/kitchen`, `/driver`,
+`/admin`) - portal coverage added by session 177 via the probe-and-adopt
+CI cycle above. The remaining app routes (login/register/favorites/
+account/addresses/offline) stay unbudgeted (their split decisions:
+sessions 90/114). Note the kitchen board ships at `/dashboard/kitchen`
+(the roadmap's shorthand `/kitchen` is not a route).
 
-PROBE (session 177): the five portal rows below carry budget 1 on purpose —
-the CI web job is DELIBERATELY RED until the follow-up adoption commit lands
-their exact CI-measured numbers (the gate's per-route `bundle-budget`
-annotations on the failing run are the anonymous measurement channel; the
-portal rows lead the table so annotation truncation cannot hide them). This
-is also the enforcement proof that portal rows actually gate.
+Session-177 adoption (portal coverage — Phase 22 item 2): the five portal
+rows below are CI-MEASURED numbers from probe run 47491904386 (web job
+deliberately RED with budget 1; the portal rows led the table, so all five
+`bundle-budget` annotations survived the ~10-entry truncation that swallowed
+the two `/orders` informational rows - the failing run also proved the gate
+ENFORCES portal rows, not just measures them). Runner toolchain confirmed by
+the job's own notice: node v22.23.5, zlib 1.3.1-e00f703. Deltas vs the local
+CI-clean build on the same tree: +3..+8 B (kitchen -2 B) - the session-118
+phantom / session-159 wobble class, hence exact CI numbers adopted (one
+documented re-adopt cycle accepted if a future leg lands over). The single
+band-top exception: kitchen measured 156155 LOCALLY against CI 156153, so
+its row adopts the higher leg (session-159 rule) and keeps both the CI gate
+and local dev-time gate runs non-negative; the other four rows are exact CI.
+In the SAME
+run the five visible storefront rows measured exactly 13 B UNDER their
+committed (padding-adopted) budgets - a free cross-check that this build
+lineage is stable; those rows keep their headroom rather than being chased
+down onto the baseline (session-159 doctrine).
 
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 1 |
-| `/dashboard/analytics` | 1 |
-| `/dashboard/kitchen` | 1 |
-| `/driver` | 1 |
-| `/admin` | 1 |
+| `/dashboard` | 157868 |
+| `/dashboard/analytics` | 141731 |
+| `/dashboard/kitchen` | 156155 |
+| `/driver` | 155069 |
+| `/admin` | 141102 |
 | `/` | 136265 |
 | `/restaurants/[id]` | 139339 |
 | `/cart` | 139803 |

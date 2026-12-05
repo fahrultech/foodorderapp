@@ -3,8 +3,9 @@
  * Session 115 — First Load budget gate (Phase 11 Perf item).
  * Session 118 — undercount fixed: the FULL ANCESTOR CHAIN is summed.
  *
- * The CI web job FAILS when a core storefront route's exact first-load
- * payload exceeds the committed baseline table in docs/PERFORMANCE.md.
+ * The CI web job FAILS when a budgeted route's exact first-load payload
+ * exceeds the committed baseline table in docs/PERFORMANCE.md
+ * (route set since session 177: the storefront funnel + portal/admin).
  * Zero tolerance: the build is lockfile-pinned, so a regression is a
  * regression, and lowering a budget is a deliberate documented re-measure
  * (record + update the table + commit — same doctrine as the schema-drift
@@ -209,5 +210,5 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     console.error('the BUNDLE-BASELINE table in docs/PERFORMANCE.md and commit it as part of the change.');
     process.exit(1);
   }
-  console.log(`\nbundle-budget gate OK — all ${rows.length} core storefront routes within budget.`);
+  console.log(`\nbundle-budget gate OK — all ${rows.length} budgeted routes within budget.`);
 }
