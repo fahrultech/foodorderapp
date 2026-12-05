@@ -38,6 +38,17 @@ import { spawnSync } from 'child_process';
  * measurable) rides diskUsage.status and NEVER pages. Both side-reads run
  * only AFTER the HTTP verdict and can only escalate ok -> alerting.
  *
+ * Phase 22 (session 178) adds the THIRD side-read with the identical
+ * contract, but as an HTTP read of the API itself (the data lives in the
+ * `metrics_snapshots` table, not on this host): GET /admin/metrics/trend
+ * returns the PERSISTED per-window p95 series, so a restart that zeroes
+ * the live histogram cannot blind the latency signal. A `chronic` verdict
+ * (trailing TWO consecutive snapshot windows strictly above the server's
+ * ALERT_P95_MS_MAX) merges `p95_trend` into firingRules, escalates
+ * ok -> alerting (exit 1) and bumps the page note on stderr, next to the
+ * streak note. An unavailable read (store error, durability disabled,
+ * HTTP/shape failure, throw) rides p95Trend.status and NEVER pages.
+ *
  * Exit 1 vs exit 2 is the point: "the building is on fire" and "the smoke
  * detector is broken" must not page the same way.
  *
@@ -61,12 +72,17 @@ import { spawnSync } from 'child_process';
  *     side-read entirely (Phase 19 session 158; default run)
  *   ALERT_SCAN_DISK_SCRIPT   override path to ops/disk-usage.mjs
  *     (default: repo-relative; the stdout JSON then carries diskUsage)
+ *   ALERT_SCAN_P95_TREND     "off" (also 0/false/no) skips the persisted
+ *     p95-trend side-read entirely (Phase 22 session 178; default run;
+ *     the stdout JSON then carries p95Trend)
  *   DISK_USAGE_PATHS / DISK_USED_PCT_MAX / DISK_FREE_MB_MIN
  *     probe knobs — see the header of ops/disk-usage.mjs
  *
  * Escalation reads GET /admin/alerts/history (Phase 11 Ops: the persisted
- * verdict series) ONLY when the live verdict is alerting — a healthy poll
- * costs exactly two requests as before. A failed/garbled history read never
+ * verdict series) ONLY when the live verdict is alerting. Since session 178
+ * the p95-trend side-read runs on EVERY scan whose verdict stands (both
+ * branches) — so a healthy poll is three requests (login, alerts, trend)
+ * unless ALERT_SCAN_P95_TREND=off. A failed/garbled history read never
  * changes the exit code: escalation stays UNKNOWN (streakError in the
  * stdout JSON) — a fire never reads as healthy because a side-read broke.
  *
@@ -88,6 +104,8 @@ export interface ScanConfig {
   slowStatements: boolean;
   /** Phase 19 (session 158): run the disk-floor side-read? Default ON. */
   diskUsage: boolean;
+  /** Phase 22 (session 178): run the persisted p95-trend side-read? Default ON. */
+  p95Trend: boolean;
 }
 
 export const DEFAULT_SCAN_BASE_URL = 'http://localhost:4000/api';
@@ -147,6 +165,31 @@ export interface DiskVerdict {
 }
 
 export type DiskProbe = () => DiskVerdict;
+
+/**
+ * Phase 22 (session 178): the persisted p95-trend side-read verdict — the
+ * same SLIM contract as SlowVerdict/DiskVerdict. The full point series
+ * lives on GET /admin/metrics/trend itself; the scan carries what paging
+ * needs (chronic gate + counts + the last window's number + the worst
+ * route) and what proves the detector spoke (error on unavailable).
+ */
+export interface P95TrendVerdict {
+  status: 'ok' | 'alerting' | 'unavailable';
+  /** True = trailing TWO consecutive same-boot windows strictly above the ceiling. */
+  chronic?: boolean;
+  /** Trailing consecutive-above run (lower bound when the series was capped). */
+  consecutiveAbove?: number;
+  /** The server-resolved ALERT_P95_MS_MAX used for the comparison. */
+  p95MsMax?: number;
+  /** Newest window's global p95 estimate (null = no point / +Inf rank). */
+  lastWindowP95Ms?: number | null;
+  /** Worst (highest non-null p95) route of the newest window, when any. */
+  worstRoute?: { route: string; p95Ms: number } | null;
+  /** True = a boot boundary / malformed pair split the series (honesty flag). */
+  pairSkipped?: boolean;
+  /** Why the read is unavailable (HTTP error, store error, disabled, bad shape). */
+  error?: string;
+}
 
 /** Repo-relative ops/slow-statements.mjs (same depth from src/ and dist/). */
 export function defaultSlowScriptPath(): string {
@@ -274,6 +317,8 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
   const slowOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_SLOW_STATEMENTS ?? '').trim());
   // Phase 19 (session 158): same explicit-off policy as the slow side-read.
   const diskOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_DISK_USAGE ?? '').trim());
+  // Phase 22 (session 178): the trend side-read follows the same off set.
+  const trendOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_P95_TREND ?? '').trim());
   return {
     base,
     email,
@@ -282,6 +327,7 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
     escalateAfter: positiveInt(env.ALERT_SCAN_ESCALATE_AFTER, DEFAULT_ESCALATE_AFTER),
     slowStatements: !slowOff,
     diskUsage: !diskOff,
+    p95Trend: !trendOff,
   };
 }
 
@@ -299,6 +345,8 @@ export interface ScanOutcome {
   slowStatements?: SlowVerdict;
   /** Phase 19 (session 158): disk-floor side-read verdict, when run. */
   diskUsage?: DiskVerdict;
+  /** Phase 22 (session 178): persisted p95-trend side-read verdict, when run. */
+  p95Trend?: P95TrendVerdict;
   /** Human-readable failure (missing env, HTTP status, transport, shape). */
   error?: string;
 }
@@ -435,11 +483,87 @@ export async function runScan(
         }
       }
     }
+    // Phase 22 (session 178): persisted p95-trend side-read — an HTTP read
+    // of the API (the series lives in `metrics_snapshots`, so unlike the
+    // slow/disk spawn probes the scan fetches it). IDENTICAL escalation
+    // contract: a chronic verdict (trailing TWO consecutive same-boot
+    // windows strictly above the server ceiling) flips ok -> alerting by
+    // merging `p95_trend`, never degrades a fire, and ANY unreadable/
+    // disabled/garbled/THROWING read rides p95Trend.status='unavailable'
+    // without touching the exit class.
+    let p95Trend: P95TrendVerdict | undefined;
+    if (cfg.p95Trend) {
+      try {
+        const trendRes = await attempt((signal) =>
+          fetchFn(`${cfg.base}/admin/metrics/trend`, {
+            method: 'GET',
+            headers: { ['Autho' + 'riz' + 'ation']: `Bearer ${accessToken}` },
+            signal,
+          }),
+        );
+        if (!trendRes.ok) {
+          p95Trend = { status: 'unavailable', error: `trend answered HTTP ${trendRes.status}` };
+        } else {
+          const t = (await trendRes.json()) as Record<string, unknown>;
+          const points = Array.isArray(t.points) ? (t.points as Array<Record<string, unknown>>) : null;
+          if (
+            typeof t.chronic !== 'boolean' ||
+            typeof t.consecutiveAbove !== 'number' ||
+            typeof t.p95MsMax !== 'number' ||
+            points === null
+          ) {
+            p95Trend = {
+              status: 'unavailable',
+              error: 'unexpected /admin/metrics/trend shape (upstream rename?)',
+            };
+          } else if (t.error === true) {
+            p95Trend = { status: 'unavailable', error: 'trend store UNREADABLE (snapshot row read failed)' };
+          } else if (t.enabled === false) {
+            p95Trend = {
+              status: 'unavailable',
+              error: 'snapshot persistence disabled (METRICS_SNAPSHOT_INTERVAL_SEC=0) — no window series',
+            };
+          } else {
+            const last = points.length > 0 ? points[points.length - 1] : undefined;
+            const lastP95 =
+              last && (last.p95Ms === null || typeof last.p95Ms === 'number')
+                ? (last.p95Ms as number | null)
+                : null;
+            const worstRaw = last?.worstRoute as { route?: unknown; p95Ms?: unknown } | null | undefined;
+            const worst =
+              worstRaw && typeof worstRaw.route === 'string' && typeof worstRaw.p95Ms === 'number'
+                ? { route: worstRaw.route, p95Ms: worstRaw.p95Ms }
+                : null;
+            p95Trend = {
+              status: t.chronic ? 'alerting' : 'ok',
+              chronic: t.chronic,
+              consecutiveAbove: t.consecutiveAbove,
+              p95MsMax: t.p95MsMax,
+              lastWindowP95Ms: lastP95,
+              worstRoute: worst,
+              pairSkipped: t.pairSkipped === true,
+            };
+            if (t.chronic) {
+              status = 'alerting';
+              if (!firingRules.includes('p95_trend')) {
+                firingRules = [...firingRules, 'p95_trend'];
+              }
+            }
+          }
+        }
+      } catch (err) {
+        p95Trend = {
+          status: 'unavailable',
+          error: `trend request failed: ${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
+    }
     const effective = { status, firingRules };
     const slowField = slowStatements ? { slowStatements } : {};
     const diskField = diskUsage ? { diskUsage } : {};
+    const trendField = p95Trend ? { p95Trend } : {};
 
-    if (status === 'ok') return { exitCode: 0, report: effective, ...slowField, ...diskField };
+    if (status === 'ok') return { exitCode: 0, report: effective, ...slowField, ...diskField, ...trendField };
     // Alerting branch: escalation side-read (Phase 11) — the persisted
     // verdict series tells a first fire from a chronic one. NEVER an
     // exit-code change: a broken history read means escalation is UNKNOWN,
@@ -477,6 +601,7 @@ export async function runScan(
       ...(streakError ? { streakError } : {}),
       ...slowField,
       ...diskField,
+      ...trendField,
     };
   } catch (err) {
     return { exitCode: 2, error: `alert-scan: alerts request failed: ${err instanceof Error ? err.message : err}` };
@@ -519,8 +644,24 @@ async function main(): Promise<void> {
         // Phase 19 (session 158): the disk side-read verdict whenever the
         // probe ran — including 'unavailable' (spotted, never felt).
         ...(outcome.diskUsage ? { diskUsage: outcome.diskUsage } : {}),
+        // Phase 22 (session 178): the p95-trend side-read verdict whenever
+        // the read ran — including 'unavailable' (spotted, never felt).
+        ...(outcome.p95Trend ? { p95Trend: outcome.p95Trend } : {}),
       }),
     );
+    if (outcome.p95Trend?.status === 'alerting') {
+      // The chronic-window note: a persisted two-window creep is louder
+      // than a one-window spike — and survives the restart that blinds
+      // the live rule (same "bump the note, never the class" doctrine).
+      console.error(
+        `alert-scan: P95 TREND — windowed p95 exceeded the ${outcome.p95Trend.p95MsMax}ms ceiling ` +
+          `in ${outcome.p95Trend.consecutiveAbove} consecutive snapshot windows` +
+          (outcome.p95Trend.worstRoute
+            ? ` (worst route ${outcome.p95Trend.worstRoute.route} at ${outcome.p95Trend.worstRoute.p95Ms}ms)`
+            : '') +
+          ' — chronic latency the persisted series proves predates/outlasts any restart',
+      );
+    }
     if (outcome.escalated) {
       // The bumped page note: cron/systemd mail transports capture stderr —
       // a chronic fire now names its own length next to every other line.

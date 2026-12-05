@@ -4,6 +4,90 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-05 19:25 — Session 178 — the p95 latency signal now survives the restart that zeroes the live histogram: `computeWindowDelta` estimates p95 PER ROUTE delta histogram (key added to the admin AND owner `window.routes` rows), ADMIN `GET /admin/metrics/trend` subtracts adjacent SAME-BOOT `metrics_snapshots` rows into an oldest-first window series with the server-resolved ALERT_P95_MS_MAX baked in, and alert-scan gained its third side-read — a `chronic` verdict (trailing TWO consecutive windows STRICTLY above the ceiling, the session-112 streak doctrine moved onto windows) merges `p95_trend` into firingRules, escalates ok -> alerting (exit 1) and appends a "P95 TREND" stderr page note; an unavailable read never pages — (Ops/Phase 22 #3; jest 125 suites/2024 tests (+24), live smoke 48/48 on a 36-migration from-empty DB; no entity/migration change — no drift gate due; NO new table, NO engine-rule change)
+
+**Built:**
+
+- `apps/api/src/common/metrics/metrics-window.ts` — `MetricsWindowRouteDelta`
+  gains `p95Ms` (nearest-bound over the route's OWN delta histogram, same
+  +Inf-null rule as the window-level estimate) + a per-route monotonicity
+  refusal: a NEGATIVE route-local bucket rejects the whole window even when
+  the merged histogram cancels out (the pre-existing global walk could not
+  see route-local shrinkage; session-178 paired with the new
+  `p95TrendView` consumer).
+- `apps/api/src/common/metrics/metrics-persistence.service.ts` —
+  `p95TrendView(p95MsMax)`: ONE indexed read of the newest `TREND_ROWS` (6)
+  rows, chronological adjacent-pair walk through the SAME
+  `computeWindowDelta` engine; per point
+  {fromCapturedAt,toCapturedAt,spanSec,requests,p95Ms,aboveCeiling,worstRoute};
+  honest ladder — disabled / <2 rows / cross-boot pair / malformed payload /
+  non-monotonic pair each SKIP (never fuse, never clamp) and stamp
+  `pairSkipped`; any read failure lands `error=true`, NEVER throws;
+  `consecutiveAbove` trailing run, `chronic` = run >= 2, points capped
+  `TREND_POINTS_MAX` (5).
+- `apps/api/src/admin/admin.controller.ts` + `admin-metrics.response.ts` —
+  ADMIN-only `GET /admin/metrics/trend` (guards run before anything; the
+  ceiling is read from `RequestMetricsService.alertThresholds`, one source
+  of truth with the engine rule) + exact-shape response models; the
+  `window.routes` model gained `p95Ms` (shared OWNER rung included).
+- `apps/api/src/scripts/alert-scan.ts` — persisted p95-trend side-read:
+  runs AFTER the HTTP verdict on BOTH branches (healthy poll is now THREE
+  requests; documented), chronic merges `p95_trend` + forces exit 1 +
+  stderr note; store-error / durability-disabled / HTTP failure / garbled
+  shape / THROWING fetch all fold to `p95Trend.status='unavailable'` and
+  NEVER change the exit class; `ALERT_SCAN_P95_TREND` off/0/false/no skips
+  the fetch. The engine rule itself is UNTOUCHED (fold line + all existing
+  verdict pins byte-identical — the trend lives beside it, not inside it).
+- `docs/ARCHITECTURE.md` (side-read contract list + full session-178
+  paragraph, the stale "healthy poll is two requests" claim corrected),
+  `ops/alert-scan.sh` header (knob + exit-1 rule list; the Phase-4-era
+  "no DB mirror yet" paragraph replaced by the trend-read truth),
+  `docs/ROADMAP.md` Phase 22 #3 ticked.
+
+**Verified:**
+
+- `npm run build` green; FULL jest 125 suites / 2024 tests (+24 vs session
+  177's 2000; +1 window pin +1 route-local rejection +9 trend-view units
+  +4 admin.controller HTTP round-trips +10 alert-scan stub-server cases —
+  chronic escalates ok->alerting, single-window does NOT (the two-bar),
+  merge-without-duplication, store-error/disabled/HTTP-403/garbled/throwing
+  all never-page, off-switch omits the fetch AND the JSON field, healthy
+  3-request shape pinned).
+- Live smoke 48/48 on a 36-migration from-empty scratch DB (API booted with
+  METRICS_SNAPSHOT_INTERVAL_SEC=6): young-table honest zeros; 401/403 guard
+  rungs; REAL same-boot ticks + traffic burst -> `window.routes[0].p95Ms`
+  numeric on BOTH the admin and the shape-consistent owner rung, trend
+  points with pairSkipped=false and chronic=false under fast traffic;
+  psql-crafted FOREIGN-BOOT slow chain (consistent cumulative payloads, one
+  2500ms sample per window) -> chronic=true, consecutiveAbove=2,
+  pairSkipped=true (the live/foreign adjacency never subtracts), rowsRead
+  bounded at 6, newest point p95Ms=2500 + worstRoute named + span 60; the
+  live `/admin/metrics` window nulls on the foreign newest row (boot-stamp
+  doctrine intact); a garbage jsonb row as newest SKIPS its pair (no
+  phantom window) and chronic stands; alert-scan ON -> exit 1 with
+  firingRules EXACTLY ["p95_trend"] + status alerting + "P95 TREND" stderr
+  note + slim JSON verdict (lastWindowP95Ms 2500, worstRoute), OFF -> exit 0
+  with the field absent (no other rule lit — proves the side-read alone
+  flipped the class); `/api/docs-json` registers the op (bearer security +
+  `p95Ms` on the window-route schema + `AdminMetricsTrendResponse`).
+- No entity/migration touched — drift gate N/A; sanitizer codepoint scan of
+  all 938 added diff lines clean (no ellipsis masks, no asterisk-mask
+  sequences, no backslash-u escapes); `git diff --check` clean; no web
+  change (bundle gate untouched); no new @Query params (fuzz registry N/A).
+
+**Left for next sessions:**
+
+- The chronic bar counts TRAILING consecutive windows; a series interrupted
+  by a restart re-arms from the new boot's second tick (honest, but a
+  ~1-interval blind spot between the boundary and the first new pair).
+- `p95_trend` pages from the alert-scan only; a future phase can surface it
+  as an engine RULE (with its own fold-line verdict) if operators want it
+  inside GET /admin/alerts rules[] itself.
+- Owner-rung window rows now expose their own per-route p95 — the OWNER
+  dashboard could chart it without any new API read if ever desired.
+
+---
+
 ## 2026-12-05 15:25 — Session 177 — the bundle-budget gate now covers the five portal/admin surfaces too: the baseline table gained `/dashboard`, `/dashboard/analytics`, `/dashboard/kitchen`, `/driver` and `/admin` rows adopted from a deliberate budget-1 CI probe (run 47491904386 - the web job RED on exactly the five portal violations, live proof the new rows are ENFORCED, and its anonymously readable `bundle-budget` annotations carried the runner-measured sums with the portal rows led first so they survived annotation truncation; node v22.23.5 pin confirmed by the job's toolchain notice) — (Perf/Phase 22 #2; probe-and-adopt cycle, deltas vs the CI-clean local build +3..+8 B, kitchen −2 B adopted band-top per session-159 rule; the five visible storefront rows measured 13 B UNDER their budgets in the same run, confirming build-lineage stability)
 
 **Built:**

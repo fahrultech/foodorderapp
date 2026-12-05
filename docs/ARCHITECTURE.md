@@ -1061,13 +1061,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   pages like a fire. systemd examples: `ops/systemd/foodorder-alert-scan.*`.
   The poller also merges HOST-level side-reads behind ONE contract (session
   153 `slow-statements.mjs` -> `slow_statements`, session 158
-  `disk-usage.mjs` -> `disk_usage`, docs/LOGGING.md): run AFTER the HTTP
-  verdict, an ALERTING report adds the rule name to `firingRules` and
+  `disk-usage.mjs` -> `disk_usage`, session 178
+  `GET /admin/metrics/trend` -> `p95_trend`, docs/LOGGING.md): run AFTER the
+  HTTP verdict, an ALERTING report adds the rule name to `firingRules` and
   forces exit 1 on top of an otherwise-healthy poll, an UNAVAILABLE read
   (off-host log, no measurable path, unparseable report, throwing probe)
   rides the stdout JSON field and NEVER changes the exit code — a silent
-  detector must be spotted, not felt; both are opt-out knobs
-  (`ALERT_SCAN_SLOW_STATEMENTS`/`ALERT_SCAN_DISK_USAGE` = off/0/false/no).
+  detector must be spotted, not felt; all are opt-out knobs
+  (`ALERT_SCAN_SLOW_STATEMENTS`/`ALERT_SCAN_DISK_USAGE`/`ALERT_SCAN_P95_TREND`
+  = off/0/false/no).
   Since session 112 verdicts are a PERSISTED time series:
   `AlertVerdictsService` reuses that same tick and appends one
   `alert_verdicts` row per metrics-snapshot tick (migration 29th — status
@@ -1083,11 +1085,28 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   BOUND), and `streak.alerting` counts this read's LIVE verdict on top
   (trailing + 1 while alerting, 0 once ok). The alert-scan escalation gate
   consumes that last field: an alerting poll also fetches history (ONLY on
-  alerting — a healthy poll stays exactly two requests), and
+  alerting), and
   `ALERT_SCAN_ESCALATE_AFTER` (default 3) bumps the page note — an
   ESCALATION stderr line + `escalated`/`streakAlerting` in the stdout JSON
   — while the 0/1/2 exit-code class NEVER changes; a broken history read
   leaves escalation honestly UNKNOWN, a fire never reads as healthy.
+  Session 178 (persisted p95 trends) applies the streak doctrine to the
+  LATENCY WINDOWS themselves: the engine's `p95_latency` rule reads only
+  the LIVE cumulative histogram, so a restart silently zeroes its memory.
+  `MetricsPersistenceService.p95TrendView()` subtracts ADJACENT same-boot
+  `metrics_snapshots` rows through the SAME `computeWindowDelta` engine
+  (per-route delta histograms now carry their own `p95Ms` estimate) and
+  ADMIN `GET /admin/metrics/trend` serves the oldest-first window series +
+  `chronic` (trailing TWO consecutive windows strictly above the server's
+  resolved ALERT_P95_MS_MAX). The alert-scan side-read consumes it with
+  the slow/disk contract: a chronic verdict merges `p95_trend` into
+  firingRules, escalates ok -> alerting (exit 1) and appends a "P95 TREND"
+  stderr note; an unavailable read (store error, durability disabled,
+  HTTP/shape failure, throw) rides `p95Trend` in the stdout JSON and NEVER
+  changes the class; `ALERT_SCAN_P95_TREND` = off/0/false/no opts out.
+  Because that read runs on BOTH branches, a healthy poll is THREE
+  requests since 178 (login, alerts, trend) — the engine rule itself is
+  UNCHANGED, so the fold line and every existing verdict pin stand.
 - **Public browse reads are ETag-cached** (session 103, Phase 9): a DI-free
   `common/http-cache/` middleware registered LAST in the chain (after
   metrics and pino-http both hook their `finish` listeners, so a served

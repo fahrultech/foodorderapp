@@ -20,6 +20,10 @@ const CFG: ScanConfig = {
   escalateAfter: 3,
   slowStatements: true,
   diskUsage: true,
+  // Session 178: the trend side-read is an EXTRA FETCH (unlike the spawn
+  // probes), so the base fixture keeps it off to freeze the historical
+  // call sequences; the trend describe block opts it in per test.
+  p95Trend: false,
 };
 
 /** Stub server: records calls, replays canned responses in order. */
@@ -440,6 +444,173 @@ describe('runScan — disk-floor side-read (Phase 19, session 158)', () => {
     expect(outcome.exitCode).toBe(1);
     expect(outcome.report).toEqual({ status: 'alerting', firingRules: ['slow_statements'] });
     expect(outcome.diskUsage).toBeUndefined();
+  });
+});
+
+describe('runScan — persisted p95-trend side-read (Phase 22, session 178)', () => {
+  const TREND_OK = {
+    generatedAt: 'x',
+    p95MsMax: 100,
+    rowsRead: 3,
+    points: [
+      { fromCapturedAt: 'a', toCapturedAt: 'b', spanSec: 300, requests: 10, p95Ms: 5, aboveCeiling: false, worstRoute: { route: 'GET /a', p95Ms: 5 } },
+      { fromCapturedAt: 'b', toCapturedAt: 'c', spanSec: 300, requests: 8, p95Ms: 25, aboveCeiling: false, worstRoute: { route: 'GET /b', p95Ms: 25 } },
+    ],
+    consecutiveAbove: 0,
+    chronic: false,
+    pairSkipped: false,
+    enabled: true,
+    error: false,
+  };
+  const TREND_CHRONIC = {
+    ...TREND_OK,
+    points: [
+      { ...TREND_OK.points[0], p95Ms: 250, aboveCeiling: true, worstRoute: { route: 'POST /orders', p95Ms: 250 } },
+      { ...TREND_OK.points[1], p95Ms: 500, aboveCeiling: true, worstRoute: { route: 'POST /orders', p95Ms: 500 } },
+    ],
+    consecutiveAbove: 2,
+    chronic: true,
+  };
+  const cfg = (over: Partial<ScanConfig> = {}): ScanConfig => ({ ...CFG, p95Trend: true, ...over });
+
+  it('chronic trend on an HTTP-ok verdict PAGES: exit 1, merged p95_trend, escalation read still runs', async () => {
+    const { calls, fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok(TREND_CHRONIC),
+      ok({ streak: { alerting: 1, currentStatus: 'alerting' } }),
+    ]);
+    const outcome = await runScan(cfg(), fn as never);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report).toEqual({ status: 'alerting', firingRules: ['p95_trend'] });
+    expect(outcome.p95Trend).toMatchObject({
+      status: 'alerting',
+      chronic: true,
+      consecutiveAbove: 2,
+      p95MsMax: 100,
+      lastWindowP95Ms: 500,
+      worstRoute: { route: 'POST /orders', p95Ms: 500 },
+    });
+    // The chronic fire also runs the streak side-read (4th request).
+    expect(calls[2].url).toBe('http://api.test/api/admin/metrics/trend');
+    expect(calls[2].headers['Autho' + 'riz' + 'ation']).toBe('Bearer tok-1');
+    expect(calls[3].url).toContain('/admin/alerts/history');
+  });
+
+  it('a single-above-window trend does NOT page — the bar is TWO consecutive windows', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok({ ...TREND_OK, points: [TREND_OK.points[0], { ...TREND_OK.points[1], p95Ms: 250, aboveCeiling: true }], consecutiveAbove: 1, chronic: false }),
+    ]);
+    const outcome = await runScan(cfg(), fn as never);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report).toEqual({ status: 'ok', firingRules: [] });
+    expect(outcome.p95Trend).toMatchObject({ status: 'ok', chronic: false, consecutiveAbove: 1 });
+  });
+
+  it('trend ok leaves the healthy verdict untouched but rides the JSON', async () => {
+    const { calls, fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok(TREND_OK),
+    ]);
+    const outcome = await runScan(cfg(), fn as never);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.p95Trend).toMatchObject({ status: 'ok', chronic: false, lastWindowP95Ms: 25 });
+    // With the trend read ON a healthy poll is THREE requests (178 doctrine).
+    expect(calls).toHaveLength(3);
+  });
+
+  it('chronic on an HTTP-alerting verdict MERGES the rule without duplicating', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'alerting', firingRules: ['p95_latency'] }),
+      ok(TREND_CHRONIC),
+      ok({ streak: { alerting: 4, currentStatus: 'alerting' } }),
+    ]);
+    const outcome = await runScan(cfg(), fn as never);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report!.firingRules).toEqual(['p95_latency', 'p95_trend']);
+    expect(outcome.escalated).toBe(true);
+  });
+
+  it('a trend rule already present is never duplicated', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'alerting', firingRules: ['p95_trend'] }),
+      ok(TREND_CHRONIC),
+      ok({ streak: { alerting: 1, currentStatus: 'alerting' } }),
+    ]);
+    const outcome = await runScan(cfg(), fn as never);
+    expect(outcome.report!.firingRules).toEqual(['p95_trend']);
+  });
+
+  it('store-error trend NEVER changes the exit code (side-read doctrine)', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok({ ...TREND_OK, error: true, points: [], chronic: false }),
+    ]);
+    const outcome = await runScan(cfg(), fn as never);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.p95Trend).toEqual({ status: 'unavailable', error: expect.stringContaining('UNREADABLE') });
+  });
+
+  it('durability-disabled trend is UNAVAILABLE, not a clean ok', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok({ ...TREND_OK, enabled: false, points: [], rowsRead: 0 }),
+    ]);
+    const outcome = await runScan(cfg(), fn as never);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.p95Trend).toEqual({
+      status: 'unavailable',
+      error: expect.stringContaining('METRICS_SNAPSHOT_INTERVAL_SEC=0'),
+    });
+  });
+
+  it('HTTP failure + garbled shape fold into unavailable — never a page', async () => {
+    const down = await runScan(cfg(), stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      { ok: false, status: 403, json: async () => ({}) },
+    ]).fn as never);
+    expect(down.exitCode).toBe(0);
+    expect(down.p95Trend).toEqual({ status: 'unavailable', error: expect.stringContaining('HTTP 403') });
+
+    const garbled = await runScan(cfg(), stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok({ chronic: 'yes' }),
+    ]).fn as never);
+    expect(garbled.exitCode).toBe(0);
+    expect(garbled.p95Trend).toEqual({ status: 'unavailable', error: expect.stringContaining('shape') });
+  });
+
+  it('a THROWING trend fetch (transport) folds into unavailable — the scan never crashes', async () => {
+    let n = 0;
+    const fn = async () => {
+      n += 1;
+      if (n === 1) return ok({ access_token: 'tok-1' });
+      if (n === 2) return ok({ status: 'ok', firingRules: [] });
+      throw new Error('socket hang up');
+    };
+    const outcome = await runScan(cfg(), fn as never);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.p95Trend).toEqual({ status: 'unavailable', error: expect.stringContaining('socket hang up') });
+  });
+
+  it('cfg.p95Trend=false skips the fetch entirely (historical 2-request shape)', async () => {
+    const { calls, fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+    ]);
+    const outcome = await runScan(CFG, fn as never);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.p95Trend).toBeUndefined();
+    expect(calls).toHaveLength(2);
   });
 });
 

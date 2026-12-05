@@ -1414,13 +1414,25 @@
   budgets whatever the table lists; local CI-clean cold build cross-check
   deltas +3..+8 B (kitchen −2), storefront rows measured 13 B UNDER their
   budgets in the same run (lineage stable, headroom kept).
-- [ ] Ops: persisted p95 trends — the p95 alert rule sees only the live
+- [x] Ops: persisted p95 trends — the p95 alert rule sees only the live
   histogram, so a restart silently zeroes the memory between snapshots:
   fold per-route p95 estimates into the `metrics_snapshots` payload,
   expose windowed per-route deltas on `GET /admin/metrics`, and give
   alert-scan a trend line (two consecutive snapshot deltas above the
   ceiling escalates the note, like session 112's streak). Unit + live
   smoke; no new table.
+  (2026-12-05, session 178; window engine now estimates p95Ms per ROUTE
+  delta histogram (rides the admin AND owner `window` blocks; the persisted
+  payload already carried the cumulative per-route p95 + histograms, so the
+  fold is read-side with zero write/schema change), `GET /admin/metrics/trend`
+  serves oldest-first same-boot window pairs with chronic = trailing TWO
+  consecutive windows strictly above the server-resolved ALERT_P95_MS_MAX,
+  and alert-scan's third side-read merges `p95_trend`, escalates ok->alerting
+  and bumps a "P95 TREND" page note (unavailable never pages;
+  ALERT_SCAN_P95_TREND=off opts out; engine rule untouched, fold line and all
+  existing verdict pins byte-identical); jest 125/2024 (+24), live smoke
+  48/48 on a 36-migration from-empty DB incl. crafted chronic chain, garbage
+  row, boot-boundary split and both scan arms)
 - [ ] Product: order notes at checkout — a customer instruction field
   (trim, length-capped, sanitized through the existing read-side set) on
   the order entity + migration + receipt display + kitchen-board card +

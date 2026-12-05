@@ -10,15 +10,16 @@
 #                      snapshot_stale / rate_limit_pressure /
 #                      restock_repair_backlog / email_delivery_failure /
 #                      cache_saturation / integrity_findings fired, or the
-#                      slow-statements / disk-usage side-reports went
-#                      ALERTING;
+#                      slow-statements / disk-usage / p95-trend side-reports
+#                      went ALERTING;
 #                      cron MAILTO (or systemd's OnFailure= unit) notifies
 #   2 = scan broken  — API unreachable, bad credentials, unexpected shape
 #
 # Why HTTP and not direct DB access like the other ops scripts: the metrics
 # registry lives IN the API process (cumulative-since-boot, session 80) —
-# there is no DB mirror to query from outside. Snapshot persistence for true
-# time windows is the next Phase 8 Ops item.
+# the durability rows the trend side-read needs (session 178) are exposed
+# THROUGH the API (GET /api/admin/metrics/trend), so the scan still needs
+# no database credentials at all.
 #
 # Requires a dedicated ADMIN service account (never a personal login — the
 # scan rotates through it every run and its email shows up in alert mails).
@@ -49,6 +50,17 @@
 #     read never changes the exit code — it rides diskUsage in JSON)
 #   ALERT_SCAN_DISK_SCRIPT   override path to the disk probe
 #     (default: repo ops/disk-usage.mjs)
+#   ALERT_SCAN_P95_TREND     "off" skips the persisted p95-trend side-read
+#     (Phase 22 session 178: the scan additionally GETs
+#     /api/admin/metrics/trend — per-window p95 estimates derived from the
+#     `metrics_snapshots` rows, so a restart that zeroes the live histogram
+#     cannot blind the chronic-latency signal. A chronic verdict (trailing
+#     TWO consecutive windows strictly above the server's
+#     ALERT_P95_MS_MAX) merges p95_trend into firingRules, escalates
+#     ok -> alerting, forces exit 1 and appends a "P95 TREND" stderr note;
+#     an unavailable read (store error, durability disabled, HTTP/shape
+#     failure) never changes the exit code — it rides p95Trend in JSON.
+#     With the read ON a healthy poll is three requests instead of two.)
 #   DISK_USAGE_PATHS / DISK_USED_PCT_MAX / DISK_FREE_MB_MIN
 #     disk probe knobs — see the header of ops/disk-usage.mjs
 #   PG_LOG_FILE / SLOW_DB / SLOW_MS_MIN / SLOW_MS_ALERT / SLOW_SINCE_HOURS
