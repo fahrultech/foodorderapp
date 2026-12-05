@@ -719,9 +719,21 @@ checkout, map, receipt, order history). Portal routes (`/admin`,
 `/dashboard`, `/driver`) are not budgeted yet — session 90/114 covered
 their split decisions separately.
 
+PROBE (session 177): the five portal rows below carry budget 1 on purpose —
+the CI web job is DELIBERATELY RED until the follow-up adoption commit lands
+their exact CI-measured numbers (the gate's per-route `bundle-budget`
+annotations on the failing run are the anonymous measurement channel; the
+portal rows lead the table so annotation truncation cannot hide them). This
+is also the enforcement proof that portal rows actually gate.
+
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
+| `/dashboard` | 1 |
+| `/dashboard/analytics` | 1 |
+| `/dashboard/kitchen` | 1 |
+| `/driver` | 1 |
+| `/admin` | 1 |
 | `/` | 136265 |
 | `/restaurants/[id]` | 139339 |
 | `/cart` | 139803 |
