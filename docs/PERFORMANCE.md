@@ -753,10 +753,19 @@ down onto the baseline (session-159 doctrine).
 | `/` | 136265 |
 | `/restaurants/[id]` | 139339 |
 | `/cart` | 139803 |
-| `/checkout` | 142830 |
+| `/checkout` | 142836 |
 | `/map` | 137505 |
 | `/orders/[id]` | 165850 |
 | `/orders/my` | 146332 |
+
+Session-179 adoption (kitchen-note length cap): IN-PATH stash/pop A/B on
+the checkout `maxLength={500}` attribute measured +6 B PAGE-LOCAL on
+`/checkout` and BYTE-IDENTICAL sums on the other eleven routes (a plain
+React attribute folding into the checkout route's own chunk — no shared
+chunk or messages-catalog change, so no uniform class this session; the
+full 174-test suite ran with the attribute already in the tree). Adopted
+row = prior CI-measured 142830 +6 = 142836 (session-173/172 doctrine); a
+CI re-measure of a few bytes is one documented re-adopt cycle if it lands.
 
 Session-173 adoption (tracking-page delivery ETA tick): IN-PATH stash/pop A/B
 measured +59 B PAGE-LOCAL on `/orders/[id]` (OrderLiveFeed tick effect + the

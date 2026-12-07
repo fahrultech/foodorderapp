@@ -4,6 +4,100 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-07 14:50 — Session 179 — Phase 22 #4 closed: the kitchen note finally gets the length cap the item always promised (its body shipped across sessions 162+ as `text` with only the transport 413 bounding it) — `ORDER_NOTE_MAX_LENGTH = 500` now rides ONE wire rung (@MaxLength on CreateOrderDto, pre-trim semantics pinned), ONE DB rung (varchar(500) via a hand-written CapOrderNote transform migration) and ONE client rung (checkout textarea maxLength), with the receipt/kitchen/driver/GDPR surfaces unchanged because they already serialize `note` — (Product/Phase 22 #4; jest 126 suites/2031 tests (+1/+7), live smoke 18/18 on a 37-migration from-empty DB, full e2e 174 passed, drift gate zero-real, /checkout pre-funded +6 page-local)
+
+**Built:**
+
+- `apps/api/src/orders/dto/create-order.dto.ts` — exported
+  `ORDER_NOTE_MAX_LENGTH = 500` (the single source the entity, migration
+  and web mirror) + `@MaxLength(ORDER_NOTE_MAX_LENGTH, {message})` on
+  `note` + ApiPropertyOptional maxLength/description so the live OpenAPI
+  doc advertises the cap. The cap counts the WIRE value before
+  `normalizeOrderNote`'s trim (padding cannot smuggle 500 payload chars
+  through); the service kept its trim-collapse-to-null rung untouched.
+- `apps/api/src/orders/order.entity.ts` — `note` narrowed from bare
+  `text` to `varchar(ORDER_NOTE_MAX_LENGTH)` (no import cycle: the DTO
+  file imports no entity).
+- `apps/api/src/database/migrations/1796624255606-CapOrderNote.ts` —
+  hand-written `ALTER COLUMN "note" TYPE character varying(500)` (+
+  down: text). The generator's version was deliberately discarded: it
+  wanted to DROP+ADD the column (silent data loss) and rebuild every
+  migration-only FK/CHECK/trgm object the entities under-declare — same
+  doctrine as AddOrderCancelReason. text→varchar(500) is a constrained
+  cast: it fails LOUDLY on any over-cap legacy row rather than truncating
+  (dev DB max was 33; CI chains are from-empty + short seed notes).
+- `apps/web/app/checkout/page.tsx` — `maxLength={500}` on
+  `#checkout-note` with a comment tying it to the DTO constant (client
+  guard only; the wire/DB rungs are the contract).
+- `apps/api/src/orders/dto/create-order.dto.spec.ts` — NEW (6 tests, the
+  cancel-reason.dto.spec harness idiom, production pipe options):
+  exactly-500 accepts / 501 rejects with the pinned constraint key +
+  message / padded-503 rejects (pre-trim semantics) / 42 + object reject
+  on IsString / null reads as ABSENT via @IsOptional (session-130 fact)
+  / smuggled top-level keys stay stripped.
+- `apps/api/src/orders/order-create-sweep.http.spec.ts` — explicit
+  cap-boundary `it` riding the tx-faithful zero-write gate: 500 → 201
+  stored byte-identical, 501 → 400 BAD_REQUEST naming the message with
+  the orders delta at zero, 502-padded → 400, 500-with-2-trailing-spaces
+  → 201 stored TRIMMED to 498. The deterministic corpus needed no oracle
+  change (its op-12 pick was already exactly-500, still valid).
+- `e2e/tests/zz-order-note-cap.spec.ts` — NEW (2 tests, zz-tail sort for
+  the order-creating round trip): textarea advertises
+  maxlength=500 and `pressSequentially` of 520 chars CLAMPS to 500 at
+  the browser (fill() would bypass the clamp — typed instead);
+  exactly-500 note places the guest order and the receipt renders all
+  500 chars (checkout → API → entity → ReceiptBody `note &&` rung).
+- `docs/PERFORMANCE.md` — `/checkout` row 142830 → 142836 (+6 page-local
+  pre-fund, IN-PATH stash/pop A/B measured +6 on /checkout and
+  byte-identical on the other eleven rows).
+
+**Verified:**
+
+- `npm run build` green; FULL jest 126 suites / 2031 tests (+1 suite /
+  +7 tests vs session 178's 125/2024 — the new DTO spec + the sweep
+  boundary it).
+- Live smoke 18/18 on a 37-migration from-empty scratch DB (the full
+  chain now PROVES CapOrderNote lands): column introspects
+  `character varying|500`; note=500 → 201 + stored length 500 + receipt
+  GET echoes 500; note=501 → 400 BAD_REQUEST naming the cap message with
+  orders count byte-unchanged; 502-padded → 400; 500-wire trims to 498
+  stored; a raw `INSERT` of 501 chars as the app role dies `value too
+  long for character varying(500)` (22001) writing no row while the
+  identical at-500 INSERT lands (the rejection was the WIDTH, not the
+  row); `/users/me/export` 200 includes the 500-char note (GDPR rung
+  unchanged but re-proven); live `/docs-json`
+  `CreateOrderDto.properties.note.maxLength` = 500.
+- Drift gate on a fresh scratch DB: full chain → `migration:generate
+  DriftCheck` → FOUR filter regexes → zero real statements (the
+  varchar column now matches the entity; generated file removed, dist
+  drift count 0).
+- `next build` green WITH the checkout change; IN-PATH stash/pop A/B
+  (stash only page.tsx, rebuild, --print, pop, rebuild): +6 B on
+  /checkout, eleven routes byte-identical; local gate run OK on all 12
+  rows; FULL e2e suite 174 passed / 0 failed (includes the two new pins
+  and every checkout-touching spec: guest-order-smoke, pay-order,
+  checkout-guards, mobile-cart-checkout, storefront-i18n-checkout-id),
+  fixture-timing gate OK, boot-env-contract test green.
+- Sanitizer codepoint scan clean on every added line (no asterisk-mask
+  sequences, no U+2026 masks — the catalog's ellipsis placeholder is
+  located by regex-prefix in the new spec instead, no backslash-u
+  escapes); `git diff --check` clean; no new @Query params (fuzz
+  registry N/A); money path untouched (notes never enter pricing — no
+  DTO money field changed).
+
+**Left for next sessions:**
+
+- Phase 22 #4 closes with this session; the phase keeps TWO open items
+  (the mobile bottom-bar keyboard pass and the guest-shaped k6 read arm)
+  — no new phase needed yet.
+- The web `maxLength` number is a literal 500 mirroring the exported API
+  constant (apps share no build-time module today); if a third surface
+  ever needs it, a `packages/shared` constant is the natural home.
+- Client-side niceties (char counter, paste-clamp feedback) are UX-loop
+  candidates, not contract gaps: the server rung is the truth.
+
+---
+
 ## 2026-12-05 19:25 — Session 178 — the p95 latency signal now survives the restart that zeroes the live histogram: `computeWindowDelta` estimates p95 PER ROUTE delta histogram (key added to the admin AND owner `window.routes` rows), ADMIN `GET /admin/metrics/trend` subtracts adjacent SAME-BOOT `metrics_snapshots` rows into an oldest-first window series with the server-resolved ALERT_P95_MS_MAX baked in, and alert-scan gained its third side-read — a `chronic` verdict (trailing TWO consecutive windows STRICTLY above the ceiling, the session-112 streak doctrine moved onto windows) merges `p95_trend` into firingRules, escalates ok -> alerting (exit 1) and appends a "P95 TREND" stderr page note; an unavailable read never pages — (Ops/Phase 22 #3; jest 125 suites/2024 tests (+24), live smoke 48/48 on a 36-migration from-empty DB; no entity/migration change — no drift gate due; NO new table, NO engine-rule change)
 
 **Built:**

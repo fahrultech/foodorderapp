@@ -1433,12 +1433,29 @@
   existing verdict pins byte-identical); jest 125/2024 (+24), live smoke
   48/48 on a 36-migration from-empty DB incl. crafted chronic chain, garbage
   row, boot-boundary split and both scan arms)
-- [ ] Product: order notes at checkout — a customer instruction field
+- [x] Product: order notes at checkout — a customer instruction field
   (trim, length-capped, sanitized through the existing read-side set) on
   the order entity + migration + receipt display + kitchen-board card +
   driver handoff card + GDPR export allowlist, EN/ID; DTO decorator +
   unit + live smoke + e2e (money stays integer cents; notes never enter
   the pricing path).
+  ✅ 2026-12-07 session 179: the FIELD body had shipped across sessions
+  162+ (entity `note`, checkout textarea, receipt/kitchen/driver cards,
+  GDPR export+erasure, EN/ID, trim+codepoint rung) — the item's MISSING
+  clause was the length cap: only the transport 413 bounded a `text`
+  column. Closed end to end: shared `ORDER_NOTE_MAX_LENGTH = 500` —
+  `@MaxLength` on CreateOrderDto (pre-trim wire semantics + live-doc
+  maxLength), entity `varchar(500)` via hand-written CapOrderNote
+  transform migration (generator DROP+ADD version discarded), checkout
+  textarea `maxLength={500}`. jest 126/2031 (+1 suite/+7: new DTO spec
+  matrix + sweep boundary with the zero-write gate), live smoke 18/18 on
+  a 37-migration from-empty DB (500→201 byte-identical + receipt echo;
+  501→400 names the message, zero writes; padded→400; 500-wire trims to
+  498 stored; raw-DB over-cap INSERT dies 22001 while at-cap lands; GDPR
+  export includes the note; docs-json maxLength=500), full e2e 174
+  passed (2 new zz pins: attribute + real-typing clamp; 500-char
+  checkout→receipt round trip), drift gate zero-real, /checkout
+  pre-funded +6 page-local.
 - [ ] UX: mobile bottom-bar keyboard pass on the checkout address +
   promo rungs — session-120's full-cycle Tab walks at 360x800 extended to
   the saved-address picker and the promo ladder (ring visible on every
