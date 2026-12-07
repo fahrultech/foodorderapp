@@ -26,8 +26,21 @@ import { signInUi, WEB } from '../helpers/fixtures';
  * cycle wraps, adjacent in DOM order, and wear the ring; the bar surface
  * itself inverts under the dark theme (globals.css maps bg-white/90).
  *
- * Accounts: owner@foodorder.app / driver@foodorder.app (pw demo1234),
- * admin@foodorder.app.
+ * Session 180 (Phase 22 UX) extends the 360x800 checkout walk to the two
+ * rungs session 120 left guest-only: the SAVED-ADDRESS PICKER (signed-in
+ * demo has the seeded Home(default)/Office book) and the PROMO LADDER.
+ * Radio-group wire truth pinned here: a same-name radio group contributes
+ * exactly ONE tab stop — the CHECKED input — and arrow keys move both
+ * focus and selection inside the group (wrapping at the edge), prefilled
+ * through the controlled onChange into the contact fields. The promo
+ * Apply button is `disabled={!promoInput.trim()}`, so while the input is
+ * empty it contributes NO stop (session-120 tail shape); typing one
+ * inserts exactly one `button` stop between the promo input and the
+ * sticky handle, which must stay LAST. Enter inside the promo input is
+ * preventDefault'd into applyPromo (soft-200 preview — no ledger row, no
+ * submit, no order created: the suite stays seed-safe). EN and ID legs
+ * assert the identical stop shapes so locale chrome cannot reorder the
+ * keyboard ladder.
  */
 
 const RING_LIGHT = {
@@ -312,4 +325,222 @@ test('mobile checkout: the sticky submit is the final tab stop, ringed, no submi
   ]);
 
   await expectRing(page, 'main [data-testid="mobile-submit-cta"]', RING_LIGHT);
+});
+
+/** Ordered data-testid stop-names of the saved-address radios, DOM order.
+ *  The API sorts the book `isDefault DESC, createdAt ASC`, so the seeded
+ *  Home(default) row is the FIRST input and Office the second. */
+async function addressRadioStops(page: Page): Promise<string[]> {
+  return page.$$eval('input[name="saved-address"]', (els) =>
+    els.map((e) => `testid:${e.getAttribute('data-testid')}`),
+  );
+}
+
+async function activeRadioTestId(page: Page): Promise<string | null> {
+  return page.evaluate(() =>
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement.getAttribute('data-testid')
+      : null,
+  );
+}
+
+/** Seed fixture math used by both legs: Nasi Goreng 1800 + Nasi +Extra egg
+ *  2000 + Es Teh 500 = 4300; Warung fee 300 => total $46.00; WARUNGHEMAT
+ *  (>= $30 at Warung, no caps) takes $5.00 => $41.00. */
+async function addFourThreeHundredCart(page: Page) {
+  const dishRow = (name: string) =>
+    page
+      .locator('div.divide-y > div', { has: page.getByRole('heading', { level: 3, name }) })
+      .first();
+  await dishRow('Nasi Goreng Spesial').getByRole('button', { name: /^Add( |$)/ }).click();
+  const nasi = dishRow('Nasi Goreng Spesial');
+  await nasi.getByRole('button', { name: /Extra egg/ }).click();
+  await nasi.getByRole('button', { name: /^Add( |$)/ }).click();
+  await dishRow('Es Teh Manis').getByRole('button', { name: /^Add( |$)/ }).click();
+}
+
+/** Drive a signed-in demo to /checkout with the 4300-cent Warung cart.
+ *  Login and cart building run under EN chrome (session-92 rule: the
+ *  localized header duplicates CTA words — add dishes BEFORE flipping the
+ *  locale cookie, then navigate straight to /checkout; the cart lives in
+ *  this context's localStorage). */
+async function demoCartOnCheckout(page: Page) {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signInUi(page, 'demo@foodorder.app', { goto: '/login' });
+  await page.goto('/');
+  await page.getByRole('link', { name: /Warung Nusantara/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Warung Nusantara' })).toBeVisible();
+  await addFourThreeHundredCart(page);
+  await page.getByRole('link', { name: /Cart/ }).click();
+  await page.getByTestId('mobile-checkout-cta').click();
+  await expect(page.getByTestId('checkout-address-picker')).toBeVisible();
+  // Pricing settled => both submit handles are ENABLED (a disabled button
+  // contributes no stop, which would fake the ladder assertions).
+  await expect(page.getByTestId('checkout-total')).not.toHaveText('—');
+  await expect(page.getByTestId('mobile-submit-cta')).toBeEnabled();
+}
+
+test('mobile checkout (signed-in EN): address picker + promo ladder own the full cycle', async ({
+  page,
+}) => {
+  await demoCartOnCheckout(page);
+
+  // Precondition: the default row is pre-checked (and its text prefilled
+  // the manual fields) — this is what makes it the group's tab stop.
+  const [homeStop, officeStop] = await addressRadioStops(page);
+  expect(homeStop).toMatch(/^testid:checkout-address-/);
+  expect(officeStop).toMatch(/^testid:checkout-address-/);
+  await expect(page.locator('input[name="saved-address"]').first()).toBeChecked();
+
+  // ---- Walk A: picker in, promo EMPTY => Apply is disabled, no stop.
+  const stopsA = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(stopsA[0], `cycle starts at the skip link: ${stopsA.join(' > ')}`).toBe('skip-link');
+  // One stop for the whole radio group, riding the CHECKED input.
+  expect(
+    stopsA.filter((s) => /^testid:checkout-address-/.test(s)),
+    `radio group = one tab stop (the checked one): ${stopsA.join(' > ')}`,
+  ).toEqual([homeStop]);
+  // The picker-to-submit slice is fully pinned, no phantom stops:
+  // radio, manual-entry button, edit link, five fields, in-form submit.
+  const iA = stopsA.indexOf(homeStop);
+  expect(stopsA.slice(iA, iA + 9), `picker slice: ${stopsA.join(' > ')}`).toEqual([
+    homeStop,
+    'button', // Enter details manually instead
+    'a', // Edit saved addresses -> /addresses
+    'input#checkout-name',
+    'input#checkout-phone',
+    'input#checkout-email',
+    'textarea#checkout-address',
+    'textarea#checkout-note',
+    'testid:checkout-submit',
+  ]);
+  // Empty promo => the disabled Apply contributes NOTHING between the
+  // promo input and the sticky handle, which closes the order.
+  const jA = stopsA.indexOf('testid:checkout-promo-input');
+  expect(stopsA.slice(jA), `inert Apply skipped: ${stopsA.join(' > ')}`).toEqual([
+    'testid:checkout-promo-input',
+    'testid:mobile-submit-cta',
+  ]);
+  expect(stopsA.at(-1)).toBe('testid:mobile-submit-cta');
+
+  // ---- Radio-group keyboard rung: arrows move focus + selection + prefill.
+  await pressUntilFocused(page, 'input[name="saved-address"]:checked');
+  expect(await ringOfFocused(page), 'checked radio wears the ring').toEqual(RING_LIGHT);
+  await page.keyboard.press('ArrowDown'); // Home -> Office
+  expect(await activeRadioTestId(page)).toBe(officeStop.replace('testid:', ''));
+  expect(await ringOfFocused(page), 'the moved radio wears the ring too').toEqual(RING_LIGHT);
+  await expect(page.locator('#checkout-address')).toHaveValue(
+    'SCBD Lot 12, Jl. Jend. Sudirman Kav. 52, Jakarta',
+  );
+
+  // ---- Walk B: the group's ONE stop followed the checked radio.
+  const stopsB = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(
+    stopsB.filter((s) => /^testid:checkout-address-/.test(s)),
+    `tab stop rides the newly checked radio: ${stopsB.join(' > ')}`,
+  ).toEqual([officeStop]);
+  expect(stopsB.at(-1)).toBe('testid:mobile-submit-cta');
+
+  // Arrow-wrap at the group edge lands back on Home and re-prefills it.
+  await pressUntilFocused(page, 'input[name="saved-address"]:checked');
+  await page.keyboard.press('ArrowDown'); // Office -> Home (Chromium wraps)
+  expect(await activeRadioTestId(page)).toBe(homeStop.replace('testid:', ''));
+  await expect(page.locator('#checkout-address')).toHaveValue('Jl. Sudirman No. 1, Jakarta');
+
+  // ---- Promo ladder: typing ONE enabled stop between input and handle.
+  await page.getByTestId('checkout-promo-input').fill('WARUNGHEMAT');
+  const stopsC = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  const jC = stopsC.indexOf('testid:checkout-promo-input');
+  expect(stopsC.slice(jC), `typed Apply is a live stop: ${stopsC.join(' > ')}`).toEqual([
+    'testid:checkout-promo-input',
+    'button', // Apply (no id/testid — named by tag)
+    'testid:mobile-submit-cta',
+  ]);
+  expect(stopsC.at(-1)).toBe('testid:mobile-submit-cta');
+
+  // Enter INSIDE the input is the promo rung, not a form submit
+  // (onKeyDown preventDefault): the preview folds $46.00 -> $41.00 and
+  // the URL must still be /checkout — no order was created.
+  await pressUntilFocused(page, '#checkout-promo-code');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('checkout-promo-label')).toBeVisible();
+  await expect(page.getByTestId('checkout-total')).toHaveText('$41.00');
+  expect(page.url()).toContain('/checkout');
+  // One Tab from the input is the now-Applied button: the keyboard user
+  // never had to leave the summary column, and it still rings.
+  await page.keyboard.press('Tab');
+  expect(await activeRadioTestId(page)).toBe(null);
+  expect(
+    await page.evaluate(() => document.activeElement?.textContent?.trim()),
+  ).toBe('Applied');
+  expect(await ringOfFocused(page)).toEqual(RING_LIGHT);
+});
+
+test('mobile checkout ID: identical picker + promo ladder stop shapes under localized chrome', async ({
+  page,
+}) => {
+  await demoCartOnCheckout(page);
+
+  // Flip to ID AFTER login + cart building, then straight to /checkout
+  // (same context, localStorage cart survives the navigation).
+  await page.context().addCookies([{ name: 'locale', value: 'id', url: WEB }]);
+  await page.goto('/checkout');
+  await expect(page.getByTestId('checkout-address-picker')).toBeVisible();
+  // Localized picker chrome (the keys are ID-catalog verified, exact).
+  await expect(page.getByText('Kirim ke alamat tersimpan', { exact: true })).toBeVisible();
+  await expect(page.getByText('Isi detail secara manual', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('checkout-total')).not.toHaveText('—');
+  await expect(page.getByTestId('mobile-submit-cta')).toBeEnabled();
+
+  const [homeStop, officeStop] = await addressRadioStops(page);
+  await expect(page.locator('input[name="saved-address"]').first()).toBeChecked();
+
+  // ---- Empty-promo walk: same pinned stop shape as EN, Apply inert.
+  const stopsA = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(stopsA.filter((s) => /^testid:checkout-address-/.test(s))).toEqual([homeStop]);
+  const iA = stopsA.indexOf(homeStop);
+  expect(stopsA.slice(iA, iA + 9), `picker slice: ${stopsA.join(' > ')}`).toEqual([
+    homeStop,
+    'button', // Isi detail secara manual
+    'a', // Ubah alamat tersimpan
+    'input#checkout-name',
+    'input#checkout-phone',
+    'input#checkout-email',
+    'textarea#checkout-address',
+    'textarea#checkout-note',
+    'testid:checkout-submit',
+  ]);
+  const jA = stopsA.indexOf('testid:checkout-promo-input');
+  expect(stopsA.slice(jA), `inert Apply skipped: ${stopsA.join(' > ')}`).toEqual([
+    'testid:checkout-promo-input',
+    'testid:mobile-submit-cta',
+  ]);
+  expect(stopsA.at(-1)).toBe('testid:mobile-submit-cta');
+
+  // ---- Arrow rung is locale-independent: Office check + prefill + ring.
+  await pressUntilFocused(page, 'input[name="saved-address"]:checked');
+  expect(await ringOfFocused(page)).toEqual(RING_LIGHT);
+  await page.keyboard.press('ArrowDown');
+  expect(await activeRadioTestId(page)).toBe(officeStop.replace('testid:', ''));
+  await expect(page.locator('#checkout-address')).toHaveValue(
+    'SCBD Lot 12, Jl. Jend. Sudirman Kav. 52, Jakarta',
+  );
+
+  // ---- Typed promo inserts the localized Apply stop; sticky stays last.
+  await page.getByTestId('checkout-promo-input').fill('WARUNGHEMAT');
+  const stopsC = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  const jC = stopsC.indexOf('testid:checkout-promo-input');
+  expect(stopsC.slice(jC), `typed Apply is a live stop: ${stopsC.join(' > ')}`).toEqual([
+    'testid:checkout-promo-input',
+    'button',
+    'testid:mobile-submit-cta',
+  ]);
+  expect(stopsC.at(-1)).toBe('testid:mobile-submit-cta');
+
+  // The Apply stop reads the localized label and rings — no submit pressed.
+  await pressUntilFocused(page, '#checkout-promo-code');
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Pakai');
+  expect(await ringOfFocused(page)).toEqual(RING_LIGHT);
+  expect(page.url()).toContain('/checkout');
 });
