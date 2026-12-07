@@ -4,6 +4,79 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-07 16:40 — Session 180 — Phase 22 #5 closed: the signed-in mobile checkout keyboard pass — session-120's full-cycle 360x800 Tab walk extended to the saved-address picker (radio-group truth: ONE stop riding the CHECKED input, arrows move selection + prefill + the stop) and the promo ladder (empty → Apply inert → NO stop; typed → exactly one stop before the sticky handle; Enter-in-input → preview, never a submit), EN and ID legs pinning byte-identical stop shapes — (Product/UX #5; zero product-source changes, full e2e 176 passed x2 on fresh seed, fixture-timing gate OK)
+
+**Built:**
+
+- `e2e/tests/focus-skip-a11y.spec.ts` — two new tests (file 10 to 12).
+  ZERO product changes: the rungs shipped in sessions 120/162 already
+  satisfy the item — what was missing was the keyboard PROOF. New legs:
+  - Shared rig helpers: `addressRadioStops` (ordered data-testids —
+    the API sorts `isDefault DESC, createdAt ASC`, so seeded Home ships
+    first), `activeRadioTestId`, `addFourThreeHundredCart` (Nasi 1800 +
+    Nasi+Extra egg 2000 + Es Teh 500 = 4300; Warung fee 300 => $46.00;
+    WARUNGHEMAT is the cap-free code — WELCOME10 carries maxPerUser 3
+    against a ledger the earlier suite legs could nudge),
+    `demoCartOnCheckout` (login + cart under EN chrome per the
+    session-92 rule, then the sticky cart CTA to /checkout).
+  - EN leg 'mobile checkout (signed-in EN): address picker + promo
+    ladder own the full cycle': walk A pins radio-group single-stop
+    (filter `^testid:checkout-address-` == [Home]) and the fully pinned
+    picker slice [radio, button(manual), a(edit), input#checkout-name,
+    input#checkout-phone, input#checkout-email,
+    textarea#checkout-address, textarea#checkout-note,
+    testid:checkout-submit] with no phantom stops; empty promo tail
+    [promo-input, mobile-submit-cta-LAST] re-pins session-120's
+    disabled-skipped shape for the signed-in surface; ArrowDown rings
+    the moved radio, re-checks it, and echoes 'SCBD Lot 12, Jl. Jend.
+    Sudirman Kav. 52, Jakarta' into #checkout-address; walk B proves the
+    group's ONE stop followed the newly checked radio (distinct testid);
+    arrow-wrap returns to Home and re-prefills 'Jl. Sudirman No. 1';
+    typing WARUNGHEMAT inserts exactly one 'button' stop between the
+    promo input and the still-LAST sticky handle; Enter inside the input
+    is the preventDefault'd applyPromo preview — URL stays /checkout
+    (no order created, suite stays seed-safe), `checkout-promo-label`
+    appears, `checkout-total` $46.00 -> $41.00, and ONE Tab from the
+    input lands on the button reading 'Applied' wearing the ring.
+  - ID leg: locale cookie flipped AFTER login+cart, straight
+    /checkout (localStorage cart survives); 'Kirim ke alamat
+    tersimpan' + 'Isi detail secara manual' exact-visible pins;
+    IDENTICAL stop shapes (single-radio walk, pinned picker slice,
+    inert-Apply skipped, typed-Apply stop before the LAST sticky
+    handle); the Apply stop reads 'Pakai' with the ring; the arrow
+    rung re-proven locale-independent. Every ring earned by real Tab
+    presses (never `.focus()`), RING_LIGHT exact-equality reads.
+  - File header comment extended with the session-180 doctrine
+    (radio-group single-stop truth, the disabled-skipped ladder,
+    Enter-as-preview-not-submit, EN/ID shape parity).
+
+**Verified:**
+
+- Targeted run: 12/12 in `focus-skip-a11y.spec.ts` (10 prior + 2 new),
+  first try, against the reused e2e-env survivor (:4000 audited to
+  carry the full boot contract before reuse).
+- FULL e2e x2 on fresh `npm run seed`: 176 passed (174 + 2) both runs,
+  0 failed — the 25 specs sorting between and after the new legs
+  (checkout-guards, guest-order-smoke, pay-order, storefront-i18n-*,
+  the zz-* tail) are untouched by a spec that creates no rows;
+  fixture-timing gate OK (34 labels, 20 runs merged);
+  `boot-env-contract.test.mjs` rc 0 (no env edits — re-proven green).
+- `next build` green via the Playwright webServer boot. ZERO diff
+  under `apps/web/app` and `apps/api/src` => bundle table, jest
+  counts, migration chain and drift gate all byte-untouched (N/A).
+- Sanitizer codepoint scan: 233 added lines, zero U+2026/asterisk-mask
+ /backslash-u tokens; `git diff --check` clean.
+
+**Left for next sessions:**
+
+- Phase 22's last item remains: the guest-shaped k6 read arm
+  (contactEmail/rt legs over receipt + payment-list reads).
+- The dashboard inbox action buttons still use busy-disabled
+  semantics (session-168 note) — same focus-killer class this pass
+  documents the fix pattern for, untouched.
+
+---
+
 ## 2026-12-07 14:50 — Session 179 — Phase 22 #4 closed: the kitchen note finally gets the length cap the item always promised (its body shipped across sessions 162+ as `text` with only the transport 413 bounding it) — `ORDER_NOTE_MAX_LENGTH = 500` now rides ONE wire rung (@MaxLength on CreateOrderDto, pre-trim semantics pinned), ONE DB rung (varchar(500) via a hand-written CapOrderNote transform migration) and ONE client rung (checkout textarea maxLength), with the receipt/kitchen/driver/GDPR surfaces unchanged because they already serialize `note` — (Product/Phase 22 #4; jest 126 suites/2031 tests (+1/+7), live smoke 18/18 on a 37-migration from-empty DB, full e2e 174 passed, drift gate zero-real, /checkout pre-funded +6 page-local)
 
 **Built:**

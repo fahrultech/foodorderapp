@@ -1456,10 +1456,20 @@
   passed (2 new zz pins: attribute + real-typing clamp; 500-char
   checkout→receipt round trip), drift gate zero-real, /checkout
   pre-funded +6 page-local.
-- [ ] UX: mobile bottom-bar keyboard pass on the checkout address +
+- [x] UX: mobile bottom-bar keyboard pass on the checkout address +
   promo rungs — session-120's full-cycle Tab walks at 360x800 extended to
   the saved-address picker and the promo ladder (ring visible on every
   stop, sticky handle last, disabled CTA skipped while inert), EN/ID.
+  ✅ 2026-12-07 session 180: zero product changes — the proof landed in
+  `focus-skip-a11y.spec.ts` (2 new signed-in legs, EN + ID): the seeded
+  Home/Office book pins the radio-group truth (ONE tab stop riding the
+  CHECKED radio, ArrowDown moves focus+selection+prefill, edge-wraps, and
+  the stop follows — proven by distinct address testids across walks);
+  the empty-promo tail re-pins the disabled-Apply-skipped shape, typing
+  one inserts exactly one button stop before the LAST sticky handle,
+  Enter-in-input is the preview fold ($46.00 to $41.00 via the cap-free
+  WARUNGHEMAT) never a submit, and every rung rings under both locales
+  with byte-identical stop shapes; full e2e 176 passed x2 on fresh seed.
 - [ ] Test: guest-shaped k6 read arm — the write ladder models the
   signed-in client only (session 174's honest note); add a contactEmail/rt
   rung arm over the receipt + payment-list reads, record guest parity
