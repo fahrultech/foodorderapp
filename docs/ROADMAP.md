@@ -1470,11 +1470,59 @@
   Enter-in-input is the preview fold ($46.00 to $41.00 via the cap-free
   WARUNGHEMAT) never a submit, and every rung rings under both locales
   with byte-identical stop shapes; full e2e 176 passed x2 on fresh seed.
-- [ ] Test: guest-shaped k6 read arm — the write ladder models the
+- [x] Test: guest-shaped k6 read arm — the write ladder models the
   signed-in client only (session 174's honest note); add a contactEmail/rt
   rung arm over the receipt + payment-list reads, record guest parity
   stmt/req in docs/PERFORMANCE.md, and pin the paths in the ops contract
   test like the 7-request family.
+  ✅ 2026-12-07 session 181: `ops/load-test-guest.js` — setup creates 4
+  anonymous orders and pays each once via the rt ladder (intent+capture,
+  zero bearer), the iteration is PURE READ over the three guest legs
+  (receipt-by-contactEmail, receipt-by-rt, payments-list-by-rt); rt minted
+  client-side with the product's HMAC algorithm, the k6/Node dialect mints
+  pinned BYTE-IDENTICAL plus source-drift guards on receipt-access.ts;
+  paths ONE source in the lib, ~45 new contract-test pins (CI selftest
+  line, 55/55 x2 incl. env -i CI shape); live rig: 15-GET MARK windows
+  1.00/1.00/2.00 stmt/req (bearer receipt parity is EXACT; the 2-stmt
+  payments list booked as Phase 23 #2) and deny rungs 1.00; load arm
+  516 iters / 1,562 reqs exact arithmetic / 2,175 stmts / 1.39 stmt/req /
+  3,097-of-3,097 checks / 0 throttled / DB truth exact (9 paid guest
+  fixtures, 0 writes in iterations); jest 126/2031 unchanged, zero product
+  diff; Phase 23 opened with the guest-arm gate fold as its first item.
+
+## Phase 23 — Guest-arm gate, read folds & portal focus completion (opened
+2026-12-07, Phase 22 exhausted; from the Ops / Perf / UX / Test / Product
+evergreen loops)
+
+- [ ] Ops: fold the GUEST read arm into the scheduled gate — perf-check.sh
+  runs the write ladder only; add `ops/load-test-guest.js` as a second
+  arm-aware scenario (analyzer rules for the guest summary shape:
+  guest_reads>0 counter, p95 ceiling, fixture-count request arithmetic;
+  DB truth: exactly GUEST_FIXTURES paid guest orders per run, orphans 0),
+  keeping every existing write-ladder verdict pin byte-identical.
+- [ ] Perf: payments-list read fold — the guest rt leg costs 2 statements
+  (session 181 measured: scalar order read in getOrderForPayment + the
+  payments find); fold the access ladder + list into ONE round-trip the way
+  session 169 folded the receipt detail, pin the budget in the
+  statement-counter rig suite, and re-measure the leg in the guest arm
+  (2.00 -> expected 1.00, docs table updated honestly).
+- [ ] UX: finish the busy-disabled -> aria-disabled conversion (the
+  session-168 focus-killer pattern) on the surfaces still using native
+  disabled while busy: dashboard inbox actions, dashboard menu rows, the
+  OrderVerify confirm button and the MenuItemForm save button — each with a
+  toBeFocused pin across the repaint, EN/ID.
+- [ ] Test: receipt-family envelope sweep part 2 — session-175's
+  canonical-envelope doctrine covered GET /orders/:id; extend the live-socket
+  class sweep to GET /orders/:id/buy-again-plan (bearer x proof x rt crosses,
+  the SAME 404 family, no oracle widening through the plan body) and to the
+  PUBLIC next-statuses route (anonymous malformed-uuid vs unknown vs junk —
+  the pipe/guard ordering truth pinned for a no-auth route).
+- [ ] Product: order-again on the guest receipt — the buy-again-plan API
+  already answers on the contactEmail/rt rungs (session 149 ladder) but the
+  affordance ships only on the signed-in history page; wire it into the
+  verified bare-URL receipt page (cart fold with the plan's line/option
+  selections, integer cents preserved), EN/ID, one e2e leg per rung, and the
+  /orders/[id] bundle row pre-funded page-local.
 
 ## Completed
 

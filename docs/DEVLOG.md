@@ -4,6 +4,116 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-07 18:30 — Session 181 — Phase 22 #6 closed (last item, phase complete): the GUEST-shaped k6 read arm — contactEmail-proof, rt-receipt and rt-payments-list legs over orders paid through the rt money ladder, with the capability minted client-side byte-identically to the product HMAC signer (dialect + source-drift pinned in the ops contract test) and per-leg statement budgets measured on the live driver — (Test/Phase 22 #6; ops-only diff, jest 126 suites/2031 tests UNCHANGED, ops selftests 55/55 x2 incl. CI-shape clean env, live rig: legs 1/1/2 stmt/req, deny rungs 1.00, load arm 516 iters / 1,562 reqs exact arithmetic / 2,175 stmts / 1.39 stmt/req / 3,097-of-3,097 checks / 0 throttled / DB truth exact)
+
+**Built:**
+
+- `ops/load-test-guest.js` (new) — the third write-ladder-era profile and
+  the answer to session 174's honest note (the ladder's reads all ride a
+  bearer; a guest's don't). `setup()` creates `GUEST_FIXTURES` (default 4,
+  clamp 12, garbage -> default) ANONYMOUS orders and pays each once via the
+  rt ladder (POST /payments?rt + POST /payments/:id/capture?rt — zero
+  bearer end to end, the one-click pay-from-email flow); the iteration is
+  PURE READ over the three guest legs (anonymous GET `:id?contactEmail=`,
+  GET `:id?rt=`, GET `:id/payments?rt=`) with per-leg trends
+  (`receipt_email_ms` / `receipt_rt_ms` / `payments_rt_ms`), the ZERO-429
+  loud-abort contract, per-leg NOT-cache-marked pins, and a `guest_reads`
+  counter threshold. Missing `RT_KEY` aborts loud (secret resolved by the
+  rig at run time, never inlined — sanitizer + CI-shape doctrine).
+- `ops/load-test.lib.mjs` — the guest helper family, ONE source like
+  `postCheckoutReadPaths`: `guestReadPaths(orderId, contactEmail, rt)` (the
+  ordered triple; contactEmail always percent-encoded — the raw-`+`-decodes-
+  to-space wire truth from session 132 can never bite the arm),
+  `mintReceiptToken(orderId, secret, ttlSec, io, nowMs)` mirroring the
+  product algorithm with the crypto PRIMITIVES injected so the k6 dialect
+  (k6/encoding rawurl + k6/crypto base64) and the Node dialect run the
+  SAME function body, `base64UrlFromBase64` (proven equal to Buffer
+  'base64url' on inputs forcing both alphabet swaps and all three padding
+  lengths), `RECEIPT_TOKEN_PURPOSE` mirror + `RECEIPT_TOKEN_TTL_SEC` (3600 —
+  short vs the product's 72h, huge vs any run window),
+  `guestFixtureIdentity`/`guestFixtureCount` knobs, `guestReceiptOk` /
+  `guestPaymentListOk` response predicates (id echo + pending + INTEGER
+  cents; EXACTLY the one succeeded row the setup ladder created), and the
+  `guestProfile('smoke'|'load')` executors — the load shape is the WRITE
+  ladder's verbatim so the numbers compare directly.
+- `ops/load-test.contract.test.mjs` — ~45 new pins running in the CI api
+  job's existing `node --test` line: byte-identical mint across THREE
+  independent computations (node Buffer io, simulated k6 io, from-scratch
+  test mirror of receipt-access.ts); a verifier mirror denying tampered-sig
+  / foreign-secret / foreign-order / expired classes (and proving the ttl-0
+  floor); SOURCE-DRIFT GUARDS extracting PURPOSE, the HMAC input template,
+  the payload join, the encodings and the expiry floor from
+  `receipt-access.ts` so a product-side rotation reds this test, never
+  silently 404s the arm at run time; the guestReadPaths triple incl. the
+  plus-email encoding case; predicate matrices (every negative is a class
+  the roadmap's money-honesty rules forbid); fixture-knob clamp matrix;
+  profile-shape pins (guest load stages deepEqual the write ladder's);
+  and the guest FILE itself asserted token-free (no 'Bearer' anywhere) and
+  literal-free (no JWT secret value on disk, RT_KEY-from-env only).
+- `docs/PERFORMANCE.md` — the workload list gained the guest-arm bullet
+  (and the stale "Four k6 workloads" count was corrected); new section
+  "Guest-shaped read arm" carries the per-leg budget table, the parity run
+  table, and the honest reading.
+- `docs/ROADMAP.md` — Phase 22 #6 ticked; **Phase 23 opened** (5 items, all
+  freshly ground-truthed): fold the guest arm into `ops/perf-check.sh`;
+  payments-list 2 -> 1 statement fold (the Phase 23 item THIS session's
+  measurement created); the still-busy-disabled portal surfaces (dashboard
+  inbox/menu, OrderVerify, MenuItemForm — grep-confirmed survivors of the
+  session-168 conversion); envelope sweep part 2 for buy-again-plan +
+  next-statuses; order-again on the guest receipt (API rungs exist, the
+  affordance ships only signed-in).
+
+**Verified:**
+
+- Ops selftests: 55/55 green on the whole CI `node --test` line with the
+  new guest pins included (the six files as CI runs them), twice — once
+  plain, once under `env -i
+  HOME=... PATH=...` replicating the CI api-job shape (session-153 rule).
+- `npm run build` green; `npx jest --silent --maxWorkers=2` 126 suites /
+  2,031 tests — BYTE-IDENTICAL to session 179's record (zero `apps/api/src`
+  changes; `git status` confirmed the diff is ops/+docs/ only, so the
+  bundle table, migration chain, drift gate and full e2e suite are all N/A
+  this session — zero product surfaces touched).
+- Live rig (scratch DB from-empty chain + seed, `log_statement='all'`
+  ALTERed BEFORE boot, boot env `RATE_LIMIT_*_MAX=20000`): fixture paid
+  via curl + the PRODUCT's own compiled signer (dist/orders/receipt-access.js,
+  the e2e helper's single-source idiom) — capture succeeded.
+  15-GET MARK windows: `receipt_email` 15 stmts (**1.00**),
+  `receipt_rt` 15 (**1.00** — statement parity with the bearer rung, both
+  ride the session-169 single-QB `loadReceiptRow`), `payments_rt` 30
+  (**2.00** — scalar order read + payments find, booked as Phase 23 #2),
+  bare-anonymous and wrong-proof DENY rungs 1.00 each (the no-oracle shape
+  costs the same row read before the ladder).
+- k6 arms on the same rig: smoke rc 0 (104 requests = 30x3 + 14 setup
+  EXACTLY, 181/181 checks, guest_reads 90); LOAD rc 0 (2m20s plateau-5:
+  1,562 requests = 516x3 + 14 EXACTLY, 3,097/3,097 checks, guest_reads
+  1,548, 0 failed requests, 0 throttled). Parity window: 2,175 logged
+  statements = 516x4 (the 1/1/2 budget) + 111 setup writes; **1.39
+  stmt/req** arm-wide; zero background snapshot ticks (writer parked at
+  1,800s for the measurement). The 1,032 rt-bearing legs (516 receipt +
+  516 payments-list) each verified the k6-MINTED capability against the
+  live server — the dialect equivalence is proven on the wire, not just
+  in the selftest.
+- Post-run DB truth EXACT (deltas vs seeded baseline captured pre-flow):
+  orders 19 = 10 seeded + 1 rig + 4 + 4 fixtures; succeeded payments 9 = 0
+  seeded + 9 fixtures; 0 orphans; 0 guest fixtures left non-pending (the
+  arm writes NOTHING in iterations); 0 error-level lines in the scratch
+  API log.
+- Sanitizer codepoint scan: 752 added/changed lines across ops+docs, zero
+  U+2026/asterisk-mask/backslash-u tokens (the ROADMAP's five pre-existing
+  prose hits were byte-verified against `git show HEAD:`);
+  `git diff --check` clean.
+
+**Left for next sessions:**
+
+- Phase 23 items as opened (top: fold the guest arm into the scheduled
+  perf-check gate; then the 2 -> 1 payments-list fold this session
+  measured).
+- Dashboard inbox action buttons remain busy-disabled (session-168 note,
+  now Phase 23 #3 with the exact survivor sites grep-listed).
+
+---
+
 ## 2026-12-07 16:40 — Session 180 — Phase 22 #5 closed: the signed-in mobile checkout keyboard pass — session-120's full-cycle 360x800 Tab walk extended to the saved-address picker (radio-group truth: ONE stop riding the CHECKED input, arrows move selection + prefill + the stop) and the promo ladder (empty → Apply inert → NO stop; typed → exactly one stop before the sticky handle; Enter-in-input → preview, never a submit), EN and ID legs pinning byte-identical stop shapes — (Product/UX #5; zero product-source changes, full e2e 176 passed x2 on fresh seed, fixture-timing gate OK)
 
 **Built:**

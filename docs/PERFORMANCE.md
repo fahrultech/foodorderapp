@@ -1,6 +1,7 @@
 # API load testing and baselines
 
-Four k6 workloads live in `ops/`:
+Six k6 workloads live in `ops/` (plus `load-test-mixed.js`, the hit/miss
+ratio fleet of the November 24 session — full table in its own section below):
 
 - `ops/load-test.js` — the READ-ONLY public storefront baseline. It bootstraps
   restaurant ids, then cycles through:
@@ -65,6 +66,21 @@ never will — destructive traffic stays in its own scenario (below).
   rows: same isolated-rig rule as the auth scenario. This profile caught
   the `orders.code` birthday-collision 500 — see "Write ladder under the
   cached+compressed stack" below.
+
+- `ops/load-test-guest.js` — the GUEST-shaped READ arm (session 181, Phase 22
+  #6): every read in the write ladder rides a bearer; a guest reaches the
+  same routes through different rungs. `setup()` creates `GUEST_FIXTURES`
+  anonymous orders and pays each
+  once through the rt money ladder (intent + capture, no bearer — the
+  one-click pay-from-email flow), minting the capability client-side with
+  the product's own HMAC algorithm (dialect byte-identity + source-drift
+  pinned in the contract test; the secret arrives via `RT_KEY`, resolved at
+  run time). The iteration is then PURE READ: the same order's receipt
+  through the `contactEmail` proof rung, through the `rt` rung, and the
+  payment list through `rt` — three legs, zero bearer, zero writes. Same
+  ZERO-429 abort contract (the setup pays on the anonymous IP identity, so
+  `RATE_LIMIT_PAYMENTS_MAX` must be relaxed at boot) and the same
+  NOT-cache-marked pins: `/api/orders/...` never enters `cacheTargetOf`.
 
 Pure helpers (cart planning, payload shape, profiles) live in
 `ops/load-test.lib.mjs` and are pinned by `ops/load-test.contract.test.mjs`
@@ -1553,6 +1569,71 @@ shape: `ops/perf-check.sh` smoke arm 29 iters / 205 requests
 pin), p95 20.1 ms, crosscheck 29/29/0. App source untouched — the
 statement budgets themselves remain pinned by session 171's in-process
 mechanical gate; this section is what rides them under load.
+
+## Guest-shaped read arm — December 7, 2026 (session 181)
+
+Phase 22 #6 closed session 174's honest note: the write ladder's reads all
+ride a bearer, while a guest holding the order email reaches the same routes
+through the `contactEmail` proof rung (session 76) and the `rt` capability
+rung (sessions 135/136) — ladder arms whose statement budgets had never
+ridden under load. `ops/load-test-guest.js` is the new arm: `setup()`
+creates 4 anonymous orders, pays each once through the rt money ladder
+(intent + capture, zero bearer — the one-click pay-from-email flow), and
+each iteration then performs EXACTLY the three guest reads — anonymous,
+pure-read, zero writes. The capability is minted client-side with the
+product's own HMAC algorithm; `ops/load-test.contract.test.mjs` pins the
+k6-dialect and Node-dialect mints BYTE-IDENTICAL (plus a source-drift guard
+on `receipt-access.ts`'s purpose literal and every crypto input shape), so
+an alphabet or ordering drift reds the CI selftest instead of 404-ing every
+leg at run time.
+
+Per-leg budget proof on the rig (scratch DB, `log_statement='all'` ALTERed
+BEFORE boot, 15 sequential single-client GETs per leg between run-unique
+MARK windows — the window IS the leg cost):
+
+| guest leg | stmts in window | stmt/req | bearer counterpart (session 174) |
+|---|---:|---:|---|
+| receipt GET (`?contactEmail=` proof) | 15 | **1.00** | receipt GET bearer 1.00 — parity |
+| receipt GET (`?rt=` capability) | 15 | **1.00** | same 1.00 (rung verify is pure JS) |
+| payments list GET (`?rt=`) | 30 | **2.00** | none — new coverage (scalar order + find; Phase 23 #2 fold candidate) |
+| bare GET `:id` (404 deny) | 1/req | **1.00** | the row read happens BEFORE the ladder — no-oracle shape costs the same |
+| wrong-proof GET (404 deny) | 1/req | **1.00** | identical to the unknown-id rung |
+
+Load arm (shipped defaults, plateau 5 VUs — the WRITE LADDER's executor
+verbatim so the columns compare directly — 2m20s):
+
+| run | legs/iter | Iters | Requests | Logged stmts | stmt/req |
+|---|---:|---:|---:|---:|---:|
+| smoke | 3 | 30 | 104 | — (unbracketed) | — |
+| **load (parity window)** | 3 | 516 | 1,562 | **2,175** | **1.39** |
+
+Run-shape arithmetic closed BOTH ways: requests 516 x 3 + 14 setup (2
+bootstraps + 4 fixtures x 3 writes) = 1,562 EXACTLY; statements 516 x 4
+(the 1/1/2 per-iteration budget) = 2,064 read statements + 111 setup writes
+= 2,175; the window carried ZERO background snapshot ticks (writer parked
+at 1800 s for the measurement, logged as a rig deviation from the nightly
+shape). Checks 3,097/3,097 (100%), 0 failed requests, 0 throttled (abort
+contract armed), guest_reads 1,548 = 516 x 3. Post-run DB truth EXACT:
+19 orders = 10 seeded + 1 rig + 4 + 4 fixtures, succeeded payments = 9 (all
+guest fixtures paid once via rt), 0 orphans, every guest fixture still
+`pending` (the arm writes NOTHING in its iterations), 0 error-level API-log
+lines. Per-leg latency at plateau 5: `receipt_email_ms` avg 3.72 / p95 5.34
+ms, `receipt_rt_ms` avg 3.32 / p95 5.50 ms, `payments_rt_ms` avg 3.53 /
+p95 6.45 ms — the rt rung is within measurement noise of the proof rung,
+and all three sit an order of magnitude below one write leg.
+
+Honest reading of the parity claim: the guest rungs are STATEMENT-EQUAL to
+their bearer counterparts on the shared routes (both receipt rungs ride the
+session-169 single-QB `loadReceiptRow`; the HMAC verify and the email
+compare are pure JS, adding zero SQL), and the arm's 1.39 stmt/req is
+arithmetic off the per-leg budgets, not a new constant to chase — the
+read-family parity net the roadmap asked for is the 1/1/2 per-leg column
+above. Rig-side harness lessons (all rig, zero product): the MARK filter
+must grep the DB-name hex suffix (the `g181<suffix>` tag never matches the
+underscored `g181_<suffix>` datasource name — windows came home empty on
+the first burn), a rig variable must not be reused for BOTH the boot secret
+and a minted token (the k6 arm honestly 404-ed its fixture the first
+round), and `node -e` argv starts at 1, not 2.
 
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
