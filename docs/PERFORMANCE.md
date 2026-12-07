@@ -89,7 +89,9 @@ Pure helpers (cart planning, payload shape, profiles) live in
 The WRITE LADDER smoke arm is additionally guarded by a SCHEDULED runner —
 `ops/perf-check.sh` (session 124): scratch DB + boot + k6 + exact DB
 cross-check, exiting 0 green / 1 regression / 2 rig broken like the
-alert-scan doctrine. See "Scheduled write-ladder regression check" below.
+alert-scan doctrine. Since session 182 the runner guards BOTH arms — the
+write ladder AND the guest read arm. See "Scheduled write-ladder
+regression check" below.
 
 ## Run it
 
@@ -1108,7 +1110,10 @@ DB on the full 29-migration chain + canonical seed, optional fresh
 `nest build`, API on a dedicated port with boot-time relaxed limiter buckets
 — runs the `ops/load-test-write.js` SMOKE arm via the `grafana/k6`
 container (`--network host`, shipped cache/compression defaults), and
-judges the run. Exit codes mirror `ops/alert-scan.sh` (session 86):
+judges the run. Since session 182 the runner additionally guards the
+GUEST READ arm (`ops/load-test-guest.js`) — see "Guest read arm folded
+into the gate" at the end of this section. Exit codes mirror
+`ops/alert-scan.sh` (session 86):
 
 | Exit | Verdict | Triggers |
 |---|---|---|
@@ -1175,13 +1180,58 @@ Scheduling: `ops/systemd/foodorder-perf-check.{service,timer}` — daily at
 run mid-seed, `OnFailure=` wired to the same transport as the alert-scan
 units. `PERF_CHECK_PROFILE=load` upgrades a run to the full 2.5-minute
 ladder (session 121 load arm: 506 iters, p95 12.71 ms) — it fits the
-daily slot too; the smoke arm ships as the default to keep the nightly
-cost ~2 minutes.
+daily slot too; the smoke arms ship as the default to keep the nightly
+cost ~3 minutes for BOTH arms (guest smoke adds ~45 s).
 
 Deliberately NOT gated here: statements-per-request (needs the
 session-79/104 query-logger ALTER-before-boot windowing — a manual
 follow-up) and the TTL=0 control arm (session 121's one-off A/B — the
 scheduled guard measures the stack PRODUCTION runs).
+
+### Guest read arm folded into the gate — December 7, 2026 (session 182)
+
+Phase 23 #1: the nightly runner now guards BOTH arms — `PERF_CHECK_ARM`
+(write | guest | both, DEFAULT both; `write` reproduces the session-124
+gate byte-for-byte). The guest arm rides `ops/load-test-guest.js` AFTER
+the write cross-check on the SAME scratch instance, so the ladder's
+exact-count verdict is untouched; the guest DB truth separates its own
+rows with the predicate the write ladder cannot produce: `userId IS NULL`
+(bearer-created orders always carry a user).
+
+Analyzer arm-awareness (`--arm guest --guest-fixtures N`): the run-class
+gates (k6 exit, sample thickness, p95/present) are SHARED; the guest
+branch replaces the write counters with the guest summary shape —
+`guest_reads` must be 0-free and EXACTLY 3 x iterations (every read leg
+passed its body contract), and `http_reqs` must equal the closed
+arithmetic `iters*3 + 2 bootstrap + 3*fixtures setup` (session 181's
+measured run shape: 30 iters / 104 reqs with the default 4 fixtures). The
+fixture count is a rig knob (`PERF_CHECK_GUEST_FIXTURES`, 1..12, garbage
+= rig-broken pre-side-effect) threaded to BOTH the k6 env and the
+analyzer, so a drift fails LOUD as an arithmetic disagreement instead of
+silently judging a different run. Guest DB truth: exactly GUEST_FIXTURES
+anonymous orders in the run window, each with exactly one succeeded
+payment, orphans 0. The rt mint secret rides a 0600 mktemp `--env-file`
+(deleted after the arm, cleanup-trapped) because `sudo -n docker` strips
+the caller env — never argv, never the repo, never the report.
+
+Live proof on this host (smoke profile, 2026-12-07, dist reused):
+
+| Run | Arms | Verdict | Write arm | Guest arm |
+|---|---|---|---|---|
+| green | both | 0 | 28 iters / 198 reqs / p95 21.8 ms / crosscheck 28/28/0 | 30 iters / 104 reqs / guest_reads 90 / p95 11.1 ms / guest_orders 4/4 / orphans 0 |
+| regression (`--p95-max 1`) | both | 1 | p95 22.11 > 1 named | p95 10.99 > 1 named |
+| rig: garbage fixture knob | both | 2 | never started (preflight) | — |
+| rig: bad ARM value | — | 2 | — | — |
+| rig: no mint secret | guest | 2 | — | abort rc 108 classified rig-broken (sample invalid, not the app) |
+
+First fold caught a real gate flaw before the write-ladder claim was
+made: with both arms red the final `.reasons` carried only the LAST
+analyzer's text — fixed by merging both arms' analyzer reasons into the
+reporting stream when the guest ran (the write-only tail stays exactly
+session-124's). Selftests grew 55 → 67 on the CI `node --test` line
+(+12 guest-arm cases: healthy pin, guest_reads zero/partial, fixture
+arithmetic, shared p95/429/108 rules, write-facts shape unchanged, CLI
+--arm/--guest-fixtures contract), green plain and under `env -i`.
 
 ## Order-read path audit — November 27, 2026 (session 144)
 

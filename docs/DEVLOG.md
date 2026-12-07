@@ -4,6 +4,118 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-07 19:53 — Session 182 — Phase 23 #1 closed: the GUEST read arm folded into the scheduled perf gate — `ops/perf-check.sh` now runs BOTH arms (write ladder + guest read; `PERF_CHECK_ARM=write|guest|both`, default both) with an arm-aware analyzer and a per-arm exact DB truth, the session-124 write-ladder verdict unchanged — (Ops/Phase 23 #1; ops+docs diff only, jest 126 suites/2031 tests UNCHANGED, ops selftests 67/67 x2 incl. env -i CI shape; live gate: both-arms green, both-arms red names BOTH reasons, fixture knob threads through, write-only reproduces the old shape)
+
+**Built:**
+
+- `ops/perf-check.analyze.mjs` — arm-aware verdict (`--arm write|guest`,
+  `--guest-fixtures N`). The run-class gates (k6 exit 99/108/other,
+  sample thickness, p95-missing) and the SHARED result rules (p95
+  ceiling, zero-429, failed rate, checks rate) are unchanged for the
+  write arm — default `--arm write` keeps every existing pin and the
+  facts shape byte-identical (selftest pins the exact key list). The
+  guest branch judges the guest summary shape instead: `guest_reads`
+  must be >0 and EXACTLY 3 x iterations (every read leg passed its
+  body contract — a partial counter names the shortfall), and
+  `http_reqs` must equal the closed arithmetic
+  `iters*3 + 2 bootstrap + 3*fixtures` (session 181's measured run
+  shape 30 iters / 104 reqs at the default 4 fixtures); the exit-99
+  reason names the GUEST threshold set. Unknown arm / bad CLI values
+  are rig-broken, never a silent cross-arm judgement.
+- `ops/perf-check.sh` — the two-arm rig. ARM 1 is the existing ladder
+  block VERBATIM (k6 run, analyzer call, the exact
+  orders/payments/orphans cross-check), now guarded by
+  `ARM != guest`; ARM 2 runs `ops/load-test-guest.js` on the SAME
+  scratch instance AFTER the write cross-check, so the shared DB can
+  never skew the ladder's exact counts, with `--arm guest
+  --guest-fixtures` analysis and its OWN DB truth: exactly
+  `PERF_CHECK_GUEST_FIXTURES` (1..12, garbage = rig-broken
+  pre-side-effect) anonymous orders in the window (the
+  `userId IS NULL` predicate is one the bearer-only ladder cannot
+  produce) each with exactly one succeeded payment, orphans 0. Worst
+  class wins (rig-broken > regression > green); a rig-broken write
+  arm SKIPS the guest run instead of laundering the verdict. The
+  5xx-log grep moved after BOTH arms (it always covered the whole
+  log — now it honestly covers both runs). New knobs:
+  `PERF_CHECK_ARM`, `PERF_CHECK_GUEST_FIXTURES`; the JSON verdict
+  gains `rig.arms`, `guestAnalyze`, `guestDbCrosscheck` (old keys
+  and semantics intact).
+- `ops/perf-check.analyze.test.mjs` — +12 cases (55 -> 67 on the CI
+  `node --test` line): healthy guest pin, write counters NOT required
+  over a guest file, write facts key-list byte-identity, guest_reads
+  zero/absent, guest_reads 89-of-90 partial, fixture-knob arithmetic
+  (104 vs fixtures 3 = 101) and one-extra-request drift, shared p95 +
+  429 rules, exit-108 stays rig-broken, exit-99 names the guest
+  threshold set (and the write one never mentions guest_reads),
+  unknown arm, CLI contract (`--arm guest` green / `--arm ladder` +
+  `--guest-fixtures four` exit 2).
+- `ops/systemd/foodorder-perf-check.service` — unit comment now says
+  WRITE LADDER + GUEST READ arms (still an example unit; the timer
+  slot, 20-min TimeoutStartSec and OnFailure transport all still fit:
+  the both-arms smoke gate measured ~1.5 min with dist reuse, build
+  included ~2.5 min, load profile ~5 min).
+- `docs/PERFORMANCE.md` — "Guest read arm folded into the gate"
+  subsection with the live proof table; intro + scheduling notes
+  updated (nightly cost ~3 min for both smoke arms).
+- `docs/ROADMAP.md` — Phase 23 #1 ticked.
+
+**Verified:**
+
+- Ops selftests: 67/67 on the whole CI `node --test` line, twice —
+  plain and under `env -i HOME=... PATH=...` (session-153 rule).
+- Live gate, REAL rig (scratch DB from-empty chain + seed, API on
+  :4110, grafana/k6 container, dist reused after the build gate):
+  default both-arms run EXIT 0 — write 28 iters / 198 reqs / p95
+  21.8 ms / crosscheck 28/28/0, guest 30 iters / 104 reqs EXACT
+  (30x3+14) / guest_reads 90 = 30x3 / p95 11.1 ms /
+  guest_orders=4/4 guest_orphans=0. Regression arm
+  (`PERF_CHECK_P95_MS_MAX=1`) EXIT 1 naming BOTH arms' p95
+  violations in `.reasons`. Write-only arm (`PERF_CHECK_ARM=write`)
+  EXIT 0 with 29 iters / 205 reqs — the session-124 shape — guest
+  fields inert stubs. Guest-only arm with the fixture knob at 6:
+  EXIT 0, analyzer expectedRequests 110 = 30x3+2+3x6 EXACT vs
+  http_reqs 110, guest_orders=6/6 orphans 0 — the knob threads
+  k6-env -> analyzer -> DB truth end to end. Garbage knob
+  (`PERF_CHECK_GUEST_FIXTURES=banana`) and bad `PERF_CHECK_ARM`
+  value both exit 2 at preflight BEFORE the scratch DB is touched.
+- Harness lessons caught LIVE, both rig-side, zero product: (1) the
+  `-e "$JWTK"` secret pass-through by NAME silently delivers NOTHING
+  under `sudo -n docker` — sudo strips the caller env, the arm
+  honestly aborted rc 108 and the gate classified it rig-broken
+  (exactly the doctrine; caught by the FIRST fold run, proof in the
+  PERFORMANCE.md table) — fixed with a 0600 mktemp `--env-file`
+  deleted right after the arm and cleanup-trapped (the secret never
+  enters argv, the repo, or the report either way); (2) with BOTH
+  arms red the final `.reasons` carried only the LAST analyzer's
+  text — fixed by merging both arms' analyzer reasons into the
+  reporting stream when the guest ran, write-only tail byte-identical
+  to session-124.
+- `npm run build` green; `npx jest --silent --maxWorkers=2`
+  126 suites / 2,031 tests — byte-identical to session 181's record
+  (zero `apps/api/src` changes; `git status` confirmed the diff is
+  ops/ + docs/ only, so the drift gate, bundle table and full e2e
+  suite are N/A this session).
+- Sanitizer codepoint scan: 387 added/changed lines, zero U+2026 /
+  asterisk-mask / backslash-u tokens; `bash -n` green;
+  `git diff --check` clean. No `fo-perfguest-*` temp leftovers after
+  the four gate runs; scratch DBs dropped by the trap.
+
+**Left for next sessions:**
+
+- Phase 23 #2 next (payments-list 2 -> 1 fold): after it lands, the
+  guest-arm docs budget table AND this gate's docs must be
+  re-measured honestly (the fold changes the load arm's expected
+  1.39 stmt/req baseline — a docs edit, the gate itself never judges
+  statements).
+- `PERF_CHECK_PROFILE=load` with both arms has not been timed on ONE
+  night sequentially (write ~2.5 min + guest 2m20s + rig ~2 min
+  fits the 20-min unit timeout with margin; the individual load arms
+  proved green in sessions 121/181).
+- The nightly systemd timer remains an EXAMPLE unit — installing it
+  on the host is still an operator action, as since session 124.
+
+---
+
 ## 2026-12-07 18:30 — Session 181 — Phase 22 #6 closed (last item, phase complete): the GUEST-shaped k6 read arm — contactEmail-proof, rt-receipt and rt-payments-list legs over orders paid through the rt money ladder, with the capability minted client-side byte-identically to the product HMAC signer (dialect + source-drift pinned in the ops contract test) and per-leg statement budgets measured on the live driver — (Test/Phase 22 #6; ops-only diff, jest 126 suites/2031 tests UNCHANGED, ops selftests 55/55 x2 incl. CI-shape clean env, live rig: legs 1/1/2 stmt/req, deny rungs 1.00, load arm 516 iters / 1,562 reqs exact arithmetic / 2,175 stmts / 1.39 stmt/req / 3,097-of-3,097 checks / 0 throttled / DB truth exact)
 
 **Built:**

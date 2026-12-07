@@ -1494,12 +1494,26 @@
 2026-12-07, Phase 22 exhausted; from the Ops / Perf / UX / Test / Product
 evergreen loops)
 
-- [ ] Ops: fold the GUEST read arm into the scheduled gate — perf-check.sh
+- [x] Ops: fold the GUEST read arm into the scheduled gate — perf-check.sh
   runs the write ladder only; add `ops/load-test-guest.js` as a second
   arm-aware scenario (analyzer rules for the guest summary shape:
   guest_reads>0 counter, p95 ceiling, fixture-count request arithmetic;
   DB truth: exactly GUEST_FIXTURES paid guest orders per run, orphans 0),
   keeping every existing write-ladder verdict pin byte-identical.
+  ✅ 2026-12-07 session 182: `PERF_CHECK_ARM=write|guest|both` (default
+  both) — the guest arm rides the same scratch instance AFTER the write
+  cross-check; analyzer gains `--arm guest --guest-fixtures` (guest_reads
+  == 3 x iters, http_reqs == iters*3+2+3*fixtures EXACT, shared p95/429/
+  108 rules, write facts key-list pinned unchanged); guest DB truth via
+  the bearer-ladder-impossible `userId IS NULL` window predicate;
+  `PERF_CHECK_GUEST_FIXTURES` knob (1..12, garbage = pre-side-effect rig
+  fail) threaded k6-env -> analyzer -> DB truth; worst-class verdict
+  merge + both-arms `.reasons` (two live-caused harness fixes: sudo
+  strips -e NAME env pass-through -> 0600 --env-file; last-analyzer-
+  wins reasons -> merged); selftests 55 -> 67 green x2 incl. env -i;
+  live gate green (28 iters write / 30 / 104 reqs guest exact) + red
+  arm + write-only byte-identical + guest-only 6/6 knob arms all
+  measured on the real rig; jest 126/2031 unchanged.
 - [ ] Perf: payments-list read fold — the guest rt leg costs 2 statements
   (session 181 measured: scalar order read in getOrderForPayment + the
   payments find); fold the access ladder + list into ONE round-trip the way
