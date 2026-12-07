@@ -16,6 +16,13 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+/**
+ * Shared width of the kitchen-note cap (roadmap Phase 22 #4): the DTO
+ * validator, the `note` varchar column + its migration, and the web
+ * checkout textarea all ride this single number.
+ */
+export const ORDER_NOTE_MAX_LENGTH = 500;
+
 export class CreateOrderItemDto {
   /**
    * A GONE dish answers 404 (MenuService.findByIds count guard); a
@@ -117,9 +124,22 @@ export class CreateOrderDto {
   @IsUUID('4', { message: 'deliveryAddressId must be a valid saved-address id' })
   deliveryAddressId?: string;
 
-  @ApiPropertyOptional({ description: 'Free-text note for the kitchen' })
+  /**
+   * Free-text kitchen instruction. Cap = ORDER_NOTE_MAX_LENGTH (wire rung;
+   * the DB column carries the same varchar(500) — see order.entity.ts — and
+   * the checkout textarea mirrors it). The cap counts the WIRE value
+   * BEFORE the service-side trim in `normalizeOrderNote`, so whitespace-
+   * padded oversize notes are rejected, never silently shortened.
+   */
+  @ApiPropertyOptional({
+    description: 'Free-text note for the kitchen (max 500 chars, counted pre-trim)',
+    maxLength: ORDER_NOTE_MAX_LENGTH,
+  })
   @IsOptional()
   @IsString()
+  @MaxLength(ORDER_NOTE_MAX_LENGTH, {
+    message: `note must not be longer than ${ORDER_NOTE_MAX_LENGTH} characters`,
+  })
   note?: string;
 
   /**

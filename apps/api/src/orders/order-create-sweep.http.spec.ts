@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { OrdersController } from './orders.controller';
 import { OrderStatus } from './order.entity';
 import { OrdersService } from './orders.service';
+import { ORDER_NOTE_MAX_LENGTH } from './dto/create-order.dto';
 import { OrderEventsService } from './order-events.service';
 import { MenuOptionService } from '../menu/menu-option.service';
 import { ErrorFormatFilter } from '../common/error-format.filter';
@@ -652,6 +653,30 @@ describe('POST /orders write sweep — raw transport bodies', () => {
     expect(res.status).toBe(413);
     expect(res.json?.error?.code).toBe('PAYLOAD_TOO_LARGE');
     expect(totals(h).orders).toBe(before.orders);
+  });
+
+  it('note cap (Phase 22 #4): exactly-500 stores byte-identical, 501 answers the validation 400 writing nothing', async () => {
+    const at = 'x'.repeat(ORDER_NOTE_MAX_LENGTH);
+    const ok = await sweep(h, app, validBody({ note: at }), { label: 'note-500' });
+    expect(ok.res.status).toBe(201);
+    expect(ok.res.json.note).toBe(at);
+    const over = await sweep(h, app, validBody({ note: at + 'x' }), { label: 'note-501' });
+    expect(over.res.status).toBe(400);
+    expect(over.res.json.error.code).toBe('BAD_REQUEST');
+    expect(over.res.json.error.details).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining(`note must not be longer than ${ORDER_NOTE_MAX_LENGTH} characters`),
+      ]),
+    );
+    // Pre-trim semantics (the DTO comment's claim, now pinned on the wire):
+    // padding that WOULD trim under the cap still counts against it.
+    const padded = await sweep(h, app, validBody({ note: `  ${at}\n` }), { label: 'note-padded' });
+    expect(padded.res.status).toBe(400);
+    // 498 payload chars + 2 spaces: under the cap, then trim collapses the
+    // tail — stored length is the TRIMMED value.
+    const trimmed = await sweep(h, app, validBody({ note: `${at.slice(0, -2)}  ` }), { label: 'note-trim' });
+    expect(trimmed.res.status).toBe(201);
+    expect(trimmed.res.json.note).toBe(at.slice(0, -2));
   });
 
   it('non-JSON content type reaches the pipe as an empty body -> 400', async () => {

@@ -382,6 +382,9 @@ export default function CheckoutPage() {
             <textarea
               id="checkout-note"
               rows={2}
+              // Client mirror of the wire cap (CreateOrderDto
+              // ORDER_NOTE_MAX_LENGTH, session 179) — keep both at 500.
+              maxLength={500}
               className={field}
               value={form.note}
               onChange={(e) => setForm({ ...form, note: e.target.value })}

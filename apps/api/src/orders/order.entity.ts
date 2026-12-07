@@ -13,6 +13,7 @@ import { User } from '../users/user.entity';
 import { Restaurant } from '../restaurants/restaurant.entity';
 import { OrderItem } from './order-item.entity';
 import { StockDecrementEntry } from './stock-restock';
+import { ORDER_NOTE_MAX_LENGTH } from './dto/create-order.dto';
 
 export enum OrderStatus {
   PENDING = 'pending',
@@ -200,7 +201,15 @@ export class Order {
   @Column({ type: 'double precision', nullable: true })
   dropoffLongitude: number | null;
 
-  @Column({ type: 'text', nullable: true })
+  /**
+   * Kitchen instruction collected at checkout (Phase 22 #4). varchar(500):
+   * the wire cap lives on CreateOrderDto (@MaxLength of the same width) and
+   * the checkout textarea mirrors it — this column is the DB-side last
+   * line of defence for every non-HTTP writer (seed). Trim/junk collapse
+   * lives in `normalizeOrderNote`; the display surfaces gate on `note &&`,
+   * so a blank-on-arrival note is stored NULL and renders nothing.
+   */
+  @Column({ type: 'varchar', length: ORDER_NOTE_MAX_LENGTH, nullable: true })
   note: string | null;
 
   @OneToMany(() => OrderItem, (item) => item.order, { cascade: true, eager: true })
