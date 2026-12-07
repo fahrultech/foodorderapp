@@ -1,14 +1,26 @@
 import assert from 'node:assert/strict';
 import {
+  GUEST_FIXTURES_DEFAULT,
+  GUEST_FIXTURES_MAX,
   MAX_LINE_QTY,
   MIXED_LEGS,
+  RECEIPT_TOKEN_PURPOSE,
+  RECEIPT_TOKEN_TTL_SEC,
   REPLAYS_PER_ITERATION,
   authProfile,
+  base64UrlFromBase64,
   browsePath,
   buyAgainPlanOk,
   cacheBrowsePath,
+  guestFixtureCount,
+  guestFixtureIdentity,
+  guestPaymentListOk,
+  guestProfile,
+  guestReadPaths,
+  guestReceiptOk,
   isStrongEtag,
   loadProfile,
+  mintReceiptToken,
   mixSearchUrl,
   mixedLegKind,
   mixedProfile,
@@ -369,4 +381,184 @@ for (const t of armTemplates.filter((x) => x.includes(':id'))) {
 assert.ok(profileSrc.includes('revalidateProfile'), 'profile must reuse the shared revalidate VU shape');
 assert.ok(profileSrc.includes("private_304: ['count>0']"), '304 counter threshold must exist');
 
-console.log('load-test contract: ok (browse + auth + conditional + write + mixed + private-replay)');
+// --- guest-shaped READ arm (session 181, Phase 22 #6) ----------------------
+//
+// The arm's crypto must be the PRODUCT's algorithm run through k6's primitive
+// dialects. Three independent computations of one token must land BYTE-
+// IDENTICAL: (a) the lib mint with Node Buffer 'base64url' io (what the
+// product itself does), (b) the lib mint with the SIMULATED k6 io (std
+// base64 + the base64UrlFromBase64 converter — the exact calls the profile
+// makes via k6/encoding + k6/crypto), (c) a from-scratch mirror of
+// receipt-access.ts written straight into this test. Any alphabet/padding/
+// ordering drift reds here instead of 404-ing every rt leg at run time.
+import { createHmac } from 'node:crypto';
+
+assert.equal(RECEIPT_TOKEN_PURPOSE, 'foodorder:receipt-access:v1');
+assert.equal(RECEIPT_TOKEN_TTL_SEC, 3600, 'arm TTL: short vs the 72h product default, huge vs any run window');
+
+const RT_UUID = '7f3a9c21-58d4-4b6a-9e02-c1a7d3b5f840';
+const RT_SECRET = 'unit-contract-secret-181';
+const RT_NOW = Date.UTC(2026, 11, 7, 9, 0, 0); // fixed epoch — no wall-clock drift in pins
+const rtExpSec = Math.floor(RT_NOW / 1000) + RECEIPT_TOKEN_TTL_SEC;
+const rtPayloadB64 = Buffer.from(`${RT_UUID}|${rtExpSec}`, 'utf8').toString('base64url');
+const rtSigB64 = createHmac('sha256', RT_SECRET)
+  .update(`foodorder:receipt-access:v1|${rtPayloadB64}`, 'utf8')
+  .digest('base64url');
+const rtExpected = `${rtPayloadB64}.${rtSigB64}`;
+
+const nodeIo = {
+  b64url: (s) => Buffer.from(s, 'utf8').toString('base64url'),
+  base64UrlHmac: (msg, key) => createHmac('sha256', key).update(msg, 'utf8').digest('base64url'),
+};
+const k6SimIo = {
+  // k6/encoding.b64encode(s, 'rawurl') == std base64 with the URL alphabet and
+  // no padding; k6/crypto.hmac(..., 'base64') == std base64 of the digest.
+  b64url: (s) => base64UrlFromBase64(Buffer.from(s, 'utf8').toString('base64')),
+  base64UrlHmac: (msg, key) => base64UrlFromBase64(createHmac('sha256', key).update(msg, 'utf8').digest('base64')),
+};
+assert.equal(mintReceiptToken(RT_UUID, RT_SECRET, RECEIPT_TOKEN_TTL_SEC, nodeIo, RT_NOW), rtExpected);
+assert.equal(mintReceiptToken(RT_UUID, RT_SECRET, RECEIPT_TOKEN_TTL_SEC, k6SimIo, RT_NOW), rtExpected);
+assert.equal(mintReceiptToken(RT_UUID, RT_SECRET, RECEIPT_TOKEN_TTL_SEC, nodeIo, RT_NOW),
+  mintReceiptToken(RT_UUID, RT_SECRET, RECEIPT_TOKEN_TTL_SEC, k6SimIo, RT_NOW),
+  'the two dialects must be indistinguishable on the wire');
+assert.ok(!/[+/=]/.test(rtExpected), 'the token is URL-safe end to end (no percent-encoding needed)');
+assert.throws(() => mintReceiptToken(RT_UUID, '', 60, nodeIo), /secret/);
+
+// base64UrlFromBase64 IS Buffer 'base64url': byte-equal on inputs engineered
+// to hit BOTH alphabet swaps and all three padding lengths (0xFB/0xFF bytes
+// force '+' and '/' into the std output).
+for (const len of [1, 2, 3, 4, 5, 6, 33]) {
+  const buf = Buffer.alloc(len, 0xff);
+  buf[len - 1] = 0xfb; // guarantee a URL-alphabet char in the last quartet
+  assert.equal(base64UrlFromBase64(buf.toString('base64')), buf.toString('base64url'), `len ${len}`);
+}
+
+// Product-side verifier mirror (semantics of verifyReceiptAccessToken): the
+// minted token VALIDATES, and every tamper class DENIES — the same canonical
+// outcome the ladder turns into the 404 family.
+function verifyReceiptMirror(token, orderId, secret, nowMs) {
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0 || dot === token.length - 1) return false;
+  const p64 = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expect = createHmac('sha256', secret).update(`foodorder:receipt-access:v1|${p64}`, 'utf8').digest('base64url');
+  if (expect !== sig) return false;
+  const payload = Buffer.from(p64, 'base64url').toString('utf8');
+  const sep = payload.lastIndexOf('|');
+  const bound = payload.slice(0, sep);
+  const exp = Number.parseInt(payload.slice(sep + 1), 10);
+  return bound === orderId && Number.isFinite(exp) && expSecLive(exp, nowMs);
+}
+const expSecLive = (exp, nowMs) => exp * 1000 > nowMs;
+assert.equal(verifyReceiptMirror(rtExpected, RT_UUID, RT_SECRET, RT_NOW), true);
+assert.equal(verifyReceiptMirror(rtExpected, RT_UUID, RT_SECRET, (rtExpSec + 1) * 1000), false, 'expired denies');
+assert.equal(verifyReceiptMirror(rtExpected, RT_UUID, 'other-secret', RT_NOW), false, 'foreign secret denies');
+assert.equal(
+  verifyReceiptMirror(rtExpected, '00000000-0000-4000-8000-000000000000', RT_SECRET, RT_NOW),
+  false,
+  'a valid token for ANOTHER order denies (exact capability binding)',
+);
+const flippedSig = `${rtPayloadB64}.${rtSigB64.slice(0, -1)}${rtSigB64.endsWith('A') ? 'B' : 'A'}`;
+assert.equal(verifyReceiptMirror(flippedSig, RT_UUID, RT_SECRET, RT_NOW), false, 'tampered sig denies');
+// Expiry floor: ttl 0/NaN mints max(1, floor) — never a zero-second capability.
+const floored = mintReceiptToken(RT_UUID, RT_SECRET, 0, nodeIo, RT_NOW);
+assert.equal(verifyReceiptMirror(floored, RT_UUID, RT_SECRET, RT_NOW + 500), true, 'ttl 0 floors to +1s');
+
+// SOURCE-DRIFT GUARD (private-replay idiom): if the product rotates PURPOSE,
+// changes the HMAC input, the encoding, the payload join order, or the
+// expiry floor, these extractions break THIS test — the arm's mirror can
+// never silently outlive the algorithm it mirrors.
+const receiptSrc = readFileSync(join(here, '../apps/api/src/orders/receipt-access.ts'), 'utf8');
+const purposeLit = receiptSrc.match(/const PURPOSE = '([^']+)'/);
+assert.ok(purposeLit, 'PURPOSE literal not found in receipt-access.ts');
+assert.equal(purposeLit[1], RECEIPT_TOKEN_PURPOSE, 'lib PURPOSE mirror drifted from the product');
+assert.ok(
+  receiptSrc.includes(".update(`${PURPOSE}|${payloadB64}`)"),
+  'HMAC input shape changed — update the mint mirror AND this guard together',
+);
+assert.ok(receiptSrc.includes('`${orderId}|${expSec}`'), 'payload join order changed');
+assert.ok(receiptSrc.includes("toString('base64url')"), 'token encoding changed');
+assert.ok(receiptSrc.includes('`${payloadB64}.${sigB64}`'), 'token concatenation changed');
+assert.ok(receiptSrc.includes('Math.max(1, Math.floor(ttlSec))'), 'expiry floor changed');
+
+// The guest READ family: ONE ordered triple, proof rung first (the rung the
+// customer types), rt receipt second, payment list third. contactEmail is
+// ALWAYS percent-encoded (session-132 truth: a raw '+' decodes to a SPACE
+// and the leg would honestly 404 — the plus-case pin is the regression net);
+// the rt token rides verbatim because minting is URL-safe by construction.
+const rtLeg = 'abc.def';
+assert.deepEqual(guestReadPaths(RT_UUID, 'g+1@load.test', rtLeg), [
+  `/orders/${RT_UUID}?contactEmail=g%2B1%40load.test`,
+  `/orders/${RT_UUID}?rt=${rtLeg}`,
+  `/orders/${RT_UUID}/payments?rt=${rtLeg}`,
+]);
+const triple = guestReadPaths(RT_UUID, 'plain@load.test', rtLeg);
+assert.deepEqual(triple, guestReadPaths(RT_UUID, 'plain@load.test', rtLeg), 'paths must be byte-stable across runs');
+assert.ok(triple.every((p) => p.startsWith('/orders/') && p.includes('=')), 'every guest leg is a parameterized receipt-family read');
+assert.ok(triple[2].startsWith(`/orders/${RT_UUID}/payments?rt=`), 'the payments read is order-scoped with the capability');
+for (const p of triple) {
+  assert.equal((p.match(/\?/g) || []).length, 1, `leg ${p} carries exactly one query string`);
+  assert.ok(!p.includes('/my/'), `guest legs never ride the bearer history route: ${p}`);
+}
+
+// guestReceiptOk: id echo + fresh pending + integer cents. Every negative is
+// a rung that unlocked the WRONG row or a fixture the arm mutated.
+const fxOrder = { id: RT_UUID, status: 'pending', totalCents: 4600 };
+assert.equal(guestReceiptOk(fxOrder, RT_UUID), true);
+assert.equal(guestReceiptOk({ ...fxOrder, id: 'other' }, RT_UUID), false);
+assert.equal(guestReceiptOk({ ...fxOrder, status: 'confirmed' }, RT_UUID), false, 'the arm never touches statuses');
+assert.equal(guestReceiptOk({ ...fxOrder, totalCents: 46.5 }, RT_UUID), false, 'money stays integer cents');
+assert.equal(guestReceiptOk({ ...fxOrder, totalCents: '4600' }, RT_UUID), false);
+assert.equal(guestReceiptOk(undefined, RT_UUID), false);
+
+// guestPaymentListOk: EXACTLY the one succeeded row the setup ladder made.
+const fxPay = [{ id: 'pay-1', orderId: RT_UUID, status: 'succeeded', amountCents: 4600 }];
+assert.equal(guestPaymentListOk(fxPay, RT_UUID, 'pay-1'), true);
+assert.equal(guestPaymentListOk([], RT_UUID, 'pay-1'), false, 'the fixture WAS paid — an empty list means the money ladder broke');
+assert.equal(guestPaymentListOk([fxPay[0], fxPay[0]], RT_UUID, 'pay-1'), false, 'exactly one intent per guest fixture');
+assert.equal(guestPaymentListOk([{ ...fxPay[0], status: 'pending' }], RT_UUID, 'pay-1'), false);
+assert.equal(guestPaymentListOk([{ ...fxPay[0], orderId: 'other' }], RT_UUID, 'pay-1'), false);
+assert.equal(guestPaymentListOk([{ ...fxPay[0], amountCents: 46.5 }], RT_UUID, 'pay-1'), false);
+assert.equal(guestPaymentListOk(undefined, RT_UUID, 'pay-1'), false);
+
+// Fixture knobs + identity: garbage -> default, ceiling hard-capped, and the
+// identity email is a plain [a-z0-9] address (the encoder is still pinned
+// for exotic inputs above).
+assert.equal(guestFixtureCount(undefined), GUEST_FIXTURES_DEFAULT);
+assert.equal(guestFixtureCount(''), GUEST_FIXTURES_DEFAULT);
+assert.equal(guestFixtureCount('junk'), GUEST_FIXTURES_DEFAULT);
+assert.equal(guestFixtureCount('0'), GUEST_FIXTURES_DEFAULT);
+assert.equal(guestFixtureCount('-3'), GUEST_FIXTURES_DEFAULT);
+assert.equal(guestFixtureCount('7.9'), 7);
+assert.equal(guestFixtureCount('12'), GUEST_FIXTURES_MAX);
+assert.equal(guestFixtureCount('9999'), GUEST_FIXTURES_MAX);
+const gid = guestFixtureIdentity(3);
+assert.equal(gid.email, 'loadtest-guest3@load.test');
+assert.ok(/^[a-z0-9@.+-]+$/.test(gid.email), 'identity emails never need encoding');
+assert.ok(gid.phone.startsWith('+62 '), 'ID-market shaped phone like every other k6 identity');
+
+// Profile shape: the load arm runs the WRITE LADDER's executor verbatim —
+// the parity table compares per-leg budgets at the same plateau.
+const guestSmoke = guestProfile('smoke');
+assert.equal(guestSmoke.guest.executor, 'constant-vus');
+assert.equal(guestSmoke.guest.vus, 1);
+assert.equal(guestSmoke.guest.duration, '30s');
+assert.deepEqual(
+  guestProfile('load').guest.stages,
+  writeProfile('load').ladder.stages,
+  'guest load must keep the write-ladder VU shape for comparable numbers',
+);
+assert.throws(() => guestProfile('unknown'), /profile/i);
+
+// The profile file itself: it exists, uses the ONE-source lib helpers, and
+// carries NO authenticated leg — 'Bearer ' must never appear (the guest
+// truth is that the guest HAS no token), and the secret arrives from env
+// only (no JWT secret literal, no inlined value).
+const guestSrc = readFileSync(join(here, 'load-test-guest.js'), 'utf8');
+assert.ok(!guestSrc.includes('Bearer'), 'the guest arm must stay token-free end to end');
+assert.ok(guestSrc.includes("guestReadPaths"), 'the profile must build URLs from the lib');
+assert.ok(guestSrc.includes('mintReceiptToken'), 'the profile must mint via the pinned lib helper');
+assert.ok(!/JWT[_]?SECRET\s*=\s*[^$\s]/.test(guestSrc), 'no JWT secret literal may ever land on disk in the arm');
+assert.ok(guestSrc.includes('__ENV.RT_KEY'), 'the secret arrives via RT_KEY, resolved by the rig at runtime');
+
+console.log('load-test contract: ok (browse + auth + conditional + write + mixed + private-replay + guest-read)');

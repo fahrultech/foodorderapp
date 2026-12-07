@@ -432,6 +432,185 @@ export function nextStatusesOk(json) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// GUEST-shaped read arm (session 181, Phase 22 #6).
+//
+// The write ladder models the SIGNED-IN client only (session 174's honest
+// note): its post-checkout reads ride the bearer rung. A real guest whose
+// order email just arrived reads the SAME routes through different rungs —
+// the typed `?contactEmail=` proof (session 76), the magic-link `?rt=`
+// capability (session 135), and `?rt=` on the payment-list read (Phase 15
+// #3, session 136). The guest rungs execute different ladder code (JS email
+// compare / pure HMAC verify instead of the bearer JWT + owner join), so
+// their statement budgets had NEVER ridden under load. This arm measures
+// them: fixtures are guest orders PAID VIA rt (the one-click pay-from-email
+// money ladder), then each iteration performs the three guest READS —
+// anonymous, zero bearer, zero writes.
+// ---------------------------------------------------------------------------
+
+/**
+ * Mirror of the product constant in apps/api/src/orders/receipt-access.ts
+ * (the domain-separation prefix of the HMAC). The contract test extracts the
+ * literal from that source and fails on drift — this mirror can never
+ * silently outlive a purpose rotation.
+ */
+export const RECEIPT_TOKEN_PURPOSE = 'foodorder:receipt-access:v1';
+
+/**
+ * The arm mints SHORTER capabilities than the product default (72h): one
+ * hour is orders of magnitude above any run window, and a forgotten scratch
+ * token expires by itself. The mint below mirrors the product algorithm,
+ * it is NOT the product signer (k6 cannot require dist/).
+ */
+export const RECEIPT_TOKEN_TTL_SEC = 3600;
+
+/** Fixture count: default, hard ceiling (setup writes 3 requests per fixture). */
+export const GUEST_FIXTURES_DEFAULT = 4;
+export const GUEST_FIXTURES_MAX = 12;
+
+/**
+ * Pure: GUEST_FIXTURES parse — unset/garbage/non-positive -> default,
+ * fractional floors, big values clamp to the ceiling (repo doctrine:
+ * a knob is never a crash, never a surprise).
+ */
+export function guestFixtureCount(raw) {
+  const n = Number(String(raw === undefined || raw === null ? '' : raw).trim());
+  if (!Number.isFinite(n) || n <= 0) return GUEST_FIXTURES_DEFAULT;
+  return Math.min(Math.floor(n), GUEST_FIXTURES_MAX);
+}
+
+/**
+ * Pure: the fixture customer identity (proof rung compares the STORED
+ * normalized email, so create and read must carry the SAME string — one
+ * source, like orderPayload). Plain [a-z0-9] addresses: no encoding
+ * surprises on the read leg; the contract test still pins the encoder for
+ * exotic inputs.
+ */
+export function guestFixtureIdentity(i) {
+  return {
+    name: `K6 Guest ${i}`,
+    phone: `+62 812 66${String(i).padStart(3, '0')}`,
+    address: 'Jl. K6 Guest 1',
+    email: `loadtest-guest${i}@load.test`,
+  };
+}
+
+/**
+ * Pure: std/raw base64 -> base64url. Byte-identical to Node's
+ * Buffer.toString('base64url') (the alphabet swap plus padding removal),
+ * which is what the PRODUCT signer uses — the contract test proves the
+ * equivalence, so the k6 dialect (k6/crypto 'base64' output) can never
+ * mint a token the server's verifier would reject on alphabet/padding.
+ */
+export function base64UrlFromBase64(b64) {
+  return String(b64).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+/**
+ * Pure receipt-capability mint mirroring the product algorithm:
+ *   base64url("<orderId>|<expEpochSec>") + "." + base64url(hmac_sha256(PURPOSE + "|" + payloadB64))
+ * `io` injects the two primitives so the SAME function body runs under k6
+ * (k6/encoding rawurl + k6/crypto base64 -> base64UrlFromBase64) and under
+ * the contract test (Node Buffer 'base64url' AND the simulated k6 path) —
+ * all three dialects must land byte-identical (pinned).
+ * The expiry arithmetic mirrors issueReceiptAccessToken exactly:
+ * floor(now/1000) + max(1, floor(ttlSec)).
+ */
+export function mintReceiptToken(orderId, secret, ttlSec, io, nowMs = Date.now()) {
+  if (!secret) throw new Error('receipt access tokens need a non-empty secret');
+  const expSec = Math.floor(nowMs / 1000) + Math.max(1, Math.floor(ttlSec));
+  const payloadB64 = io.b64url(`${orderId}|${expSec}`);
+  const sigB64 = io.base64UrlHmac(`${RECEIPT_TOKEN_PURPOSE}|${payloadB64}`, secret);
+  return `${payloadB64}.${sigB64}`;
+}
+
+/**
+ * The guest READ family, ONE source (same doctrine as postCheckoutReadPaths:
+ * what the profile runs and what the docs measure can never drift):
+ *  1. receipt via the typed contact-email proof rung,
+ *  2. receipt via the magic-link rt rung,
+ *  3. payment list via the rt rung.
+ * contactEmail is percent-encoded (session-132 wire truth: a RAW '+' in a
+ * query decodes to a SPACE before normalizeContactEmail runs, so a
+ * plus-address would honestly 404); the rt token is URL-safe by
+ * construction and rides verbatim.
+ */
+export function guestReadPaths(orderId, contactEmail, rt) {
+  return [
+    `/orders/${orderId}?contactEmail=${encodeURIComponent(contactEmail)}`,
+    `/orders/${orderId}?rt=${rt}`,
+    `/orders/${orderId}/payments?rt=${rt}`,
+  ];
+}
+
+/**
+ * Pure: the receipt body unlocked by a guest rung — id echo (the rung read
+ * THIS row), still `pending` (the arm never touches statuses), and the
+ * total an integer-cents value.
+ */
+export function guestReceiptOk(json, orderId) {
+  return (
+    !!json &&
+    json.id === orderId &&
+    json.status === 'pending' &&
+    Number.isInteger(json.totalCents) &&
+    json.totalCents > 0
+  );
+}
+
+/**
+ * Pure: the payment-list body on the rt rung — EXACTLY the one succeeded
+ * row the setup money ladder created (the guest fixture paid once via
+ * intent+capture), integer cents, and the row names this order.
+ */
+export function guestPaymentListOk(json, orderId, paymentId) {
+  return (
+    Array.isArray(json) &&
+    json.length === 1 &&
+    json[0]?.id === paymentId &&
+    json[0]?.orderId === orderId &&
+    json[0]?.status === 'succeeded' &&
+    Number.isInteger(json[0]?.amountCents) &&
+    json[0].amountCents > 0
+  );
+}
+
+const GUEST_PROFILES = Object.freeze({
+  smoke: Object.freeze({
+    guest: Object.freeze({
+      executor: 'constant-vus',
+      vus: 1,
+      duration: '30s',
+      gracefulStop: '5s',
+    }),
+  }),
+  load: Object.freeze({
+    guest: Object.freeze({
+      executor: 'ramping-vus',
+      startVUs: 0,
+      // Same executor shape as the write ladder's load profile (plateau 5):
+      // the parity claim compares per-leg statement budgets at the same VU
+      // plateau, so the run shapes must be identical, not merely similar.
+      stages: Object.freeze([
+        Object.freeze({ duration: '20s', target: 3 }),
+        Object.freeze({ duration: '40s', target: 5 }),
+        Object.freeze({ duration: '1m', target: 5 }),
+        Object.freeze({ duration: '20s', target: 0 }),
+      ]),
+      gracefulRampDown: '10s',
+      gracefulStop: '15s',
+    }),
+  }),
+});
+
+export function guestProfile(name) {
+  const profile = GUEST_PROFILES[name];
+  if (!profile) {
+    throw new Error(`Unknown guest load-test profile: ${name}. Expected smoke or load.`);
+  }
+  return profile;
+}
+
 /**
  * Pure: the buy-again plan shape — money stays INTEGER CENTS (hard rule),
  * every ordered line rides OR is named-skipped (never silently dropped:

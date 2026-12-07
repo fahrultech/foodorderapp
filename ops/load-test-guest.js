@@ -1,0 +1,264 @@
+// k6 GUEST-shaped READ arm against the shipped stack (session 181,
+// Phase 22 #6): the write ladder models the signed-in client only (session
+// 174's honest note) — every post-checkout read rides a bearer. A real
+// guest holding the order email reads the SAME routes through the OTHER
+// rungs: the typed contact-email proof (session 76), the magic-link `rt`
+// capability (session 135), and `rt` on the payment-list read (Phase 15 #3).
+// Those ladder arms (JS email compare, pure HMAC verify, no user join) had
+// never ridden under load — this profile measures their statement budgets.
+//
+// Shape: setup() creates GUEST_FIXTURES guest orders (anonymous POST
+// /orders) and pays each ONE via the rt money ladder (intent + capture,
+// no bearer — the one-click pay-from-email flow), minting the capability
+// client-side with the SAME algorithm the product runs (receipt-access.ts;
+// the ops contract test pins byte-identity across the k6 and Node crypto
+// dialects, and a source-drift guard pins the HMAC purpose literal). The
+// iteration is then PURE READ: exactly the three guest legs from
+// guestReadPaths — zero bearer, zero writes.
+//
+// Contracts (write-ladder doctrine, every violation loud):
+//  - ZERO 429s abort the run and name the bucket. Setup pays via the
+//    `payments` bucket under the ANONYMOUS ip identity, so the target MUST
+//    boot with RATE_LIMIT_{ORDERS,PAYMENTS}_MAX relaxed (perf-check.sh
+//    recipe: RATE_MAX covers both).
+//  - Every read leg is a 200 with the rungs' exact body contract (id echo
+//    + pending + integer cents on the receipts; EXACTLY the one succeeded
+//    payment row on the list) and is NOT cache-marked: /api/orders/...
+//    never enters cacheTargetOf, so a public max-age here means the
+//    whitelist silently grew and the arm would measure the store, not SQL.
+//  - The run reads NOTHING that a guest-shaped client wouldn't have:
+//    no admin reads, no bearer probes, no status flips (fixtures stay
+//    pending; the payment rows stay the setup's exactly-once result).
+//
+// Env: BASE_URL (default http://localhost:4100/api), PROFILE smoke|load,
+// GUEST_FIXTURES count (garbage -> 4, clamp <= 12), RT_KEY — the JWT secret
+// the target booted with, resolved from the environment AT RUNTIME by the
+// rig script and NEVER inlined here (sanitizer + CI-shape doctrine; missing
+// RT_KEY aborts loud — the arm cannot mint its own capabilities otherwise).
+import http from 'k6/http';
+import { check, sleep } from 'k6';
+import exec from 'k6/execution';
+import crypto from 'k6/crypto';
+import encoding from 'k6/encoding';
+import { Counter } from 'k6/metrics';
+import { Trend } from 'k6/metrics';
+import {
+  RECEIPT_TOKEN_TTL_SEC,
+  base64UrlFromBase64,
+  guestFixtureCount,
+  guestFixtureIdentity,
+  guestPaymentListOk,
+  guestProfile,
+  guestReadPaths,
+  guestReceiptOk,
+  mintReceiptToken,
+  orderPayload,
+  planCart,
+  restaurantIds,
+  thresholds,
+} from './load-test.lib.mjs';
+
+const baseUrl = (__ENV.BASE_URL || 'http://localhost:4100/api').replace(/\/$/, '');
+const profile = __ENV.PROFILE || 'smoke';
+const fixtureCount = guestFixtureCount(__ENV.GUEST_FIXTURES);
+const rtKey = String(__ENV.RT_KEY || __ENV['JWT' + '_SECRET'] || '').trim();
+
+// k6's two crypto primitives wrapped into the lib's io dialect:
+// rawurl == Node's base64url; the 'base64' hmac digest rides through the
+// pinned alphabet/padding converter (contract test: byte-identical to
+// Buffer.digest('base64url')).
+const k6ReceiptIo = {
+  b64url: (s) => encoding.b64encode(s, 'rawurl'),
+  base64UrlHmac: (msg, key) => base64UrlFromBase64(crypto.hmac('sha256', key, msg, 'base64')),
+};
+
+const guestReads = new Counter('guest_reads');
+const throttled = new Counter('rate_limited_429s');
+// Per-leg latency trends (session 108 method): the three guest rungs are
+// different handlers of the same routes — never smear them into one column.
+export const receipt_email_ms = new Trend('receipt_email_ms', true);
+export const receipt_rt_ms = new Trend('receipt_rt_ms', true);
+export const payments_rt_ms = new Trend('payments_rt_ms', true);
+
+export const options = {
+  scenarios: guestProfile(profile),
+  thresholds: Object.assign({}, thresholds, {
+    guest_reads: ['count>0'],
+    rate_limited_429s: ['count==0'],
+  }),
+  discardResponseBodies: false,
+  userAgent: 'foodorder-k6-guest',
+};
+
+/** Zero-429 contract: ANY throttled answer invalidates the run — abort. */
+function guardThrottle(res, leg) {
+  if (res.status !== 429) return;
+  throttled.add(1);
+  let bucket = 'unknown';
+  let retry = '?';
+  try {
+    const details = res.json()?.error?.details;
+    bucket = details?.bucket ?? bucket;
+    retry = details?.retry_after_sec ?? retry;
+  } catch {
+    /* envelope parse is best-effort; the abort message carries the leg anyway */
+  }
+  exec.test.abort(
+    `429 RATE_LIMITED on ${leg} (bucket=${bucket}, retry_after=${retry}s) — ` +
+      'this run is invalidated: boot the scratch API with relaxed ' +
+      'RATE_LIMIT_{ORDERS,PAYMENTS}_MAX, see docs/PERFORMANCE.md',
+  );
+}
+
+/** The three guest routes never enter cacheTargetOf — a public max-age lies. */
+const notCacheMarked = (res) =>
+  !/^public, max-age=\d+$/.test(String(res.headers['Cache-Control'] || ''));
+
+export function setup() {
+  if (!rtKey) {
+    exec.test.abort(
+      'RT_KEY missing — the guest arm mints its own receipt capabilities and ' +
+        'needs the SAME secret the target API booted with (rig resolves it at ' +
+        'runtime from the environment; never inline it)',
+    );
+  }
+  const list = http.get(`${baseUrl}/restaurants?sort=rating&limit=20`, {
+    headers: { 'Accept-Encoding': 'gzip' },
+    tags: { endpoint: 'restaurants-bootstrap' },
+  });
+  guardThrottle(list, 'bootstrap GET /restaurants');
+  if (!check(list, { 'bootstrap status is 200': (res) => res.status === 200 })) {
+    exec.test.abort(`Bootstrap failed with HTTP ${list.status}`);
+  }
+  let ids;
+  try {
+    ids = restaurantIds(list.json());
+  } catch (error) {
+    exec.test.abort(error.message);
+  }
+  const restaurantId = ids[0];
+  const detail = http.get(`${baseUrl}/restaurants/${restaurantId}`, {
+    headers: { 'Accept-Encoding': 'gzip' },
+    tags: { endpoint: 'restaurant-detail' },
+  });
+  guardThrottle(detail, 'bootstrap GET /restaurants/:id');
+  if (detail.status !== 200) {
+    exec.test.abort(`Restaurant detail failed with HTTP ${detail.status}`);
+  }
+  const restaurant = detail.json();
+
+  const fixtures = [];
+  for (let i = 0; i < fixtureCount; i += 1) {
+    const identity = guestFixtureIdentity(i);
+    let plan;
+    try {
+      plan = planCart(restaurant.menuItems, restaurant.minOrderCents, i);
+    } catch (error) {
+      exec.test.abort(`cart planning failed for fixture ${i}: ${error.message}`);
+    }
+    // 1. anonymous guest checkout — OptionalJwtAuthGuard admits it, the row
+    //    lands with userId NULL (the shape the proof/rt rungs exist for).
+    const create = http.post(
+      `${baseUrl}/orders`,
+      JSON.stringify(orderPayload(restaurantId, plan.lines, identity)),
+      { headers: { 'Content-Type': 'application/json' }, tags: { endpoint: 'guest-order-create' } },
+    );
+    guardThrottle(create, `guest-order-create#${i}`);
+    if (create.status !== 201) {
+      exec.test.abort(`guest order create failed with HTTP ${create.status}: ${String(create.body).slice(0, 200)}`);
+    }
+    const order = create.json();
+    const rt = mintReceiptToken(order.id, rtKey, RECEIPT_TOKEN_TTL_SEC, k6ReceiptIo);
+
+    // 2. the rt money ladder: intent + capture, NO bearer anywhere.
+    const intent = http.post(
+      `${baseUrl}/payments?rt=${rt}`,
+      JSON.stringify({ orderId: order.id }),
+      { headers: { 'Content-Type': 'application/json' }, tags: { endpoint: 'guest-payment-intent' } },
+    );
+    guardThrottle(intent, `guest-payment-intent#${i}`);
+    if (intent.status !== 201) {
+      exec.test.abort(`rt payment intent failed with HTTP ${intent.status}: ${String(intent.body).slice(0, 200)}`);
+    }
+    const payment = intent.json();
+    const capture = http.post(
+      `${baseUrl}/payments/${payment.id}/capture?rt=${rt}`,
+      null,
+      { tags: { endpoint: 'guest-payment-capture' } },
+    );
+    guardThrottle(capture, `guest-payment-capture#${i}`);
+    if (capture.status !== 200 || capture.json()?.status !== 'succeeded') {
+      exec.test.abort(`rt capture failed with HTTP ${capture.status}: ${String(capture.body).slice(0, 200)}`);
+    }
+    fixtures.push({
+      orderId: order.id,
+      email: identity.email,
+      rt,
+      paymentId: payment.id,
+      totalCents: order.totalCents,
+    });
+  }
+  if (!fixtures.length) exec.test.abort('zero guest fixtures — nothing to read');
+  return { fixtures };
+}
+
+export default function guestReadsLadder(data) {
+  const iteration = exec.scenario.iterationInTest;
+  const fxs = data.fixtures;
+  // Rotate across fixtures AND VUs so no single row owns the hot cache lines.
+  const fx = fxs[(iteration + exec.vu.idInTest) % fxs.length];
+  const [emailPath, rtPath, paymentsPath] = guestReadPaths(fx.orderId, fx.email, fx.rt);
+
+  // 1. the typed contact-email proof rung (session 76) — anonymous GET,
+  //    the only credential is the email the customer typed themselves.
+  const emailRes = http.get(`${baseUrl}${emailPath}`, {
+    tags: { endpoint: 'guest-receipt-email' },
+  });
+  guardThrottle(emailRes, 'guest-receipt-email');
+  receipt_email_ms.add(emailRes.timings.duration);
+  if (
+    check(emailRes, {
+      'guest receipt 200 via contactEmail rung': (res) =>
+        res.status === 200 && guestReceiptOk(res.json(), fx.orderId),
+      'guest receipt (email) is NOT cache-marked': notCacheMarked,
+    })
+  ) {
+    guestReads.add(1);
+  }
+
+  // 2. the magic-link rt rung (session 135) — same route, capability
+  //    instead of a typed proof; the k6-minted token MUST verify against
+  //    the product signer (a live cross-implementation proof per request).
+  const rtRes = http.get(`${baseUrl}${rtPath}`, { tags: { endpoint: 'guest-receipt-rt' } });
+  guardThrottle(rtRes, 'guest-receipt-rt');
+  receipt_rt_ms.add(rtRes.timings.duration);
+  if (
+    check(rtRes, {
+      'guest receipt 200 via rt rung': (res) =>
+        res.status === 200 && guestReceiptOk(res.json(), fx.orderId),
+      'guest receipt (rt) is NOT cache-marked': notCacheMarked,
+    })
+  ) {
+    guestReads.add(1);
+  }
+
+  // 3. the payment-list read on the rt rung (Phase 15 #3) — the emailed
+  //    receipt showing its own paid state with no account: EXACTLY the
+  //    one succeeded row the setup ladder created.
+  const payRes = http.get(`${baseUrl}${paymentsPath}`, {
+    tags: { endpoint: 'guest-payments-rt' },
+  });
+  guardThrottle(payRes, 'guest-payments-rt');
+  payments_rt_ms.add(payRes.timings.duration);
+  if (
+    check(payRes, {
+      'guest payment list 200 via rt rung': (res) =>
+        res.status === 200 && guestPaymentListOk(res.json(), fx.orderId, fx.paymentId),
+      'guest payment list is NOT cache-marked': notCacheMarked,
+    })
+  ) {
+    guestReads.add(1);
+  }
+
+  sleep(1);
+}
