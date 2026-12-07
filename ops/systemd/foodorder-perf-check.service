@@ -1,7 +1,7 @@
 # systemd unit EXAMPLES for the scheduled FoodOrder perf regression check
 # (not installed — copy to /etc/systemd/system/ and adjust paths for your
-# host). ops/perf-check.sh runs the k6 WRITE LADDER smoke arm against a
-# throwaway scratch DB + boot and exits:
+# host). ops/perf-check.sh runs the k6 WRITE LADDER + GUEST READ smoke arms
+# (session 182) against a throwaway scratch DB + boot and exits:
 #   0 green · 1 REGRESSION · 2 rig broken (alert-scan doctrine)
 #
 #   sudo cp ops/systemd/foodorder-perf-check.{service,timer} /etc/systemd/system/

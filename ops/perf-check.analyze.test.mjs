@@ -202,3 +202,152 @@ test('CLI exits 2 on a garbage knob value (rig-broken input)', () => {
   assert.equal(r.code, 2, r.out);
   assert.match(JSON.parse(r.out).reasons.join(' '), /--p95-max expects a number/);
 });
+
+// ---------------------------------------------------------------------------
+// GUEST ARM (session 182, Phase 23 #1): the guest read arm folded into the
+// scheduled gate. Summary shape mirrors ops/load-test-guest.js's REAL
+// smoke-arm export (session 181 measured: 30 iters / 104 reqs = 30x3+14 /
+// guest_reads 90): every iteration rides exactly three read legs and
+// passes two checks each, plus the 2 bootstrap + 3-per-fixture setup calls.
+// ---------------------------------------------------------------------------
+
+/** Session-181 smoke-arm guest shape: 30 iters, fixtures 4, clean. */
+function healthyGuestSummary(iters = 30, fixtures = 4, overrides = {}) {
+  return {
+    metrics: {
+      iterations: { count: iters, rate: 1.0 },
+      http_reqs: { count: iters * 3 + 2 + 3 * fixtures, rate: 3.3 },
+      http_req_duration: { avg: 6.1, med: 5.2, min: 1.1, max: 44.0, 'p(90)': 9.4, 'p(95)': 12.8 },
+      http_req_failed: { passes: iters * 3 + 2 + 3 * fixtures, fails: 0, value: 0 },
+      checks: { passes: 1 + iters * 6, fails: 0, value: 1 },
+      guest_reads: { count: iters * 3, rate: 3.0 },
+      rate_limited_429s: { count: 0, rate: 0 },
+      receipt_email_ms: { avg: 6.0, 'p(95)': 11.2 },
+      receipt_rt_ms: { avg: 6.2, 'p(95)': 12.0 },
+      payments_rt_ms: { avg: 7.1, 'p(95)': 14.4 },
+      ...overrides,
+    },
+  };
+}
+
+test('guest arm: healthy summary is green and exposes guest facts', () => {
+  const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 0, arm: 'guest' });
+  assert.equal(r.verdict, 'green', JSON.stringify(r.reasons));
+  assert.equal(r.facts.guestReads, 90);
+  assert.equal(r.facts.fixtures, 4);
+  assert.equal(r.facts.expectedRequests, 104);
+});
+
+test('guest arm: the write-ladder counters are NOT required (absent orders_placed is fine)', () => {
+  // The guest export carries no orders_placed/payments_captured at all —
+  // the branch must never judge write rules over a guest summary.
+  const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 0, arm: 'guest' });
+  assert.equal(r.facts.ordersPlaced, 0);
+  assert.equal(r.verdict, 'green');
+});
+
+test('guest arm: default --arm write KEEPS the old facts shape byte-identical', () => {
+  const w = analyzeSummary(healthySummary(), { k6Rc: 0 });
+  assert.equal(w.facts.arm, undefined);
+  assert.deepEqual(Object.keys(w.facts), [
+    'k6Rc', 'iterations', 'requests', 'p95Ms', 'avgMs',
+    'ordersPlaced', 'paymentsCaptured', 'throttled429', 'failedRate', 'checksPassRate',
+  ]);
+});
+
+test('guest arm: guest_reads 0 (or absent counter) is a regression', () => {
+  const zero = analyzeSummary(
+    healthyGuestSummary(30, 4, { guest_reads: { count: 0, rate: 0 } }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  assert.equal(zero.verdict, 'regression');
+  assert.match(zero.reasons.join(' '), /guest_reads count is 0/);
+  const absent = analyzeSummary(
+    healthyGuestSummary(30, 4, { guest_reads: undefined }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  const stripped = healthyGuestSummary();
+  delete stripped.metrics.guest_reads;
+  const absent2 = analyzeSummary(stripped, { k6Rc: 0, arm: 'guest' });
+  assert.equal(absent2.verdict, 'regression');
+  assert.match(absent2.reasons.join(' '), /guest_reads count is 0/);
+  assert.equal(absent.verdict, 'regression');
+});
+
+test('guest arm: guest_reads 89 of 90 — a leg failed its body contract', () => {
+  const r = analyzeSummary(
+    healthyGuestSummary(30, 4, {
+      guest_reads: { count: 89, rate: 2.97 },
+      checks: { passes: 179, fails: 2, value: 0.989 },
+    }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /guest_reads 89 != 3 x iterations 30/);
+});
+
+test('guest arm: request arithmetic pins the FIXTURE count (104 vs fixtures 3 expects 101)', () => {
+  const r = analyzeSummary(healthyGuestSummary(30, 4), {
+    k6Rc: 0,
+    arm: 'guest',
+    guestFixtures: 3,
+  });
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /http_reqs 104 != 101 \(iterations 30 x 3 legs \+ 2 bootstrap \+ 3 x 3 setup fixtures\)/);
+});
+
+test('guest arm: one extra request (a leg shape drift) fires the arithmetic rule', () => {
+  const r = analyzeSummary(
+    healthyGuestSummary(30, 4, { http_reqs: { count: 105, rate: 3.4 } }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /http_reqs 105 != 104/);
+});
+
+test('guest arm: p95 ceiling and 429 rules are SHARED with the write arm', () => {
+  const slow = analyzeSummary(
+    healthyGuestSummary(30, 4, { http_req_duration: { 'p(95)': 120.01 } }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  assert.equal(slow.verdict, 'regression');
+  assert.match(slow.reasons.join(' '), /p95 120\.01 ms exceeds ceiling 120 ms/);
+  const throttled = analyzeSummary(
+    healthyGuestSummary(30, 4, { rate_limited_429s: { count: 1, rate: 0.01 } }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  assert.equal(throttled.verdict, 'regression');
+  assert.match(throttled.reasons.join(' '), /rate_limited_429s 1/);
+});
+
+test('guest arm: k6 exit 108 (aborted — RT_KEY missing / bootstrap dead) stays rig-broken', () => {
+  const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 108, arm: 'guest' });
+  assert.equal(r.verdict, 'rig-broken');
+  assert.match(r.reasons.join(' '), /ABORTED/);
+});
+
+test('guest arm: exit 99 names the GUEST threshold set', () => {
+  const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 99, arm: 'guest' });
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /guest_reads count>0/);
+  const w = analyzeSummary(healthySummary(), { k6Rc: 99 });
+  assert.doesNotMatch(w.reasons.join(' '), /guest_reads/);
+});
+
+test('unknown arm is rig-broken, never a silent write judgement of a guest file', () => {
+  const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 0, arm: 'browse' });
+  assert.equal(r.verdict, 'rig-broken');
+  assert.match(r.reasons.join(' '), /unknown arm 'browse'/);
+});
+
+test('CLI: --arm guest green + --arm garbage exits 2 (input invalid)', () => {
+  const ok = runCli(['--k6-rc', '0', '--arm', 'guest', '--guest-fixtures', '4'], healthyGuestSummary());
+  assert.equal(ok.code, 0, ok.out);
+  assert.equal(JSON.parse(ok.out).facts.guestReads, 90);
+  const bad = runCli(['--k6-rc', '0', '--arm', 'ladder'], healthySummary());
+  assert.equal(bad.code, 2, bad.out);
+  assert.match(JSON.parse(bad.out).reasons.join(' '), /--arm expects write\|guest/);
+  const badN = runCli(['--arm', 'guest', '--guest-fixtures', 'four'], healthyGuestSummary());
+  assert.equal(badN.code, 2, badN.out);
+  assert.match(JSON.parse(badN.out).reasons.join(' '), /--guest-fixtures expects a number/);
+});
