@@ -745,11 +745,11 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 157868 |
-| `/dashboard/analytics` | 141731 |
-| `/dashboard/kitchen` | 156155 |
-| `/driver` | 155069 |
-| `/admin` | 141102 |
+| `/dashboard` | 157874 |
+| `/dashboard/analytics` | 141737 |
+| `/dashboard/kitchen` | 156159 |
+| `/driver` | 155075 |
+| `/admin` | 141108 |
 | `/` | 136265 |
 | `/restaurants/[id]` | 139339 |
 | `/cart` | 139803 |
@@ -766,6 +766,23 @@ chunk or messages-catalog change, so no uniform class this session; the
 full 174-test suite ran with the attribute already in the tree). Adopted
 row = prior CI-measured 142830 +6 = 142836 (session-173/172 doctrine); a
 CI re-measure of a few bytes is one documented re-adopt cycle if it lands.
+
+Session-179 CI follow-up (run 47767504022): the checkout prediction HELD —
+`/checkout` measured 142829, 7 B UNDER the adopted 142836 (and a byte
+BELOW the old 142830 — the page-local +6 A/B landed, CI-side legs cancel
+it). The run instead went red on the FIVE PORTAL ROWS (+4..+6 over):
+their content is byte-identical to the three green runs since the
+session-177 probe-and-adopt, so this is the recorded wobble class
+(session-159 mechanism proof: two CI runs of byte-identical web content
+measuring UNIFORM +5 apart) hitting rows adopted to EXACT CI numbers
+with zero headroom. Re-adopted per session-120/159 doctrine to THIS
+failing run's measurements as the band top: dashboard 157874,
+analytics 141737, kitchen 156159, driver 155075, admin 141108. The
+storefront rows keep their incidental +7 headroom (never chase a wobbly
+measurement down onto the baseline). `/orders/[id]` and `/orders/my`
+were table rows 11-12 — beyond the ~10-annotation feed cap (session-177
+truth) — so unmeasured; their content is unchanged since the last green
+run and their budgets carry adoption headroom, no action.
 
 Session-173 adoption (tracking-page delivery ETA tick): IN-PATH stash/pop A/B
 measured +59 B PAGE-LOCAL on `/orders/[id]` (OrderLiveFeed tick effect + the
