@@ -84,6 +84,13 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   escapes); `git diff --check` clean; no new @Query params (fuzz
   registry N/A); money path untouched (notes never enter pricing — no
   DTO money field changed).
+- CI follow-up (the re-adopt cycle the entry predicted): the first run
+  (47767504022) web-RED on the FIVE PORTAL ROWS only (+4..+6 — content
+  byte-identical to three green runs since the session-177 zero-margin
+  adoption: the recorded wobble class, session-159); the checkout
+  prediction HELD (measured 142829 = 7 UNDER the adopted 142836).
+  Portal rows re-adopted to that run's numbers as band top in the
+  follow-up commit; re-run 47768674289 GREEN on all five jobs.
 
 **Left for next sessions:**
 
