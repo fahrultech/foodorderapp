@@ -1645,7 +1645,7 @@ MARK windows — the window IS the leg cost):
 |---|---:|---:|---|
 | receipt GET (`?contactEmail=` proof) | 15 | **1.00** | receipt GET bearer 1.00 — parity |
 | receipt GET (`?rt=` capability) | 15 | **1.00** | same 1.00 (rung verify is pure JS) |
-| payments list GET (`?rt=`) | 30 | **2.00** | none — new coverage (scalar order + find; Phase 23 #2 fold candidate) |
+| payments list GET (`?rt=`) | 30 | **2.00** | none — new coverage (scalar order + find; folded to **1.00** by session 183 — see the fold section below) |
 | bare GET `:id` (404 deny) | 1/req | **1.00** | the row read happens BEFORE the ladder — no-oracle shape costs the same |
 | wrong-proof GET (404 deny) | 1/req | **1.00** | identical to the unknown-id rung |
 
@@ -1684,6 +1684,48 @@ underscored `g181_<suffix>` datasource name — windows came home empty on
 the first burn), a rig variable must not be reused for BOTH the boot secret
 and a minted token (the k6 arm honestly 404-ed its fixture the first
 round), and `node -e` argv starts at 1, not 2.
+
+## Payments-list read fold — December 8, 2026 (session 183, Phase 23 #2)
+
+The only guest leg above 1.00 was `GET /orders/:orderId/payments` — the
+ladder paid a scalar order SELECT inside `getOrderForPayment` and then a
+separate payments `find`. The fold ports the session-169 doctrine: the new
+NON-eager inverse relation `order.payments` lets ONE QueryBuilder join
+hydrate the order row AND its attempts newest-first, and the ladder's
+decision half was extracted into `assertPaymentOrderAccess` so the pay
+rung (still a scalar read — its response embeds no payment list) and the
+list rung (the join) consult literally one in-memory core, mechanically
+pinned (call-text `count: 2`) by the query-surface-audit gate.
+
+Per-leg re-measurement on the same rig (scratch DB, full 37-migration
+chain, `log_statement='all'` ALTERed BEFORE boot, snapshot writer parked,
+15 sequential single-client GETs between run-unique MARK windows, guest
+order paid through the rt ladder):
+
+| leg | stmts in window | stmt/req | note |
+|---|---:|---:|---|
+| payments list GET (`?rt=`) | 15 | **1.00** | was 2.00 — the fold; SQL JOINs payments, NEVER order_items |
+| payments list GET (bearer) | 15 | **1.00** | new coverage; owner and any-authenticated-on-guest rungs |
+| receipt GET (`?contactEmail=`) | 15 | 1.00 | unchanged (regression check) |
+| receipt GET (`?rt=`) | 15 | 1.00 | unchanged (regression check) |
+| junk-rt list GET (404) | 15 | **1.00** | denial pays the same single joined read |
+| unknown-id list GET (404, bearer) | 15 | **1.00** | same shape; 90 GETs total, iterations wrote NOTHING |
+
+Wire parity: the joined response is field-identical to the old `find`
+payload (strict key-set pin in the budget suite — no `order`
+backreference leaks through the new bidirectional relation), rows stay
+newest-first, and malformed-uuid / anonymous-no-rt cost ZERO statements
+exactly as before (pipe and guard answer first — session-175 precedence
+re-pinned, not re-litigated). The budgets are now mechanically guarded in
+jest by `src/payments/payments-list-statement-budget.http.spec.ts`
+(real-DataSource counter, CONTROL measuring the old two-read shape at
+EXACTLY 2 on the same connection).
+
+Honest scope note: the session-181 LOAD row (516 iters / 2,175 stmts /
+1.39 stmt/req) is the PRE-fold aggregate — the new per-iteration read
+budget is 1/1/1, so the expected post-fold constant is
+(516x3 + 111 setup)/1,562 ~= 1.06; the full parity window was NOT
+re-run this session and the 1.39 row stays as the historical measurement.
 
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 

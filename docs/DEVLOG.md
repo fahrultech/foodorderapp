@@ -4,6 +4,87 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-08 13:34 — Session 183 — Phase 23 #2 closed: the payments-list read fold — `GET /orders/:orderId/payments` now hydrates the order row AND its newest-first attempts in ONE LEFT JOIN (session-169 doctrine ported via the new non-eager `order.payments` inverse relation), the ladder decision extracted into a single in-memory core consulted by BOTH the pay and list loaders, every rung measured 1.00 stmt/req on the live driver where the rt leg cost 2.00 — (Perf/Phase 23 #2; jest 127 suites/2039 tests (+1 suite/+8), live MARK rig: PAY_RT 1.00 was 2.00, bearer 1.00, deny rungs 1.00, ops selftests 67/67, drift gate zero-real)
+
+**Built:**
+
+- `orders/order.entity.ts` — non-eager, NON-cascading
+  `@OneToMany(() => Payment, p => p.order) payments` (inverse-side only: no
+  column, no migration, no eager ride — the restaurant/menuItems cycle is
+  the precedent); `payments/payment.entity.ts` — the ManyToOne now names
+  the inverse property, same bidirectional pattern.
+- `payments/payments.service.ts` — FOLD:
+  `listForOrder` = isUuid guard (canonical 404, zero reads) ->
+  `loadOrderWithPayments(orderId)` (ONE QB: `leftJoinAndSelect
+  order.payments` + WHERE id + ORDER BY payments.createdAt DESC, mirroring
+  `loadReceiptRow`: a QB never rides the eager items join) ->
+  `assertPaymentOrderAccess(order, orderId, actor, rt)`. The ladder's
+  decision half was EXTRACTED verbatim from `getOrderForPayment` (bearer
+  guest/owner/ADMIN rungs; no-presentation 401; rt verify binds the EXACT
+  path string — session-175 doctrine; guest-order tier; every denial the
+  canonical 404) so pay and list consult ONE core — the old
+  two-round-trip reads are gone, the response is byte-identical (strict
+  wire-parity pin: joined children carry NO `order` backreference).
+- `payments/payments-list-statement-budget.http.spec.ts` — NEW
+  real-DataSource rig (session-171 twin shape): guest rt 1 stmt whose SQL
+  JOINs payments and NEVER mentions order_items + body pins (2 rows DESC,
+  exact key set); bearer owner / bearer-any-on-guest 1; junk rt / owned-
+  tier / unknown-id canonical 404 AFTER exactly the same 1 read; malformed
+  uuid WITH rt -> 400 at ZERO (pipe beats the service); anonymous WITHOUT
+  rt -> 401 at ZERO (PaymentAccessGuard preempts); CONTROL — the pre-fold
+  shape (scalar findOne + find) measures EXACTLY 2 on the same connection
+  so the counter cannot die silently. CI-wiring guard (CI=true w/o
+  DATABASE_URL goes RED) included.
+- Harnesses re-pinned to the join: the four service-fake suites
+  (payments.service, payment-rt-access unit + http, receipt-envelope-sweep)
+  gained tx-faithful `createQueryBuilder` fakes — the sweep's fake GATES
+  the payments hydrate on the join target so the receipt legs keep their
+  exact pre-fold hydrate, and its case-folded lookup rides both (uuid
+  equality truth, session 175).
+- `common/fuzz/query-surface-audit.spec.ts` — the `OrderPaymentsController
+  .list` evidence was STALE by construction once list stopped calling
+  `getOrderForPayment`: re-registered with three musts (list rung -> core,
+  pay rung -> core, list -> loadOrderWithPayments) PLUS a `count: 2` pin
+  on the call text — either rung dropping its core call reds the gate
+  (a lazy must regex alone could hide a removed rung behind the other).
+
+**Verified:**
+
+- `npm run build` green; targeted 5 suites 150 tests green; FULL jest
+  127 suites / 2039 tests (session-182 baseline 126/2031 -> +1 suite /
+  +8 tests, all in the new budget rig).
+- New budget suite green LIVE (dev DB, real driver): every stmt count
+  exact, CONTROL reading 2, strict response-key parity — the fold is
+  proven on the wire, not just the fakes.
+- Live MARK-window guest-arm re-measurement on a scratch DB (full 37-
+  migration chain from empty, `log_statement='all'` ALTERed BEFORE boot,
+  snapshot writer parked, guest order paid through the rt ladder): 15
+  sequential GETs per leg — payments rt leg **1.00** (session-181 measured
+  2.00), bearer list 1.00 (new coverage), receipt email/rt 1.00
+  (regression check), junk-rt 404s 1.00, unknown-id 404s 1.00; 90 GETs,
+  every status as expected, payment rows == fixture count (iterations
+  wrote NOTHING).
+- ops selftests CI-shape (`env -i`, exact six-file line): 67/67 — the
+  guest arm k6 script needs no edit (request shape unchanged; the per-leg
+  arithmetic 1/1/2 -> 1/1/1 lands in the docs, gate rules never read
+  stmt/req).
+- Drift pipeline on a fresh scratch DB (entity changed — standing rule):
+  generated diff 58 statements, ALL inside the four known-noise classes,
+  zero real; DriftCheck file removed from src and dist (grep 0).
+- Sanitizer scan: 661 added lines, zero U+2026/asterisk-mask/backslash-u
+  hits; `git diff --check` clean.
+
+**Left for next sessions:**
+
+- PERFORMANCE.md load-parity row (516 iters / 1.39 stmt/req) is the
+  PRE-fold aggregate; re-measure the guest load arm (budget 1/1/1 ->
+  ~1.06 expected) in a future perf pass — the per-leg fold table above is
+  what this session measured.
+- Stripe/Xendit adapters (Phase 5) stay blocked on API keys; Phase 23
+  #3-#5 untouched.
+
+---
+
 ## 2026-12-07 19:53 — Session 182 — Phase 23 #1 closed: the GUEST read arm folded into the scheduled perf gate — `ops/perf-check.sh` now runs BOTH arms (write ladder + guest read; `PERF_CHECK_ARM=write|guest|both`, default both) with an arm-aware analyzer and a per-arm exact DB truth, the session-124 write-ladder verdict unchanged — (Ops/Phase 23 #1; ops+docs diff only, jest 126 suites/2031 tests UNCHANGED, ops selftests 67/67 x2 incl. env -i CI shape; live gate: both-arms green, both-arms red names BOTH reasons, fixture knob threads through, write-only reproduces the old shape)
 
 **Built:**

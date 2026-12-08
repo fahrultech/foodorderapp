@@ -235,7 +235,16 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   `src/orders/receipt-statement-budget.http.spec.ts` — a real-DataSource
   statement counter that runs in jest against a live Postgres (api CI job
   service container), with a CONTROL measurement of the eager shape so
-  the counter itself cannot die silently.
+  the counter itself cannot die silently. The payments LIST rung folds the
+  same way (session 183): `PaymentsService.loadOrderWithPayments` is ONE
+  QB join over the NON-eager, NON-cascading inverse relation
+  `order.payments` (never an eager ride — money rows stay owned by
+  PaymentsService), and `assertPaymentOrderAccess` is the ONE in-memory
+  ladder core both the pay and list loaders must consult (the query-
+  surface-audit gate counts the call sites — 2, never 1). Budget pinned by
+  `src/payments/payments-list-statement-budget.http.spec.ts`: every rung
+  (accept and deny) exactly ONE statement, malformed-uuid/anonymous-no-rt
+  ZERO, CONTROL reading the pre-fold pair at EXACTLY 2.
 - **Public browse routes publish server-derived SEO metadata** — each
   `/restaurants/:id` response uses the canonical restaurant row for its title,
   description, canonical URL, Open Graph card, and Twitter card. Missing

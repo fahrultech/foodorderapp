@@ -1514,12 +1514,20 @@ evergreen loops)
   live gate green (28 iters write / 30 / 104 reqs guest exact) + red
   arm + write-only byte-identical + guest-only 6/6 knob arms all
   measured on the real rig; jest 126/2031 unchanged.
-- [ ] Perf: payments-list read fold — the guest rt leg costs 2 statements
+- [x] Perf: payments-list read fold — the guest rt leg costs 2 statements
   (session 181 measured: scalar order read in getOrderForPayment + the
   payments find); fold the access ladder + list into ONE round-trip the way
   session 169 folded the receipt detail, pin the budget in the
   statement-counter rig suite, and re-measure the leg in the guest arm
   (2.00 -> expected 1.00, docs table updated honestly).
+  ✅ 2026-12-08 session 183: non-eager `order.payments` inverse relation +
+  `loadOrderWithPayments` single QB join (never rides eager items); ladder
+  decision extracted to ONE core `assertPaymentOrderAccess` consulted by
+  both loaders (audit gate re-pinned with a count:2 call-site proof);
+  strict wire parity (key-set + DESC pins); new real-DataSource budget
+  rig: every rung EXACTLY 1 stmt, 400/401 ZERO, CONTROL old-shape 2; live
+  MARK windows: rt leg 1.00 (was 2.00), bearer 1.00, deny rungs 1.00;
+  jest 126/2031 -> 127/2039; ops selftests 67/67; drift gate zero-real.
 - [ ] UX: finish the busy-disabled -> aria-disabled conversion (the
   session-168 focus-killer pattern) on the surfaces still using native
   disabled while busy: dashboard inbox actions, dashboard menu rows, the
