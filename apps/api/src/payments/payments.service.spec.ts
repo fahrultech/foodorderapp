@@ -121,6 +121,34 @@ function build(opts: {
 
   const ordersRepo = {
     findOne: jest.fn(async () => orderRow),
+    // Session 183 folded LIST read (loadOrderWithPayments): the joined rows
+    // hydrate like the real LEFT JOIN — order row + its payments newest-
+    // first, bound WHERE collapsed to the single SELECT. getOne resolves the
+    // bound id at call time, mirroring the driver.
+    createQueryBuilder: jest.fn(() => {
+      let boundId: any;
+      const qb: any = {
+        leftJoinAndSelect: jest.fn(() => qb),
+        where: jest.fn((_c: string, p: any) => {
+          boundId = p?.id;
+          return qb;
+        }),
+        orderBy: jest.fn(() => qb),
+        getOne: jest.fn(async () => {
+          if (!orderRow) return null;
+          const payments = rows
+            .filter((r) => r.orderId === boundId)
+            .slice()
+            .sort(
+              (a, b) =>
+                new Date(b.createdAt ?? 0).getTime() -
+                new Date(a.createdAt ?? 0).getTime(),
+            );
+          return { ...orderRow, payments };
+        }),
+      };
+      return qb;
+    }),
   } as unknown as Repository<Order>;
 
   const gateway = {
@@ -333,24 +361,32 @@ describe('PaymentsService.capture', () => {
 });
 
 describe('PaymentsService.listForOrder', () => {
-  it('returns the rows newest-first for the owner', async () => {
-    const rows = [payment({ id: 'r1' }), payment({ id: 'r2' })];
-    const { service, paymentsRepo } = build({ payments: rows });
+  it('returns the rows newest-first for the owner from ONE joined read (session 183 fold)', async () => {
+    const rows = [
+      payment({ id: 'r1', createdAt: new Date('2026-12-08T10:00:00Z') }),
+      payment({ id: 'r2', createdAt: new Date('2026-12-08T11:00:00Z') }),
+    ];
+    const { service, paymentsRepo, ordersRepo } = build({ payments: rows });
     const res = await service.listForOrder(ORDER_ID, owner);
-    expect(res).toBe(rows);
-    expect(paymentsRepo.find).toHaveBeenCalledWith({
-      where: { orderId: ORDER_ID },
-      order: { createdAt: 'DESC' },
-    });
+    // The ORDER contract survives the fold: the joined rows hydrate
+    // newest-first (the fixture is fed oldest-first on purpose).
+    expect(res.map((p) => p.id)).toEqual(['r2', 'r1']);
+    // The FOLD itself: one createQueryBuilder round trip, and the OLD
+    // separate payments.find() must be GONE from the list rung.
+    expect(ordersRepo.createQueryBuilder).toHaveBeenCalledTimes(1);
+    expect(paymentsRepo.find).not.toHaveBeenCalled();
   });
 
-  it('guest orders list for any authenticated caller; foreign orders 404 BEFORE any payment query', async () => {
+  it('guest orders list for any authenticated caller; foreign orders 404 — the joined rows are never returned', async () => {
     const rows = [payment()];
     const g = build({ orderRow: order({ userId: null }), payments: rows });
-    await expect(g.service.listForOrder(ORDER_ID, stranger)).resolves.toBe(rows);
+    await expect(g.service.listForOrder(ORDER_ID, stranger)).resolves.toEqual(rows);
 
     const b = build({ orderRow: order({ userId: OTHER }) });
     await expectAppError(b.service.listForOrder(ORDER_ID, stranger), 404);
+    // Pre-fold the denial short-circuited BEFORE the payments query; after
+    // the fold the ladder denies on the ONE joined read — the separate
+    // find() is dead on every rung, and nothing else ran.
     expect(b.paymentsRepo.find).not.toHaveBeenCalled();
   });
 });

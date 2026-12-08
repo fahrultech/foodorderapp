@@ -351,14 +351,24 @@ const REGISTRY: Record<string, RegistryEntry> = {
   },
   'OrderPaymentsController.list': {
     params: [{ literal: 'rt', dto: null }],
-    disposition: 'same getOrderForPayment ladder as pay - in-memory capability check only',
+    disposition:
+      'session-183 fold: ONE joined SELECT (loadOrderWithPayments) hydrates order + payments; the SAME assertPaymentOrderAccess core as the pay ladder decides in memory',
     checks: [
       {
         kind: 'must',
         file: PAYMENTS_SVC,
         regexes: [
-          ['listForOrder[\\s\\S]*?getOrderForPayment\\(orderId, actor, rt\\)', 'the list rung cannot drift off the pay ladder'],
+          ['listForOrder[\\s\\S]*?assertPaymentOrderAccess\\(order, orderId, actor, rt\\)', 'the list rung cannot drift off the shared ladder core'],
+          ['getOrderForPayment[\\s\\S]*?assertPaymentOrderAccess\\(order, orderId, actor, rt\\)', 'pay and list consult ONE in-memory decision core'],
+          ['listForOrder[\\s\\S]*?loadOrderWithPayments\\(orderId\\)', 'the list rung rides the single-join fold (session 183)'],
         ],
+      },
+      {
+        kind: 'count',
+        file: PAYMENTS_SVC,
+        regex: 'this\\.assertPaymentOrderAccess\\(order, orderId, actor, rt\\)',
+        times: 2,
+        why: 'ONE ladder core, consulted by BOTH loaders: deleting either call site drops this to 1 and reds the gate (the lazy must regexes alone could hide a removed rung behind the other)',
       },
     ],
   },

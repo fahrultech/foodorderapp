@@ -122,6 +122,30 @@ async function boot() {
       const f = orders[q?.where?.id];
       return f ? { ...f } : null;
     }),
+    // Session 183 folded LIST read: order row + its payment attempts in one
+    // join; getOne resolves the bound id against the same fixture map the
+    // findOne arm uses, so every list rung sees the shared mutable rows
+    // (the POST/capture legs above flip them in place).
+    createQueryBuilder: jest.fn(() => {
+      let boundId: any;
+      const qb: any = {
+        leftJoinAndSelect: jest.fn(() => qb),
+        where: jest.fn((_c: string, p: any) => {
+          boundId = p?.id;
+          return qb;
+        }),
+        orderBy: jest.fn(() => qb),
+        getOne: jest.fn(async () => {
+          const f = orders[boundId];
+          if (!f) return null;
+          const payments = rows
+            .filter((r) => r.orderId === boundId)
+            .map((r) => ({ ...r }));
+          return { ...f, payments };
+        }),
+      };
+      return qb;
+    }),
   } as unknown as Repository<Order>;
 
   // Mutable payment rows: pay() writes through, capture() flips the status.

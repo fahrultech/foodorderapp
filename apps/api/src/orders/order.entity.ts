@@ -12,6 +12,7 @@ import {
 import { User } from '../users/user.entity';
 import { Restaurant } from '../restaurants/restaurant.entity';
 import { OrderItem } from './order-item.entity';
+import { Payment } from '../payments/payment.entity';
 import { StockDecrementEntry } from './stock-restock';
 import { ORDER_NOTE_MAX_LENGTH } from './dto/create-order.dto';
 
@@ -214,6 +215,17 @@ export class Order {
 
   @OneToMany(() => OrderItem, (item) => item.order, { cascade: true, eager: true })
   items: OrderItem[];
+
+  /**
+   * Inverse-side list of payment attempts (session 183, Phase 23 #2).
+   * Deliberately NOT eager and NOT cascading: it exists so the payments
+   * LIST ladder can hydrate order + attempts in ONE statement
+   * (`PaymentsService.loadOrderWithPayments`, the session-169 single-join
+   * doctrine). Money writes stay owned by PaymentsService — a plain
+   * orders.save() never touches these rows.
+   */
+  @OneToMany(() => Payment, (payment) => payment.order)
+  payments: Payment[];
 
   @CreateDateColumn()
   createdAt: Date;

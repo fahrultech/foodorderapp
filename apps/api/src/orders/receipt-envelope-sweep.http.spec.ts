@@ -145,16 +145,36 @@ async function boot(opts: { paymentsLimit?: number } = {}) {
   const ordersRepo = {
     findOne: jest.fn(async (q: any) => lookup(q?.where?.id)),
     // Session-169 receipt QB read: fresh chain per createQueryBuilder, the
-    // bound WHERE id resolved at getOne time.
+    // bound WHERE id resolved at getOne time. Session 183 extended it: the
+    // folded payments LIST join is gated by the join TARGET so the receipt
+    // legs keep their exact pre-fold hydrate (no payments leak into the
+    // receipt JSON), and the case-folded lookup rides both.
     createQueryBuilder: jest.fn(() => {
       let boundId: any;
+      let paymentsJoin = false;
       const qb: any = {
-        leftJoinAndSelect: jest.fn(() => qb),
+        leftJoinAndSelect: jest.fn((path: string) => {
+          if (typeof path === 'string' && path.endsWith('.payments')) {
+            paymentsJoin = true;
+          }
+          return qb;
+        }),
         where: jest.fn((_c: string, p: any) => {
           boundId = p?.id;
           return qb;
         }),
-        getOne: jest.fn(async () => lookup(boundId)),
+        orderBy: jest.fn(() => qb),
+        getOne: jest.fn(async () => {
+          const row = lookup(boundId);
+          if (!row || !paymentsJoin) return row;
+          const key = typeof boundId === 'string' ? boundId.toLowerCase() : '';
+          return {
+            ...row,
+            payments: payRows.filter(
+              (r) => String(r.orderId).toLowerCase() === key,
+            ),
+          };
+        }),
       };
       return qb;
     }),

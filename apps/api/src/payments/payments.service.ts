@@ -279,19 +279,32 @@ export class PaymentsService {
     return this.payments.save(payment);
   }
 
-  /** All payment attempts for one order (same access ladder as `pay`). */
+  /** All payment attempts for one order (same access ladder as `pay`).
+   *
+   * Session 183 (Phase 23 #2) FOLD: the pre-fold shape was TWO round trips
+   * (scalar order read inside `getOrderForPayment` + the payments `find`) —
+   * session 181's guest-arm MARK windows measured that leg at 2.00 stmt/req.
+   * The list now rides `loadOrderWithPayments`, the session-169 single-join
+   * doctrine: ONE statement hydrates the order row AND its attempts
+   * (newest-first), the SAME in-memory ladder (`assertPaymentOrderAccess`)
+   * then decides, and a denial simply drops the joined rows it already
+   * holds — denial pays the same ONE read, exactly like the receipt family.
+   */
   async listForOrder(
     orderId: string,
     actor: PaymentActor | null,
     rt?: string,
   ): Promise<Payment[]> {
-    const order = await this.getOrderForPayment(orderId, actor, rt);
-    // Receipt-read payment list: same join-away attribution as pay() above.
+    // The malformed-id answer stays the canonical 404 BEFORE any read —
+    // same guard the scalar ladder carries (session 175 sweep shape).
+    if (!isUuid(orderId)) throw new NotFoundException('Order not found');
+    const order = await this.loadOrderWithPayments(orderId);
+    if (!order) throw new NotFoundException('Order not found');
+    this.assertPaymentOrderAccess(order, orderId, actor, rt);
+    // Receipt-read payment list: same join-away attribution as pay() above,
+    // stamped ONLY once the ladder passed (no-oracle stance on denials).
     attributeRequestRestaurant(order.restaurantId);
-    return this.payments.find({
-      where: { orderId: order.id },
-      order: { createdAt: 'DESC' },
-    });
+    return order.payments ?? [];
   }
 
   /**
@@ -491,6 +504,42 @@ export class PaymentsService {
       loadEagerRelations: false,
     });
     if (!order) throw new NotFoundException('Order not found');
+    this.assertPaymentOrderAccess(order, orderId, actor, rt);
+    return order;
+  }
+
+  /**
+   * ONE-statement read for the payment LIST rung (session 183, Phase 23 #2):
+   * order row + its payment attempts newest-first, the session-169
+   * single-join doctrine ported from `loadReceiptRow`. QueryBuilders do NOT
+   * ride the eager `items` relation, so the join adds ONLY payments — the
+   * scalar read the ladder used to pay separately disappears entirely.
+   */
+  private loadOrderWithPayments(orderId: string): Promise<Order | null> {
+    return this.orders
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.payments', 'order_payments')
+      .where('order.id = :id', { id: orderId })
+      .orderBy('order_payments.createdAt', 'DESC')
+      .getOne();
+  }
+
+  /**
+   * The in-memory decision half of the payment ladder (session 183): ONE
+   * core consulted by BOTH loaders — `getOrderForPayment` (scalar read,
+   * pay/capture) and the folded `listForOrder` (joined read) — so the list
+   * rung can never drift off the pay rung (the query-surface-audit gate
+   * pins this call on both paths). Pure over the loaded row: the rt is
+   * verified against the EXACT presented id string (session 175 — the
+   * verifier binds byte-wise, so a case-flipped path still rides the row
+   * on the bearer rungs and denies canonical on the rt rung).
+   */
+  private assertPaymentOrderAccess(
+    order: Order,
+    orderId: string,
+    actor: PaymentActor | null,
+    rt?: string,
+  ): void {
     if (actor) {
       // Bearer rung (unchanged): guest orders are payable by any
       // authenticated user; owned orders by the owner only; ADMIN bypasses.
@@ -500,7 +549,7 @@ export class PaymentsService {
         order.userId === null ||
         order.userId === actor.sub;
       if (!allowed) throw new NotFoundException('Order not found');
-      return order;
+      return;
     }
     if (rt === undefined || rt === null) {
       // Nothing presented: the untouched session-47 money-actor baseline.
@@ -515,7 +564,6 @@ export class PaymentsService {
       throw new NotFoundException('Order not found');
     }
     if (order.userId !== null) throw new NotFoundException('Order not found');
-    return order;
   }
 
   /**

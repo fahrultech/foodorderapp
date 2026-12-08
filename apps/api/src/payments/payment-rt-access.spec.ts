@@ -98,6 +98,32 @@ function build(opts: {
 
   const ordersRepo = {
     findOne: jest.fn(async () => orderRow),
+    // Session 183 folded LIST read: the join hydrates order + its payments
+    // newest-first off the bound WHERE id (see payments.service.spec twin).
+    createQueryBuilder: jest.fn(() => {
+      let boundId: any;
+      const qb: any = {
+        leftJoinAndSelect: jest.fn(() => qb),
+        where: jest.fn((_c: string, p: any) => {
+          boundId = p?.id;
+          return qb;
+        }),
+        orderBy: jest.fn(() => qb),
+        getOne: jest.fn(async () => {
+          if (!orderRow) return null;
+          const payments = rows
+            .filter((r) => r.orderId === boundId)
+            .slice()
+            .sort(
+              (a, b) =>
+                new Date(b.createdAt ?? 0).getTime() -
+                new Date(a.createdAt ?? 0).getTime(),
+            );
+          return { ...orderRow, payments };
+        }),
+      };
+      return qb;
+    }),
   } as unknown as Repository<Order>;
 
   const refundsRepo = {
