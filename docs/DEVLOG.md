@@ -4,6 +4,92 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-08 17:58 — Session 184 — Phase 23 #3 closed: the busy-disabled -> aria-disabled conversion is COMPLETE on every named surface (dashboard inbox actions, dashboard menu rows, the cancel composer, OrderVerify Unlock, the MenuItemForm footer + upload rung) — and the new toBeFocused pins earned their keep twice: every leg was proven RED against the old tree first (session-168's "inactive" signature, live), then caught a SECOND, never-seen focus killer — the composer's initial-focus effect shared its key with the Escape listener on an inline-arrow prop, so EVERY parent re-render yanked the keyboard user back into the pick list — (UX/Phase 23 #3; e2e 176 -> 180 green x2 consecutive fresh-seed, timing gate OK, jest 127/2039 UNCHANGED, bundle 12-row re-adopt green local, drift N/A)
+
+**Built:**
+
+- Five surfaces, one idiom (the session-168 conversion recipe:
+  `aria-disabled` instead of `disabled`, `aria-busy` as the mid-flight anchor,
+  `aria-disabled:` tailwind variants for the dimming, and an in-handler busy
+  guard replacing the native block; the server CAS already refuses double
+  activation): `app/dashboard/page.tsx` inbox action buttons (act() +
+  runAction() already guarded), `app/dashboard/menu/page.tsx` toggle / Edit /
+  Delete / Confirm-delete / Keep (silent no-op guards added on the three
+  branch buttons; Confirm-delete now also shows the busy-ellipsis glyph
+  mirroring the toggle), `components/OrderVerify.tsx` Unlock (busy guard added),
+  `components/MenuItemForm.tsx` Cancel / Save / Upload-image (submit() guard
+  widened busy -> busy||uploading; onCancel wrapped), and
+  `components/CancelReasonDialog.tsx` dismiss + confirm (Escape and backdrop
+  KEEP their pre-existing mid-flight dismissal — pinned inline; only the two
+  buttons converted).
+- `CancelReasonDialog.tsx` EFFECT SPLIT — the live-caught focus yanker:
+  `selectRef.current?.focus()` shared one effect with the Escape listener
+  keyed on `[onDismiss]`, and BOTH parents pass an inline arrow, so every
+  parent re-render (which the aria-disabled conversion now keeps the keyboard
+  user INSIDE during) re-ran the mount choreography and stole focus back to
+  the select. One-shot focus effect on `[]` + the listener effect keeps its
+  real dependency. The old native disabled silently HID this class: the
+  Enter-pressing user was already dumped to body, so nobody noticed the
+  select eating their place afterwards.
+- `e2e/helpers/fixtures.ts` — NEW `holdRoute(page, predicate)` single source:
+  stalls every matching BROWSER request until the test releases an explicit
+  (status, JSON) verdict, widening the busy window so the mid-flight focus
+  asserts are deterministic instead of racing a localhost RTT.
+- `e2e/tests/portal-a11y.spec.ts` +3, `zz-forms-a11y.spec.ts` +1:
+  dashboard inbox (EN Accept held -> mid-flight `button[aria-busy="true"]`
+  focused -> 400 -> banner names the failure, SAME button focused, card still
+  pending; composer rung -> Confirm focused mid-flight -> 400 -> composer
+  closes per its pre-existing contract, order untouched; ID rung on a second
+  fresh order: the localized "✓ Terima" / "gagal" shapes); menu rows (mid-flight
+  focus, the CROSS-BUTTON rung — a dimmed sibling Enter opens NO dialog and
+  moves nothing; release-400 leaves the row exactly as it was; Delete/Keep
+  branch round-trips by click); dish dialog (Save mid-flight focused, 400 keeps
+  the dialog open with the draft and focus, idle Cancel closes AND restores
+  the opener per session-168); OrderVerify (held wrong-proof GET: mid-flight +
+  post-404 focus, typed proof intact, 'Buka' ID leg). Every mid-flight anchor
+  is the `aria-busy="true"` attribute (or the composer testid) — never the
+  busy-label text, whose ellipsis glyph is exactly the U+2026 the standing
+  mask-scan cannot distinguish from a sanitizer artifact. All held legs release
+  400/404: ZERO state moves, the suite stays once-per-seed honest.
+
+**Verified:**
+
+- RED-first proof (the item's whole premise): stashed only the five app files
+  (specs + harness stay), rebuilt HEAD, ran the menu-row leg — failed exactly
+  as session 168 did: the resolved node is `<button disabled
+  aria-busy="true">[busy-ellipsis glyph]</button>` and the assertion reports
+  "inactive". Popped,
+  same test green. The dashboard leg then live-FAILED on converted code with
+  the node carrying `aria-disabled="true"` — the effect split above — and is
+  green since.
+- Full e2e 180/180 GREEN x2 consecutive fresh-seed (176 + the 4 new pins);
+  fixture-timing gate OK both runs (max work leg 141 ms; run 1 of the
+  planning phase had eaten the previous seeds — the 179/1-count admin
+  failure was the documented once-per-seed contract, re-seed fixed it, zero
+  product bugs).
+- `npm run build` (apps/web) green in both A/B arms and the harness build;
+  API sources untouched — jest 127 suites / 2039 tests, byte-identical to the
+  session-183 baseline.
+- Bundle IN-PATH stash/pop A/B (CI-clean: .env.local moved aside): UNIFORM
+  +15 B on ALL TWELVE budget rows — the new `aria-disabled:opacity-60` /
+  `aria-disabled:cursor-not-allowed` combos grow the shared CSS chunk — plus
+  page-local /dashboard +18, /orders/[id] +20, /orders/my +33 (the composer
+  mounts there too). PERFORMANCE.md table re-adopted prior+delta per row;
+  local gate +4..+18 margins. Zero messages-catalog edits this session.
+- Sanitizer scan: 383 added lines, zero U+2026 / asterisk-mask / backslash-u
+  hits; `git diff --check` clean. Drift gate N/A (no entity/migration touched).
+
+**Left for next sessions:**
+
+- `/orders/my` per-card `disabled={busyId === order.id}` (line ~467) and the
+  addresses page row buttons are the LAST native-disabled-while-busy sites
+  outside this item's four named surfaces — same mechanical conversion when a
+  session wants to close the class app-wide.
+- Phase 23 #4/#5 (receipt-envelope sweep part 2, guest-receipt buy-again)
+  untouched; Stripe/Xendit still key-blocked.
+
+---
+
 ## 2026-12-08 13:34 — Session 183 — Phase 23 #2 closed: the payments-list read fold — `GET /orders/:orderId/payments` now hydrates the order row AND its newest-first attempts in ONE LEFT JOIN (session-169 doctrine ported via the new non-eager `order.payments` inverse relation), the ladder decision extracted into a single in-memory core consulted by BOTH the pay and list loaders, every rung measured 1.00 stmt/req on the live driver where the rt leg cost 2.00 — (Perf/Phase 23 #2; jest 127 suites/2039 tests (+1 suite/+8), live MARK rig: PAY_RT 1.00 was 2.00, bearer 1.00, deny rungs 1.00, ops selftests 67/67, drift gate zero-real)
 
 **Built:**

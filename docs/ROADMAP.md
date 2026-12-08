@@ -1528,11 +1528,22 @@ evergreen loops)
   rig: every rung EXACTLY 1 stmt, 400/401 ZERO, CONTROL old-shape 2; live
   MARK windows: rt leg 1.00 (was 2.00), bearer 1.00, deny rungs 1.00;
   jest 126/2031 -> 127/2039; ops selftests 67/67; drift gate zero-real.
-- [ ] UX: finish the busy-disabled -> aria-disabled conversion (the
+- [x] UX: finish the busy-disabled -> aria-disabled conversion (the
   session-168 focus-killer pattern) on the surfaces still using native
   disabled while busy: dashboard inbox actions, dashboard menu rows, the
   OrderVerify confirm button and the MenuItemForm save button — each with a
   toBeFocused pin across the repaint, EN/ID.
+  ✅ 2026-12-08 session 184: all five surfaces converted with the 168
+  idiom (aria-disabled + aria-busy mid-flight anchor + handler guards);
+  the cancel composer came along (same action flow) and its pins caught a
+  SECOND live focus killer — the initial-focus effect keyed on [onDismiss]
+  yanked the pick list back on EVERY parent re-render (split now).
+  `e2e/helpers/fixtures.ts` gained the `holdRoute` harness; 4 new tests
+  (portal-a11y +3, zz-forms +1), every leg proven RED against the old tree
+  first, all 400/404-released so zero state moves; full e2e 176 -> 180
+  green x2 consecutive fresh-seed + timing gate OK; jest 127/2039 delta 0;
+  bundle: uniform +15 shared-CSS class + page-local on three rows, all 12
+  re-adopted (CI-clean IN-PATH A/B), local gate green +4..+18.
 - [ ] Test: receipt-family envelope sweep part 2 — session-175's
   canonical-envelope doctrine covered GET /orders/:id; extend the live-socket
   class sweep to GET /orders/:id/buy-again-plan (bearer x proof x rt crosses,

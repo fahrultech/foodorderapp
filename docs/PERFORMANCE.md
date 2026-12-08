@@ -763,18 +763,30 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 157874 |
-| `/dashboard/analytics` | 141737 |
-| `/dashboard/kitchen` | 156159 |
-| `/driver` | 155075 |
-| `/admin` | 141108 |
-| `/` | 136265 |
-| `/restaurants/[id]` | 139339 |
-| `/cart` | 139803 |
-| `/checkout` | 142836 |
-| `/map` | 137505 |
-| `/orders/[id]` | 165850 |
-| `/orders/my` | 146332 |
+| `/dashboard` | 157907 |
+| `/dashboard/analytics` | 141752 |
+| `/dashboard/kitchen` | 156174 |
+| `/driver` | 155090 |
+| `/admin` | 141123 |
+| `/` | 136280 |
+| `/restaurants/[id]` | 139354 |
+| `/cart` | 139818 |
+| `/checkout` | 142851 |
+| `/map` | 137520 |
+| `/orders/[id]` | 165885 |
+| `/orders/my` | 146380 |
+
+Session-184 adoption (busy-disabled -> aria-disabled conversion): IN-PATH
+stash/pop A/B measured a UNIFORM +15 B on all TWELVE rows — the new
+`aria-disabled:opacity-60` / `aria-disabled:cursor-not-allowed` utility
+combos extend the SHARED CSS chunk every route loads (session-132 class;
+ZERO messages-catalog changes this session) — plus page-local on top:
+`/dashboard` +18 (inbox action attributes), `/orders/[id]` +20 (OrderVerify),
+`/orders/my` +33 (the CancelReasonDialog also mounts on history cards; the
+menu-page/dialog conversions fold into the NOT-BUDGETED /dashboard/menu
+chunk). Adopted rows = prior budget + the exact per-row measured delta,
+keeping each row's local-vs-CI-clean headroom intact (all 12 margin +4..+18
+locally); a CI re-measure of a few bytes is one documented re-adopt cycle.
 
 Session-179 adoption (kitchen-note length cap): IN-PATH stash/pop A/B on
 the checkout `maxLength={500}` attribute measured +6 B PAGE-LOCAL on
