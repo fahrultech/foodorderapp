@@ -57,9 +57,24 @@ export default function CancelReasonDialog({
   const [text, setText] = useState('');
   const selectRef = useRef<HTMLSelectElement>(null);
 
+  // Session 184: the initial-focus choreography runs ONCE (mount). It used
+  // to share this effect with the Escape listener keyed on [onDismiss] —
+  // the parents pass an inline arrow, so EVERY parent re-render (including
+  // the busy repaint the aria-disabled conversion keeps focus through)
+  // re-ran the effect and yanked focus back into the <select>. Live-caught
+  // by the new toBeFocused pin: a keyboard user pressing Enter on Confirm
+  // was silently pulled back to the pick list mid-flight.
   useEffect(() => {
     selectRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      // Session 184 note: Escape (and the backdrop) keep their pre-existing
+      // mid-flight dismissal — only the two BUTTONS changed from native
+      // disabled to aria-disabled here (the parent closes the composer when
+      // the PATCH settles, so a dismissed-during-flight cancel still lands
+      // with its banner exactly like before this conversion).
       if (e.key === 'Escape') onDismiss();
     }
     document.addEventListener('keydown', onKey);
@@ -135,9 +150,15 @@ export default function CancelReasonDialog({
           <button
             type="button"
             data-testid="cancel-reason-dismiss"
-            onClick={onDismiss}
-            disabled={busy}
-            className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+            onClick={() => {
+              if (busy) return;
+              onDismiss();
+            }}
+            // Session 184: aria-disabled, NOT disabled (session-168
+            // focus-killer pattern on the button the user just pressed);
+            // in-flight double activation is guarded in the handler.
+            aria-disabled={busy || undefined}
+            className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 aria-disabled:opacity-50"
           >
             {t('dismiss')}
           </button>
@@ -145,8 +166,9 @@ export default function CancelReasonDialog({
             type="button"
             data-testid="cancel-reason-confirm"
             onClick={submit}
-            disabled={busy}
-            className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+            aria-disabled={busy || undefined}
+            aria-busy={busy}
+            className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
           >
             {t('confirm')}
           </button>

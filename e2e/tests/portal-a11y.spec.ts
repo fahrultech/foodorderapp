@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { API, bearer, createOrder, loginToken, payOrder, signInUi, warungFixture } from '../helpers/fixtures';
+import { API, bearer, createOrder, holdRoute, loginToken, payOrder, signInUi, warungFixture } from '../helpers/fixtures';
 
 /** Owner route for a status move (portal-a11y fixtures walk this ladder). */
 async function patchStatus(
@@ -368,4 +368,181 @@ test('menu dish dialog wires hints as accessible descriptions in both modes', as
   await expect(edit.getByLabel('Image URL')).not.toHaveAttribute('aria-describedby', /.+/);
   await page.keyboard.press('Escape');
   await expect(edit).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------------------
+// Session 184 — busy-disabled -> aria-disabled conversion (Phase 23 #3).
+// The session-168 focus-killer class, closed on the remaining surfaces:
+// dashboard inbox actions (+ the shared cancel composer), dashboard menu
+// rows, the dish-dialog footer. Every leg widens the busy window with
+// holdRoute so the MID-FLIGHT focus assert is deterministic, then releases a
+// 400: the state never moves (zero mutations, seed-safe) and the SAME button
+// is still focused after the repaint — which native `disabled` structurally
+// cannot pass (focus falls to <body> the moment Enter fires).
+// ---------------------------------------------------------------------------
+
+test('dashboard inbox: Enter across the busy repaint keeps focus (held 400, EN + composer + ID)', async ({
+  page,
+  request,
+}) => {
+  const demoToken = await loginToken(request, 'demo@foodorder.app');
+  const fx = await warungFixture(request);
+  const orderA = await createOrder(request, fx, { token: demoToken });
+  await payOrder(request, demoToken, orderA.id);
+  const orderB = await createOrder(request, fx, { token: demoToken });
+  await payOrder(request, demoToken, orderB.id);
+
+  await signInUi(page, 'owner@foodorder.app', { goto: '/login?next=/dashboard' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Restaurant dashboard' })).toBeVisible();
+  const switcher = page.locator('label:has-text("Restaurant") select');
+  await expect(switcher).toBeVisible({ timeout: 10_000 });
+  await switcher.selectOption({ label: 'Warung Nusantara' });
+
+  const cardA = page.locator(`[data-testid="inbox-card-${orderA.code}"]`);
+  await expect(cardA).toBeVisible({ timeout: 10_000 });
+
+  // EN leg — Accept held at 400. BOTH action buttons of the busy card carry
+  // aria-busy=true; Accept (the Enter target) is the DOM-first one.
+  const holdAccept = holdRoute(
+    page,
+    (u) => u.pathname === `/api/restaurants/${fx.restaurantId}/orders/${orderA.id}/status`,
+  );
+  const accept = cardA.getByRole('button', { name: '✓ Accept' });
+  await accept.focus();
+  await page.keyboard.press('Enter');
+  await expect(cardA.locator('button[aria-busy="true"]').first()).toBeFocused();
+  holdAccept.release(400, { error: { code: 'VALIDATION_FAILED', message: 'accept-held-400' } });
+  await expect(page.getByText('"✓ Accept" failed: accept-held-400')).toBeVisible();
+  await expect(accept).toBeFocused();
+  await expect(cardA).toHaveAttribute('aria-label', `Order ${orderA.code}, pending`);
+
+  // Composer leg — the dashboard cancel action opens the shared
+  // CancelReasonDialog (converted in the same pass); its confirm button must
+  // ride the held PATCH with focus intact. The composer closes when the call
+  // settles (pre-existing contract), so the post-release pin is the banner +
+  // untouched card, not focus on an unmounted node.
+  const holdCancel = holdRoute(
+    page,
+    (u) => u.pathname === `/api/restaurants/${fx.restaurantId}/orders/${orderA.id}/status`,
+  );
+  await cardA.getByRole('button', { name: 'Cancel', exact: true }).focus();
+  await expect(accept).not.toBeFocused();
+  await page.keyboard.press('Enter');
+  const composer = page.getByTestId('cancel-reason-dialog');
+  await expect(composer).toBeVisible();
+  const confirmBtn = page.getByTestId('cancel-reason-confirm');
+  await confirmBtn.focus();
+  await page.keyboard.press('Enter');
+  await expect(confirmBtn).toBeFocused();
+  holdCancel.release(400, { error: { code: 'VALIDATION_FAILED', message: 'cancel-held-400' } });
+  await expect(page.getByText('"Cancel" failed: cancel-held-400')).toBeVisible();
+  await expect(composer).toHaveCount(0);
+  await expect(cardA).toHaveAttribute('aria-label', `Order ${orderA.code}, pending`);
+
+  // ID leg — same contract on the localized chrome (orderB keeps this rung's
+  // fresh hold so the busy window is widened, not raced).
+  await page.context().addCookies([
+    { name: 'locale', value: 'id', url: process.env.E2E_WEB_URL || 'http://localhost:3000' },
+  ]);
+  await page.goto('/dashboard');
+  const switcherId = page.locator('label:has-text("Restoran") select');
+  await expect(switcherId).toBeVisible({ timeout: 10_000 });
+  await switcherId.selectOption({ label: 'Warung Nusantara' });
+  const cardB = page.locator(`[data-testid="inbox-card-${orderB.code}"]`);
+  await expect(cardB).toBeVisible({ timeout: 10_000 });
+  const holdTerima = holdRoute(
+    page,
+    (u) => u.pathname === `/api/restaurants/${fx.restaurantId}/orders/${orderB.id}/status`,
+  );
+  const terima = cardB.getByRole('button', { name: '✓ Terima' });
+  await terima.focus();
+  await page.keyboard.press('Enter');
+  await expect(cardB.locator('button[aria-busy="true"]').first()).toBeFocused();
+  holdTerima.release(400, { error: { code: 'VALIDATION_FAILED', message: 'terima-held-400' } });
+  await expect(page.getByText('"✓ Terima" gagal: terima-held-400')).toBeVisible();
+  await expect(terima).toBeFocused();
+});
+
+test('menu rows: held availability toggle keeps focus; the dimmed Edit rung stays inert', async ({
+  page,
+  request,
+}) => {
+  const fx = await warungFixture(request);
+  await signInUi(page, 'owner@foodorder.app', { goto: '/login?next=/dashboard/menu' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Menu manager' })).toBeVisible();
+  // The menu page defaults to the owner's FIRST restaurant (Seoul Street) —
+  // switch to Warung like the dashboard tests do.
+  const switcher = page.locator('label:has-text("Restaurant") select');
+  await expect(switcher).toBeVisible({ timeout: 10_000 });
+  await switcher.selectOption({ label: 'Warung Nusantara' });
+  const row = page.getByTestId(`menu-row-${fx.menuItemId}`);
+  await expect(row).toBeVisible({ timeout: 10_000 });
+
+  const hold = holdRoute(
+    page,
+    (u) => u.pathname === `/api/menu/items/${fx.menuItemId}/availability`,
+  );
+  // The toggle is the row's ONLY aria-busy button (unique strict anchor —
+  // the mid-flight label itself is the busy-ellipsis glyph, never pinned by
+  // text here to keep added lines mask-scan-safe).
+  await row.getByRole('button', { name: 'Hide', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(row.locator('button[aria-busy="true"]')).toBeFocused();
+
+  // Cross-button rung: Edit is aria-disabled mid-flight. Enter there must do
+  // NOTHING (dialog stays closed, no second request) and must NOT move the
+  // keyboard place — the old native disabled dropped it to <body> instead.
+  const edit = row.getByRole('button', { name: 'Edit', exact: true });
+  await edit.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(edit).toBeFocused();
+
+  hold.release(400, { error: { code: 'VALIDATION_FAILED', message: 'toggle-held-400' } });
+  await expect(page.getByText('toggle-held-400')).toBeVisible();
+  await expect(row.locator('button[aria-busy="true"]')).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Hide', exact: true })).toBeVisible();
+  await expect(edit).toBeFocused();
+
+  // Delete/Keep rung (no network): the branch swap still round-trips with
+  // plain clicks now that both buttons sit in the tab order while inert.
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(row.getByRole('button', { name: 'Confirm delete' })).toBeVisible();
+  await row.getByRole('button', { name: 'Keep' }).click();
+  await expect(row.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+});
+
+test('dish dialog: Save across a held PATCH keeps focus and stays open on rejection; Cancel closes when idle', async ({
+  page,
+  request,
+}) => {
+  const fx = await warungFixture(request);
+  await signInUi(page, 'owner@foodorder.app', { goto: '/login?next=/dashboard/menu' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Menu manager' })).toBeVisible();
+  const switcher = page.locator('label:has-text("Restaurant") select');
+  await expect(switcher).toBeVisible({ timeout: 10_000 });
+  await switcher.selectOption({ label: 'Warung Nusantara' });
+  const row = page.getByTestId(`menu-row-${fx.menuItemId}`);
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+
+  const hold = holdRoute(page, (u) => u.pathname === `/api/menu/items/${fx.menuItemId}`);
+  const save = dialog.getByRole('button', { name: 'Save changes' });
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.locator('button[type="submit"][aria-busy="true"]')).toBeFocused();
+  hold.release(400, { error: { code: 'VALIDATION_FAILED', message: 'save-held-400' } });
+  // Rejection: the dialog stays open, the typed draft is intact, and the
+  // SAME node is focused again — the keyboard user never lost their place.
+  await expect(dialog.getByText('save-held-400')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Save changes' })).toBeFocused();
+  await expect(dialog.getByLabel('Name *')).not.toHaveValue('');
+
+  // Idle Cancel still dismisses (the guard only refuses in-flight) and the
+  // opener-focus contract from session 168 rides the unmount effect.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
 });

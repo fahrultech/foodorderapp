@@ -68,6 +68,11 @@ export default function OrderVerify({ orderId }: { orderId: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // Session 184: the button is aria-disabled, not disabled (the session-168
+    // focus-killer pattern — a native disabled on the button Enter fires on
+    // drops focus to <body>), so the re-entry guard lives HERE instead. The
+    // proof check itself is a read — idempotent by nature.
+    if (busy) return;
     const proof = email.trim();
     if (!proof) return;
     setBusy(true);
@@ -105,8 +110,9 @@ export default function OrderVerify({ orderId }: { orderId: string }) {
         />
         <button
           type="submit"
-          disabled={busy}
-          className="shrink-0 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+          aria-disabled={busy || undefined}
+          aria-busy={busy}
+          className="shrink-0 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 aria-disabled:opacity-50"
         >
           {busy ? t('verifyCheckingBtn') : t('verifyUnlock')}
         </button>

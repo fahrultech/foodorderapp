@@ -103,7 +103,10 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    // Session 184: the footer buttons are aria-disabled, not disabled (the
+    // session-168 focus-killer pattern), so the re-entry guard must cover
+    // BOTH in-flight states the old native `disabled` blocked.
+    if (busy || uploading) return;
     setError(null);
 
     const name = f.name.trim();
@@ -379,8 +382,12 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
                   <button
                     type="button"
                     onClick={() => void uploadImage()}
-                    disabled={!imageFile || busy || uploading}
-                    className="rounded-lg bg-stone-800 px-3 py-2 text-xs font-bold text-white hover:bg-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
+                    // Session 184: aria-disabled like the footer pair — the
+                    // uploadImage() guard already refuses re-entry (file
+                    // missing / busy / uploading) so nothing can fire twice.
+                    aria-disabled={!imageFile || busy || uploading || undefined}
+                    aria-busy={uploading}
+                    className="rounded-lg bg-stone-800 px-3 py-2 text-xs font-bold text-white hover:bg-stone-900 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                   >
                     {uploading ? t('mfUploading') : t('mfUploadImage')}
                   </button>
@@ -415,16 +422,24 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
         <div className="mt-6 flex justify-end gap-2">
           <button
             type="button"
-            onClick={onCancel}
-            disabled={busy || uploading}
-            className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+            onClick={() => {
+              if (busy || uploading) return;
+              onCancel();
+            }}
+            // Session 184: aria-disabled, NOT disabled — a native disabled
+            // on the SAVE button drops the focus to <body> the moment Enter
+            // fires (session-168 focus-killer pattern); double activation
+            // stays blocked by the submit() guard above + server validation.
+            aria-disabled={busy || uploading || undefined}
+            className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100 aria-disabled:opacity-50"
           >
             {t('actionCancel')}
           </button>
           <button
             type="submit"
-            disabled={busy || uploading}
-            className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white hover:bg-brand-700 disabled:cursor-wait disabled:opacity-60"
+            aria-disabled={busy || uploading || undefined}
+            aria-busy={busy || uploading}
+            className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-60"
           >
             {busy ? t('mfSaving') : editing ? t('mfSaveChanges') : t('mfAddDishSubmit')}
           </button>

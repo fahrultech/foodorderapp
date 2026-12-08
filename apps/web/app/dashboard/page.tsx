@@ -961,9 +961,15 @@ export default function DashboardPage() {
                       <button
                         key={a.to}
                         onClick={() => void act(order, a)}
-                        disabled={busyOrderId !== null}
+                        // Session 184: aria-disabled, NOT disabled — the
+                        // session-168 focus-killer pattern. A native
+                        // `disabled` on the button the owner just activated
+                        // drops focus to <body> the moment Enter fires;
+                        // double activation stays blocked by the act() +
+                        // runAction() busyOrderId guards and the server CAS.
+                        aria-disabled={busyOrderId !== null || undefined}
                         aria-busy={busyOrderId === order.id}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:cursor-wait disabled:opacity-50 ${
+                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors aria-disabled:cursor-wait aria-disabled:opacity-50 ${
                           a.kind === 'primary'
                             ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                             : 'border border-rose-200 bg-white text-rose-700 hover:bg-rose-50'

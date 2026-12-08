@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { API, DEMO_PASS, bearer, createOrder, loginToken, payOrder, signInUi, timed, warungFixture } from '../helpers/fixtures';
+import { API, DEMO_PASS, bearer, createOrder, holdRoute, loginToken, payOrder, signInUi, timed, warungFixture } from '../helpers/fixtures';
 
 /**
  * Phase 7 a11y pass #2 (session 81) — the forms session 78 explicitly left
@@ -206,4 +206,61 @@ test('OrderVerify guest rung: description wired, wrong email stays "nothing unlo
   await emailBox.fill('a11y@example.com');
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByRole('heading', { level: 1, name: `Order ${order.code} placed!` })).toBeVisible();
+});
+
+// Session 184 (Phase 23 #3): the Unlock button converted from native
+// `disabled` to aria-disabled (the session-168 focus-killer pattern) with an
+// in-handler busy guard. Held GET widens the busy window: focus rides the
+// repaint MID-FLIGHT and stays on the SAME button after the canonical-404
+// denial — with the typed proof intact, a keyboard user can just fix the
+// address and press Enter again. Read-only surface: zero state, EN + ID legs.
+test('OrderVerify Unlock carries focus across the busy repaint (held 404, EN + ID)', async ({
+  page,
+  request,
+}) => {
+  const fx = await warungFixture(request);
+  // Guest order (NO bearer): the bare /orders/<id> URL renders the island.
+  const order = await createOrder(request, fx);
+
+  await page.goto(`/orders/${order.id}`);
+  const emailBox = page.locator('#order-verify-email');
+  await expect(emailBox).toBeVisible({ timeout: 15_000 });
+
+  const hold = holdRoute(
+    page,
+    (u) =>
+      u.pathname === `/api/orders/${order.id}` &&
+      u.searchParams.get('contactEmail') === 'wrong-a11y@example.com',
+  );
+  await emailBox.fill('wrong-a11y@example.com');
+  const unlock = page.getByRole('button', { name: 'Unlock', exact: true });
+  await unlock.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('form button[aria-busy="true"]')).toBeFocused();
+  hold.release(404, { error: { code: 'NOT_FOUND', message: 'Order not found' } });
+  await expect(page.getByTestId('order-verify-failed')).toBeVisible();
+  await expect(unlock).toBeFocused();
+  await expect(emailBox).toHaveValue('wrong-a11y@example.com');
+
+  // ID leg — the localized twin ('Buka') honours the same contract.
+  await page.context().addCookies([
+    { name: 'locale', value: 'id', url: process.env.E2E_WEB_URL || 'http://localhost:3000' },
+  ]);
+  await page.goto(`/orders/${order.id}`);
+  const emailBoxId = page.locator('#order-verify-email');
+  await expect(emailBoxId).toBeVisible({ timeout: 15_000 });
+  const holdId = holdRoute(
+    page,
+    (u) =>
+      u.pathname === `/api/orders/${order.id}` &&
+      u.searchParams.get('contactEmail') === 'salah-a11y@example.com',
+  );
+  await emailBoxId.fill('salah-a11y@example.com');
+  const buka = page.getByRole('button', { name: 'Buka', exact: true });
+  await buka.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('form button[aria-busy="true"]')).toBeFocused();
+  holdId.release(404, { error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan' } });
+  await expect(page.getByTestId('order-verify-failed')).toBeVisible();
+  await expect(buka).toBeFocused();
 });

@@ -89,6 +89,37 @@ function retryAfterSec(body: unknown, fallback: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// held-response harness (session 184) — busy-window determinism
+// ---------------------------------------------------------------------------
+
+/**
+ * Hold every browser request matching the predicate until the test releases
+ * an explicit verdict (fulfilled JSON). Widens a portal action's BUSY window
+ * deterministically, so a `toBeFocused` pin can assert the keyboard place
+ * ACROSS the aria-disabled repaint — the class session 168 caught live on the
+ * driver/kitchen ladders. Routes die with the test's page/context; no cleanup.
+ * ALWAYS release inside the test so no handler is left awaiting forever.
+ */
+export function holdRoute(
+  page: Page,
+  matches: (url: URL) => boolean,
+): { release: (status: number, body: unknown) => void } {
+  let settle: (v: { status: number; body: unknown }) => void = () => {};
+  const verdict = new Promise<{ status: number; body: unknown }>((resolve) => {
+    settle = resolve;
+  });
+  void page.route(matches, async (route) => {
+    const v = await verdict;
+    await route.fulfill({
+      status: v.status,
+      contentType: 'application/json',
+      body: JSON.stringify(v.body),
+    });
+  });
+  return { release: (status, body) => settle({ status, body }) };
+}
+
+// ---------------------------------------------------------------------------
 // API fixtures
 // ---------------------------------------------------------------------------
 

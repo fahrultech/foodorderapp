@@ -25,8 +25,10 @@ import { useTranslations } from 'next-intl';
 
 type FormState = { mode: 'create' } | { mode: 'edit'; item: MenuItem } | null;
 
+// Session 184: aria-disabled styling (see the row buttons) — the busy
+// state never removes the button from the keyboard chain.
 const btnGhost =
-  'rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:cursor-wait disabled:opacity-50';
+  'rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 aria-disabled:cursor-wait aria-disabled:opacity-50';
 
 export default function MenuManagerPage() {
   const t = useTranslations('Portal');
@@ -417,24 +419,29 @@ export default function MenuManagerPage() {
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         onClick={() => void toggleAvailability(m)}
-                        disabled={busyId !== null}
+                        // Session 184: aria-disabled, NOT disabled (the
+                        // session-168 focus-killer pattern — see the driver
+                        // ladder note). Double activation stays blocked by
+                        // the toggleAvailability/remove guards + server CAS.
+                        aria-disabled={busyId !== null || undefined}
                         aria-busy={busyId === m.id}
                         title={m.isAvailable ? t('menuHideTitle') : t('menuShowTitle')}
                         className={
                           m.isAvailable
                             ? btnGhost
-                            : 'rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-50'
+                            : 'rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 aria-disabled:cursor-wait aria-disabled:opacity-50'
                         }
                       >
                         {busyId === m.id ? t('busyEllipsis') : m.isAvailable ? t('menuActionHide') : t('menuActionShow')}
                       </button>
                       <button
                         onClick={() => {
+                          if (busyId) return;
                           setActionError(null);
                           setConfirmDeleteId(null);
                           setForm({ mode: 'edit', item: m });
                         }}
-                        disabled={busyId !== null}
+                        aria-disabled={busyId !== null || undefined}
                         className={btnGhost}
                       >
                         {t('menuActionEdit')}
@@ -443,13 +450,18 @@ export default function MenuManagerPage() {
                         <>
                           <button
                             onClick={() => void remove(m)}
-                            disabled={busyId !== null}
-                            className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:cursor-wait disabled:opacity-50"
+                            aria-disabled={busyId !== null || undefined}
+                            aria-busy={busyId === m.id}
+                            className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
                           >
-                            {t('menuConfirmDelete')}
+                            {busyId === m.id ? t('busyEllipsis') : t('menuConfirmDelete')}
                           </button>
                           <button
-                            onClick={() => setConfirmDeleteId(null)}
+                            onClick={() => {
+                              if (busyId) return;
+                              setConfirmDeleteId(null);
+                            }}
+                            aria-disabled={busyId !== null || undefined}
                             className={btnGhost}
                           >
                             {t('menuKeep')}
@@ -457,9 +469,12 @@ export default function MenuManagerPage() {
                         </>
                       ) : (
                         <button
-                          onClick={() => setConfirmDeleteId(m.id)}
-                          disabled={busyId !== null}
-                          className="rounded-lg px-2 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-50"
+                          onClick={() => {
+                            if (busyId) return;
+                            setConfirmDeleteId(m.id);
+                          }}
+                          aria-disabled={busyId !== null || undefined}
+                          className="rounded-lg px-2 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 aria-disabled:cursor-wait aria-disabled:opacity-50"
                         >
                           {t('menuActionDelete')}
                         </button>
