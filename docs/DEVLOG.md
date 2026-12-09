@@ -4,6 +4,68 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-09 11:43 — Session 185 — Phase 23 #4 closed: the receipt-envelope sweep PART 2 landed — recovered intact from session-185's crash stash (spec-only WIP, verified end-to-end) — the R2 buy-again-plan bearer x proof x rt LADDER CROSS (60 combos per fixture over the OWNED/GUEST rows = 120, every HTTP answer agreeing with the pure OR-ladder oracle, every denial the byte-identical C_404 with an `error`-keys-only envelope and ZERO menu reads — the ladder denies BEFORE the plan is computed, no oracle widening through the body — every 200 byte-identical whichever rung unlocked), the case-flip arms now riding R2 (row rides bearer/proof, rt binds the exact id string and denies pre-read), and the R3 no-guard cross (credentials inert: malformed 400 / unknown 404 / resolved 200 byte-identically in all 8 credential contexts, pinned side-by-side against R4's guard-before-pipe precedence — the same anonymous `nope` id is R3's 400 and R4's 401: the guard inventory IS the wire) — (Test/Phase 23 #4; jest 127 suites / 2039 -> 2050 (+11, focused file 61 -> 72), live-socket in-process harness, drift N/A, no product code touched)
+
+**Built:**
+
+- Recovery first: `git stash pop` of the crash-stashed `session-185 WIP`
+  (docs/PLAN.md handoff), full diff review before trusting it — the tree was
+  exactly one file (`receipt-envelope-sweep.http.spec.ts`, +326/-23):
+  Part 1's `malformed`/`validUnknown` corpora LIFTED to module scope (the
+  Phase 23 #2 discipline — one shape list for both halves, no drift), the
+  buy-again menu read converted from a stub to a `jest.fn` SPY, and two new
+  describe blocks. Helpers, fixtures (GUEST row `userId: null`),
+  `mint`/`seg`/`ROUTES.buyAgain` all pre-existed in HEAD; the new tests
+  reference only defined symbols.
+- **R2 block** — 5 bearer contexts (anon/owner/other/admin/junk-bearer) x
+  3 proof arms x 4 rt arms (valid/expired/foreign/absent) over BOTH fixtures,
+  per combo against `unlockPredicted` — the pure OR-ladder mirroring
+  `findOneForViewer`'s predicate (admin OR owner-bearer-NULL-safe OR exact-
+  normalized typed proof OR rt bound to the EXACT presented id string).
+  Agreement asserted combo-wise via the `attempt()` accumulator; per-fixture
+  anti-vacuity both ways (unlocks > 30, denials > 10; per-fixture arithmetic
+  OWNED 42/18, GUEST 36/24 pinned in-comment, the oracle agreement makes it
+  a theorem not a hope). Plus: the SAME rt READS an owned plan but is tier-
+  denied on the payments list (read != money, session-136 tier survives the
+  ladder cross); plan bytes identical across all four unlocking rungs while
+  OWNED-vs-GUEST bodies differ ONLY by order identity (key sets equal);
+  `normalizeContactEmail` rides the ladder (trim + case-fold unlock,
+  near-miss and whitespace-only -> NULL proof denied); R1/R2 failing combos
+  answer the SAME 404 family byte-identically.
+- **R3 block** — the no-guard public route: all 10 malformed shapes x 8
+  credential contexts -> one 400; 5 shape-valid unknowns x 8 -> one 404
+  (NOT even an admin bearer probes existence through the pipe); both real
+  ids x 8 -> byte-identical 200 (status flow is public BY DESIGN); and the
+  R3-vs-R4 split test pinning that the guard inventory, not the pipe, is
+  what re-orders the answer (400 vs 401 on `nope`, 404 vs 401 on the
+  unknown, 200 vs 401 on junk-bearer-resolved).
+
+**Verified:**
+
+- `npm run build` green; focused spec 72/72 green (was 61 — the 10 new
+  blocks, the ladder-cross loop doubling to 2, +11 net).
+- FULL jest WITH the change: 127 suites / 2050 tests green x2 (the first
+  run printed jest's transient force-exit worker notice — cold-cache run
+  right after `nest build`; the warm rerun shows NONE and every suite
+  passes, so it is not a leak introduced here). Baseline HEAD rerun
+  (spec stashed): 127 / 2039 green — delta +11 tests, ZERO suite-count
+  change, no regression class.
+- Sanitizer scan: 326 added lines, zero U+2026 / asterisk-mask hits;
+  `git diff --check` clean. Drift gate N/A (no entity/migration touched).
+  Live scratch smoke N/A (spec-only increment — the harness IS an in-process
+  real-socket app boot asserting EXISTING behavior; no product code changed
+  and the characterization class went green first-run, matching
+  session-175's sweep doctrine).
+
+**Left for next sessions:**
+
+- Phase 23 #5 (order-again on the GUEST receipt page — the buy-again affordance wired into the bare-URL receipt, cart fold, EN/ID, e2e per rung) is
+  the next roadmap item; its API rungs are now fully pinned by this sweep.
+- The 429-never arms re-baseline if a limiter ever lands on the GET family
+  (unchanged standing note from session 175).
+
+---
+
 ## 2026-12-08 17:58 — Session 184 — Phase 23 #3 closed: the busy-disabled -> aria-disabled conversion is COMPLETE on every named surface (dashboard inbox actions, dashboard menu rows, the cancel composer, OrderVerify Unlock, the MenuItemForm footer + upload rung) — and the new toBeFocused pins earned their keep twice: every leg was proven RED against the old tree first (session-168's "inactive" signature, live), then caught a SECOND, never-seen focus killer — the composer's initial-focus effect shared its key with the Escape listener on an inline-arrow prop, so EVERY parent re-render yanked the keyboard user back into the pick list — (UX/Phase 23 #3; e2e 176 -> 180 green x2 consecutive fresh-seed, timing gate OK, jest 127/2039 UNCHANGED, bundle 12-row re-adopt green local, drift N/A)
 
 **Built:**

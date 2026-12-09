@@ -1544,12 +1544,17 @@ evergreen loops)
   green x2 consecutive fresh-seed + timing gate OK; jest 127/2039 delta 0;
   bundle: uniform +15 shared-CSS class + page-local on three rows, all 12
   re-adopted (CI-clean IN-PATH A/B), local gate green +4..+18.
-- [ ] Test: receipt-family envelope sweep part 2 — session-175's
+- [x] Test: receipt-family envelope sweep part 2 — session-175's
   canonical-envelope doctrine covered GET /orders/:id; extend the live-socket
   class sweep to GET /orders/:id/buy-again-plan (bearer x proof x rt crosses,
   the SAME 404 family, no oracle widening through the plan body) and to the
   PUBLIC next-statuses route (anonymous malformed-uuid vs unknown vs junk —
   the pipe/guard ordering truth pinned for a no-auth route).
+  — CLOSED 2026-12-09 session 185 (crash-stash recovery, verified): R2 60-
+  combo ladder cross per fixture agrees with the pure OR-ladder oracle,
+  denials = byte-identical C_404 + ZERO menu reads, 200s byte-identical
+  across rungs; R3 credentials-inert sweep pinned against R4's guard-before-
+  pipe precedence. jest 127/2039 -> 2050, spec-only, drift N/A.
 - [ ] Product: order-again on the guest receipt — the buy-again-plan API
   already answers on the contactEmail/rt rungs (session 149 ladder) but the
   affordance ships only on the signed-in history page; wire it into the
