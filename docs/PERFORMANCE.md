@@ -789,6 +789,9 @@ other ten rows are untouched. Adopted rows = prior CI-measured + the
 exact per-row measured delta (session-149/159/173 doctrine); the full
 182-test e2e suite ran with the attributes already in the tree. A CI
 re-measure of a few bytes is one documented re-adopt cycle if it lands.
+CONFIRMED GREEN first-try: run 48255908888 — all five jobs (web build, E2E
+182, API jest, PG15+PG16 drift) success; the two re-adopted order rows
+(`165906` / `146400`) held within budget with no second cycle needed.
 
 Session-184 adoption (busy-disabled -> aria-disabled conversion): IN-PATH
 stash/pop A/B measured a UNIFORM +15 B on all TWELVE rows — the new

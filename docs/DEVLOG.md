@@ -78,7 +78,10 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   12 routes within budget (receipt margin +57, orders/my +58, worst-case
   dashboard +44). The PERFORMANCE.md table + a session-186 adoption note are
   in this commit. A CI re-measure of a few bytes is one documented re-adopt
-  cycle if it lands.
+  cycle if it lands. CI CONFIRMED first-try: run 48255908888 — all five jobs
+  green (web build, E2E 182, API jest, PG15+PG16 drift), the two re-adopted
+  order rows came in within budget with the ~44..+58 local-vs-CI band held;
+  no re-adopt cycle needed.
 - Sanitizer scan: 162 added product/spec lines + 16 added PERFORMANCE.md
   lines, zero U+2026 / asterisk-mask / literal-backslash-u hits;
   `git diff --check` clean. Drift gate N/A (no entity/migration touched).
