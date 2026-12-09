@@ -1555,12 +1555,68 @@ evergreen loops)
   denials = byte-identical C_404 + ZERO menu reads, 200s byte-identical
   across rungs; R3 credentials-inert sweep pinned against R4's guard-before-
   pipe precedence. jest 127/2039 -> 2050, spec-only, drift N/A.
-- [ ] Product: order-again on the guest receipt — the buy-again-plan API
+- [x] Product: order-again on the guest receipt — the buy-again-plan API
   already answers on the contactEmail/rt rungs (session 149 ladder) but the
   affordance ships only on the signed-in history page; wire it into the
   verified bare-URL receipt page (cart fold with the plan's line/option
   selections, integer cents preserved), EN/ID, one e2e leg per rung, and the
   /orders/[id] bundle row pre-funded page-local.
+  ✅ 2026-12-09 session 186 (premise ground-truthed: the affordance HAS
+  shipped on the receipt since 107/127 and the bearer/proof rungs were
+  already pinned by zz-order-again — the REAL gap was the rt capability
+  never reaching getBuyAgainPlan, so a magic-link guest on an email-less
+  order fell to the client ladder and lost the server drift/clamp reports).
+  OrderAgainButton gained the optional receiptToken prop (threaded into the
+  plan call; client method untouched — the option existed since 149),
+  ReceiptBody forwards the page's ?rt=. Two new e2e legs (EN drift +
+  option-fold at current cents, ID chrome), each proven RED against the
+  pre-fix tree first; wire pins: plan request carries rt= and never a
+  fabricated contactEmail=. e2e 180 -> 182 green x2 fresh-seed, timing gate
+  OK; jest 127/2050 delta 0 (API untouched); bundle CI-clean IN-PATH A/B:
+  ten rows byte-identical, /orders/[id] +21 and /orders/my +20 page-local,
+  both adopted (165906 / 146400), local gate +44..+58 on all 12; drift N/A.
+
+## Phase 24 — Receipt claim depth, guest-arm buy-again leg & busy-disabled
+wrap (opened 2026-12-09, Phase 23 exhausted; from the Product / Test / UX /
+Perf / Ops evergreen loops)
+
+- [ ] Product: claim-a-receipt upgrade — a magic-link guest who opens
+  `/orders/[id]?rt=` (or verifies by email) gets a "save this order" rung:
+  register with that same email and the new account adopts the order
+  (history + favorites parity with the bearer ladder). Scope: ONE new
+  authenticated-after-creation endpoint or a guarded userId backfill in the
+  register flow, receipt-ladder proof REQUIRED (rt or exact contactEmail —
+  the canonical 404 family applies), status-audit entry, EN/ID copy, e2e
+  happy + denial legs, migration only if the backfill needs a helper column.
+- [ ] Test: fold the buy-again plan into the k6 GUEST read arm as a fourth
+  leg (browse -> receipt -> next-statuses -> payments exist today, budgets
+  1/1/1 since session 183): mint the rt capability per iteration via the
+  session-181 dialect (references/k6-guest-arm.md — byte-identity idiom,
+  MARK-window traps), add the analyzer rule (guest_plan_reads>0, exact
+  request arithmetic) without touching any existing verdict pin, and prove
+  the 1.00 stmt/req budget in a live MARK window.
+- [ ] UX: finish the busy-disabled -> aria-disabled conversion APP-WIDE —
+  the two sites still on native `disabled` while busy from session 184's
+  inventory: the `/orders/my` per-card buttons (`disabled={busyId===order.id}`)
+  and the addresses row buttons. Same recipe (aria-disabled + aria-busy
+  anchor + handler guard), toBeFocused pins across the repaint EN/ID, watch
+  the session-184 mount-choreography effect-split class; IN-PATH A/B with
+  the uniform-class pre-fund (session 184 caught +15 on ALL twelve rows from
+  new `aria-disabled:` tailwind combos — measure before adopting).
+- [ ] Perf: `/orders/[id]` is the heaviest budgeted route (165906 B adopted)
+  — audit its first-load chunk list via the `bundle-chain` per-file listing
+  and code-split the islands that don't need to hydrate at first paint
+  (candidates: RateOrderCard, CancelReasonShown — OrderRouteMapView is
+  already dynamic); every split must keep the SSR HTML DOM pins green (the
+  receipt DOM every spec walks is server-rendered regardless) and earn a
+  real row reduction in the in-path A/B, honest verdict otherwise.
+- [ ] Ops: payment gateway seam — extract the mock gateway's intent/capture/
+  refund behavior behind ONE `PaymentGateway` interface selected by config
+  (behavior-preserving: response envelopes, payment rows and the k6 write
+  ladder must measure byte-identical; no external SDK), pinning the seam
+  with unit specs + the existing http harnesses so a real adapter (Stripe/
+  Xendit) lands as a new implementation, not a surgery. Closes the Phase 5
+  seed item's first, verifiable slice.
 
 ## Completed
 

@@ -4,6 +4,99 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-09 15:27 — Session 186 — Phase 23 #5 closed: order-again now rides the rt MAGIC-LINK rung on the bare-URL GUEST receipt — the affordance already shipped for bearer + contactEmail proofs (session 107/127/149), but the `?rt=` capability the receipt was opened with NEVER reached `getBuyAgainPlan`, so an email-less owned order viewed by an anonymous magic-link guest silently fell back to the client ladder and lost the SERVER rung (price-drift report, stock clamps). `OrderAgainButton` gained an optional `receiptToken` prop threaded into the plan call (the client method's `receiptToken` option existed since session 149, zero lib/api change) and `ReceiptBody` forwards the page's `?rt=` to the block-variant mount (the offline RESTORE passes none — the cache stores no capability). Two new e2e legs in zz-buy-again-plan prove the rung end-to-end in a REAL anonymous browser: the plan request carries `rt=<token>` and NO `contactEmail=`, the drift panel appears (server-rung proof — the client ladder never reports drift), the frozen option selection folds at CURRENT integer cents (2x Nasi + Extra egg at the raised 1950 base -> $21.50 each), and the ID locale renders 'Pesan lagi' on the same rung — (Product/Phase 23 #5; every leg proven RED against the pre-wiring tree first, then green; web build OK, e2e 180 -> 182 green x2 consecutive fresh-seed, timing gate OK, jest 127/2050 UNCHANGED (API source untouched), bundle 2-row page-local re-adopt green local, drift N/A)
+
+**Built:**
+
+- `apps/web/components/OrderAgainButton.tsx` — new optional
+  `receiptToken?: string` prop; when present it is passed to
+  `api.getBuyAgainPlan(order.id, { accessToken, contactEmail, receiptToken })`
+  so the capability that unlocked the receipt IS the proof on the plan read.
+  History pills / cached-restore mounts pass nothing (undefined) — zero
+  behavior change there. The `contactEmail: order.contactEmail ?? undefined`
+  arm stays: an email-less order simply omits it, and the rt rung alone
+  unlocks (verified live).
+- `apps/web/components/ReceiptBody.tsx` — forwards the existing
+  `receiptToken` prop (already plumbed page -> ReceiptBody for PaymentPanel)
+  to the block-variant `OrderAgainButton` on completed/cancelled receipts.
+- `e2e/tests/zz-buy-again-plan.spec.ts` +2 tests (rung 5 of the spec):
+  EN drift leg creates an OWNED, EMAIL-LESS order over the API (2x Nasi +
+  Extra egg, no `contactEmail` field on the wire at all), self-cancels it,
+  bumps the live base price +$1.50 (restored in finally, test-1 contract),
+  mints `rt = issueReceiptToken(order.id)` from the product's compiled signer,
+  and opens `/orders/{id}?rt=` in an anonymous browser. Pins: h1 shows the
+  code (rt view rung), the plan request URL contains `rt=` and NOT
+  `contactEmail=`, the drift row reads exactly
+  'Nasi Goreng Spesial: +$1.50 since you ordered', no auto-route (the report
+  keeps the shopper), continue routes to Warung, and /cart holds TWO units
+  of one line at '$21.50 each' with 'Add-ons: Extra egg' (the frozen option
+  selection riding CURRENT cents, not the snapshot). ID leg repeats the
+  clean-plan rung (1x Nasi, no mutation) under the locale cookie and pins
+  'Pesan lagi' + the rt query + auto-route.
+
+**Verified:**
+
+- RED-then-GREEN per leg (session-184 discipline): both legs run against the
+  stashed (pre-fix) product tree FIRST. Both failed on the same first
+  assertion — `expect(req.url()).toContain(rt=...)` — receiving the bare
+  `/orders/{id}/buy-again-plan` (the capability never reached the call; the
+  ID leg's failure was printed explicitly, the EN leg produced its failed
+  screenshot the same run). That IS the bug: pre-fix an anonymous email-less
+  guest sent no proof, got the canonical 404, and the button fell back to the
+  client ladder (no drift row, no clamp). After popping the fix + rebuild,
+  both legs green (rt query present AND the drift panel renders).
+- `apps/web npm run build` green with the change.
+- FULL e2e suite: 182/182 green x2 consecutive (each preceded by
+  `npm run seed`), results.json stats 182 expected / 0 unexpected, fixture
+  timing gate OK on the first run (34 labels). The two new legs run inside
+  the serial tail after zz-cancel-reason, mutating only their own orders +
+  a restored price.
+- API jest: 127 suites / 2050 tests — UNCHANGED vs session 185 (no API
+  source touched; apps/api build green). Two full runs green: the first
+  (613s, cold cache after `nest build`) and a warm rerun (389s) both
+  127/127 suites / 2050/2050 tests, exit 0. A third warm run started later
+  took 997s against a rising host load (15-min load avg ~6, source not
+  attributable to this session — no session servers were up) and produced
+  the DOCUMENTED contention class: 5 timeout failures in exactly the two
+  timing-sensitive suites (order-create-sweep, restaurant-metrics-http);
+  both suites then passed SOLO immediately after (26/26 in 14s, load
+  falling) — the skill's recorded contention signature, not a regression
+  (this increment touches zero API files; git diff: two apps/web components
+  + an e2e spec + docs). All three full runs printed the transient
+  force-exit worker NOTICE (session-185 class — rerun warm before treating
+  as a leak: here it rides every run regardless of pass/fail; zero failures
+  in the two green runs, teardown class stands as a background fact).
+- Bundle budget: CI-clean IN-PATH stash/pop A/B (`.env.local` moved aside,
+  cold build both arms) measured BYTE-IDENTICAL sums on ten routes and
+  page-local ONLY on the two order routes: `/orders/[id]` +21 B (ReceiptBody
+  forward + the prop thread) and `/orders/my` +20 B (the same OrderAgainButton
+  chunk is imported by the history pills). No new message keys, no new CSS
+  utility combos, no lib/api runtime change (the client `receiptToken` opt
+  pre-existed session 149) — so NO uniform class. Adopted rows = prior
+  CI-measured + the exact per-row delta (165906 / 146400, session-149/159/173
+  doctrine); a fresh with-change rebuild + `check-bundle-budget` reports all
+  12 routes within budget (receipt margin +57, orders/my +58, worst-case
+  dashboard +44). The PERFORMANCE.md table + a session-186 adoption note are
+  in this commit. A CI re-measure of a few bytes is one documented re-adopt
+  cycle if it lands.
+- Sanitizer scan: 162 added product/spec lines + 16 added PERFORMANCE.md
+  lines, zero U+2026 / asterisk-mask / literal-backslash-u hits;
+  `git diff --check` clean. Drift gate N/A (no entity/migration touched).
+
+**Left for next sessions:**
+
+- Phase 23 is now EXHAUSTED (all 5 items closed) — Phase 24 opened from the
+  evergreen loops (guest-receipt order-again follow-ups: server-side cart
+  merge for signed-in magic-link users, a plan-body drift summary line on the
+  history pill for consistency, and the receipt-route ETA/bundle polish).
+- The buy-again server rung could ALSO ride the bearer proof for a
+  signed-in-but-email-less owner opening a bare receipt; today the OrderVerify
+  island re-enters with `?email=` only when the order HAS a stored email, so
+  such an owner falls to the rt rung or the client ladder. A future product
+  pass could pass the bearer token through the same plan call.
+
+---
+
 ## 2026-12-09 11:43 — Session 185 — Phase 23 #4 closed: the receipt-envelope sweep PART 2 landed — recovered intact from session-185's crash stash (spec-only WIP, verified end-to-end) — the R2 buy-again-plan bearer x proof x rt LADDER CROSS (60 combos per fixture over the OWNED/GUEST rows = 120, every HTTP answer agreeing with the pure OR-ladder oracle, every denial the byte-identical C_404 with an `error`-keys-only envelope and ZERO menu reads — the ladder denies BEFORE the plan is computed, no oracle widening through the body — every 200 byte-identical whichever rung unlocked), the case-flip arms now riding R2 (row rides bearer/proof, rt binds the exact id string and denies pre-read), and the R3 no-guard cross (credentials inert: malformed 400 / unknown 404 / resolved 200 byte-identically in all 8 credential contexts, pinned side-by-side against R4's guard-before-pipe precedence — the same anonymous `nope` id is R3's 400 and R4's 401: the guard inventory IS the wire) — (Test/Phase 23 #4; jest 127 suites / 2039 -> 2050 (+11, focused file 61 -> 72), live-socket in-process harness, drift N/A, no product code touched)
 
 **Built:**

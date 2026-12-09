@@ -773,8 +773,22 @@ down onto the baseline (session-159 doctrine).
 | `/cart` | 139818 |
 | `/checkout` | 142851 |
 | `/map` | 137520 |
-| `/orders/[id]` | 165885 |
-| `/orders/my` | 146380 |
+| `/orders/[id]` | 165906 |
+| `/orders/my` | 146400 |
+
+Session-186 adoption (magic-link buy-again rung): IN-PATH stash/pop A/B
+(CI-clean: .env.local moved aside, cold build both arms) measured
+BYTE-IDENTICAL sums on ten rows and page-local ONLY on the two order
+routes: `/orders/[id]` +21 (ReceiptBody forwards the `?rt=` capability to
+the OrderAgainButton mount + the prop threads into the plan call) and
+`/orders/my` +20 (the same OrderAgainButton chunk is imported by the
+history pills). No new message keys, no new CSS utility combos, no shared
+lib/api change (the client method's `receiptToken` opt has existed since
+session 149) — so the session-132 uniform class does NOT apply and the
+other ten rows are untouched. Adopted rows = prior CI-measured + the
+exact per-row measured delta (session-149/159/173 doctrine); the full
+182-test e2e suite ran with the attributes already in the tree. A CI
+re-measure of a few bytes is one documented re-adopt cycle if it lands.
 
 Session-184 adoption (busy-disabled -> aria-disabled conversion): IN-PATH
 stash/pop A/B measured a UNIFORM +15 B on all TWELVE rows — the new
