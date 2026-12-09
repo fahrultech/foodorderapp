@@ -544,6 +544,21 @@ export function guestReadPaths(orderId, contactEmail, rt) {
 }
 
 /**
+ * Phase 24 #2 — the FOURTH guest leg: the buy-again plan read on the rt
+ * rung, the OrderAgain island's server ladder (session 149) opened with NO
+ * bearer. Kept OUT of the guestReadPaths triple on purpose: the session
+ * 181/182/183 pins (ordered triple, guest_reads == 3 x iterations) stay
+ * byte-identical, and the plan rides its own guest_plan_reads counter and
+ * its own budget line. The rt token rides verbatim (URL-safe by
+ * construction); the contract test pins the route template against
+ * orders.controller.ts, so a route move reds the selftest instead of
+ * silently 404-ing the leg at run time.
+ */
+export function guestPlanPath(orderId, rt) {
+  return `/orders/${orderId}/buy-again-plan?rt=${rt}`;
+}
+
+/**
  * Pure: the receipt body unlocked by a guest rung — id echo (the rung read
  * THIS row), still `pending` (the arm never touches statuses), and the
  * total an integer-cents value.

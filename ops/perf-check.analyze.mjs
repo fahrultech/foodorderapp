@@ -34,9 +34,12 @@
 // verdict pin stays byte-identical) judges the ladder's counters
 // (orders_placed, payments_captured). --arm guest judges the GUEST READ
 // arm's shape instead: guest_reads must equal 3 x iterations (every read
-// leg passed its body contract), and http_reqs must equal the EXACT run
-// arithmetic iters*3 + 2 bootstrap + 3*fixtures setup calls (the fixture
-// count can never silently drift from what the rig will cross-check).
+// leg passed its body contract) and guest_plan_reads must equal exactly
+// 1 x iterations (the Phase 24 #2 buy-again plan leg rides its own counter,
+// so the session-182 3x pin keeps its exact meaning), and http_reqs must
+// equal the EXACT run arithmetic iters*4 + 2 bootstrap + 3*fixtures setup
+// calls (the fixture count can never silently drift from what the rig will
+// cross-check).
 'use strict';
 
 const DEFAULTS = Object.freeze({
@@ -124,15 +127,16 @@ export function analyzeSummary(summary, opts = {}) {
   if (arm === 'guest') {
     facts.arm = 'guest';
     facts.guestReads = num(metric(summary, 'guest_reads')?.count) ?? 0;
+    facts.guestPlanReads = num(metric(summary, 'guest_plan_reads')?.count) ?? 0;
     facts.fixtures = guestFixtures;
-    facts.expectedRequests = iters === null ? null : iters * 3 + 2 + 3 * guestFixtures;
+    facts.expectedRequests = iters === null ? null : iters * 4 + 2 + 3 * guestFixtures;
   }
 
   // ---- run-level classification from the k6 exit code -------------------
   if (k6Rc === 99) {
     reasons.push(
       arm === 'guest'
-        ? 'k6 internal thresholds crossed (exit 99) — one of: http_req_failed rate<0.01 / p95<500 / p99<1000 / checks rate>0.99 / guest_reads count>0 / zero-429'
+        ? 'k6 internal thresholds crossed (exit 99) — one of: http_req_failed rate<0.01 / p95<500 / p99<1000 / checks rate>0.99 / guest_reads count>0 / guest_plan_reads count>0 / zero-429'
         : 'k6 internal thresholds crossed (exit 99) — one of: http_req_failed rate<0.01 / p95<500 / checks rate>0.99 / orders>0 / zero-429',
     );
   } else if (k6Rc !== null && k6Rc !== 0) {
@@ -165,11 +169,13 @@ export function analyzeSummary(summary, opts = {}) {
     reasons.push(`rate_limited_429s ${throttled} > 0 — the limiter shaped this run (boot-rate knobs drifted?)`);
   }
   if (arm === 'guest') {
-    // The guest arm READS ONLY: an iteration that completed all three legs
-    // with bodies passing their contract contributes exactly 3 guest_reads,
-    // and the WHOLE run is exact arithmetic (3 reads/iter + 2 bootstrap +
-    // 3 setup writes per fixture). Anything else means the arm measured
-    // something other than what docs/PERFORMANCE.md records for it.
+    // The guest arm READS ONLY: an iteration that completed all three ladder
+    // legs with bodies passing their contract contributes exactly 3
+    // guest_reads, plus exactly 1 guest_plan_reads from the Phase 24 #2
+    // buy-again leg (own counter — the 3x pin keeps its meaning), and the
+    // WHOLE run is exact arithmetic (4 reads/iter + 2 bootstrap + 3 setup
+    // writes per fixture). Anything else means the arm measured something
+    // other than what docs/PERFORMANCE.md records for it.
     if (facts.guestReads === 0) {
       reasons.push('guest_reads count is 0 — the guest arm never completed a read leg');
     } else if (facts.guestReads !== iters * 3) {
@@ -177,9 +183,16 @@ export function analyzeSummary(summary, opts = {}) {
         `guest_reads ${facts.guestReads} != 3 x iterations ${iters} — some read legs failed their body contract`,
       );
     }
+    if (facts.guestPlanReads === 0) {
+      reasons.push('guest_plan_reads count is 0 — the buy-again plan leg never completed');
+    } else if (facts.guestPlanReads !== iters) {
+      reasons.push(
+        `guest_plan_reads ${facts.guestPlanReads} != 1 x iterations ${iters} — some plan legs failed their body contract`,
+      );
+    }
     if (reqs !== facts.expectedRequests) {
       reasons.push(
-        `http_reqs ${reqs} != ${facts.expectedRequests} (iterations ${iters} x 3 legs + 2 bootstrap + 3 x ${guestFixtures} setup fixtures) — the guest arm's request arithmetic drifted`,
+        `http_reqs ${reqs} != ${facts.expectedRequests} (iterations ${iters} x 4 legs + 2 bootstrap + 3 x ${guestFixtures} setup fixtures) — the guest arm's request arithmetic drifted`,
       );
     }
   } else {

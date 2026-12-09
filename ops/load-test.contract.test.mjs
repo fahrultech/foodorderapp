@@ -15,6 +15,7 @@ import {
   guestFixtureCount,
   guestFixtureIdentity,
   guestPaymentListOk,
+  guestPlanPath,
   guestProfile,
   guestReadPaths,
   guestReceiptOk,
@@ -501,6 +502,25 @@ for (const p of triple) {
   assert.ok(!p.includes('/my/'), `guest legs never ride the bearer history route: ${p}`);
 }
 
+// Phase 24 #2 — the FOURTH guest leg: plan on the rt rung, the sibling of
+// the triple (guestReadPaths stays an ordered triple so the guest_reads 3x
+// analyzer pin keeps its exact meaning). The route template is source-drift
+// guarded against orders.controller.ts: a route move must red this selftest,
+// never silently 404 the leg at run time.
+assert.equal(
+  guestPlanPath(RT_UUID, rtLeg),
+  `/orders/${RT_UUID}/buy-again-plan?rt=${rtLeg}`,
+  'the plan leg is the buy-again route on the rt capability',
+);
+assert.equal(guestPlanPath(RT_UUID, rtLeg), guestPlanPath(RT_UUID, rtLeg), 'plan path is byte-stable');
+assert.equal((guestPlanPath(RT_UUID, rtLeg).match(/\?/g) || []).length, 1, 'exactly one query string');
+assert.ok(!guestPlanPath(RT_UUID, rtLeg).includes('/my/'), 'the plan leg never rides a bearer route');
+const ordersCtlSrc = readFileSync(join(here, '../apps/api/src/orders/orders.controller.ts'), 'utf8');
+assert.ok(
+  ordersCtlSrc.includes("@Get(':id/buy-again-plan')"),
+  'buy-again-plan route template moved — update guestPlanPath AND this guard together',
+);
+
 // guestReceiptOk: id echo + fresh pending + integer cents. Every negative is
 // a rung that unlocked the WRONG row or a fixture the arm mutated.
 const fxOrder = { id: RT_UUID, status: 'pending', totalCents: 4600 };
@@ -556,8 +576,15 @@ assert.throws(() => guestProfile('unknown'), /profile/i);
 // only (no JWT secret literal, no inlined value).
 const guestSrc = readFileSync(join(here, 'load-test-guest.js'), 'utf8');
 assert.ok(!guestSrc.includes('Bearer'), 'the guest arm must stay token-free end to end');
-assert.ok(guestSrc.includes("guestReadPaths"), 'the profile must build URLs from the lib');
+assert.ok(guestSrc.includes('guestReadPaths'), 'the profile must build URLs from the lib');
+assert.ok(guestSrc.includes('guestPlanPath'), 'the plan leg URL must ride the pinned lib helper');
 assert.ok(guestSrc.includes('mintReceiptToken'), 'the profile must mint via the pinned lib helper');
+// Phase 24 #2 design rule: the plan leg counts into its OWN counter — a
+// fold into guest_reads would silently re-baseline the session-182 3x pin.
+assert.ok(
+  /planReads\.add\(1\)/.test(guestSrc) && !/guestReads\.add\(1\);\s*\n\s*sleep/.test(guestSrc),
+  'the plan leg must add to guest_plan_reads, never to guest_reads',
+);
 assert.ok(!/JWT[_]?SECRET\s*=\s*[^$\s]/.test(guestSrc), 'no JWT secret literal may ever land on disk in the arm');
 assert.ok(guestSrc.includes('__ENV.RT_KEY'), 'the secret arrives via RT_KEY, resolved by the rig at runtime');
 

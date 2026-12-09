@@ -13,8 +13,12 @@
 // client-side with the SAME algorithm the product runs (receipt-access.ts;
 // the ops contract test pins byte-identity across the k6 and Node crypto
 // dialects, and a source-drift guard pins the HMAC purpose literal). The
-// iteration is then PURE READ: exactly the three guest legs from
-// guestReadPaths — zero bearer, zero writes.
+// iteration is then PURE READ: the three guestReadPaths legs (counted by
+// guest_reads, budgets 1/1/1 since session 183) PLUS the Phase 24 #2
+// buy-again plan leg counted by its OWN guest_plan_reads counter — the
+// plan token is minted FRESH every iteration (same pinned dialect), so
+// every plan read doubles as a live cross-implementation verify, not just
+// the four setup tokens. Zero bearer, zero writes end to end.
 //
 // Contracts (write-ladder doctrine, every violation loud):
 //  - ZERO 429s abort the run and name the bucket. Setup pays via the
@@ -23,9 +27,12 @@
 //    recipe: RATE_MAX covers both).
 //  - Every read leg is a 200 with the rungs' exact body contract (id echo
 //    + pending + integer cents on the receipts; EXACTLY the one succeeded
-//    payment row on the list) and is NOT cache-marked: /api/orders/...
-//    never enters cacheTargetOf, so a public max-age here means the
-//    whitelist silently grew and the arm would measure the store, not SQL.
+//    payment row on the list; the buyAgainPlanOk shape on the plan — id
+//    echo, lines + skipped covering exactly the fixture's ordered lines,
+//    integer cents, drift == planned - snapshot) and is NOT cache-marked:
+//    /api/orders/... never enters cacheTargetOf, so a public max-age here
+//    means the whitelist silently grew and the arm would measure the
+//    store, not SQL.
 //  - The run reads NOTHING that a guest-shaped client wouldn't have:
 //    no admin reads, no bearer probes, no status flips (fixtures stay
 //    pending; the payment rows stay the setup's exactly-once result).
@@ -45,9 +52,11 @@ import { Trend } from 'k6/metrics';
 import {
   RECEIPT_TOKEN_TTL_SEC,
   base64UrlFromBase64,
+  buyAgainPlanOk,
   guestFixtureCount,
   guestFixtureIdentity,
   guestPaymentListOk,
+  guestPlanPath,
   guestProfile,
   guestReadPaths,
   guestReceiptOk,
@@ -73,17 +82,23 @@ const k6ReceiptIo = {
 };
 
 const guestReads = new Counter('guest_reads');
+const planReads = new Counter('guest_plan_reads');
 const throttled = new Counter('rate_limited_429s');
-// Per-leg latency trends (session 108 method): the three guest rungs are
+// Per-leg latency trends (session 108 method): the guest rungs are
 // different handlers of the same routes — never smear them into one column.
 export const receipt_email_ms = new Trend('receipt_email_ms', true);
 export const receipt_rt_ms = new Trend('receipt_rt_ms', true);
 export const payments_rt_ms = new Trend('payments_rt_ms', true);
+// Phase 24 #2: the buy-again plan leg is its own handler (order + menu IN
+// + option-groups JOIN) — a separate trend so its cost is never smeared
+// into the 1.00 rungs it sits beside.
+export const plan_rt_ms = new Trend('plan_rt_ms', true);
 
 export const options = {
   scenarios: guestProfile(profile),
   thresholds: Object.assign({}, thresholds, {
     guest_reads: ['count>0'],
+    guest_plan_reads: ['count>0'],
     rate_limited_429s: ['count==0'],
   }),
   discardResponseBodies: false,
@@ -110,7 +125,7 @@ function guardThrottle(res, leg) {
   );
 }
 
-/** The three guest routes never enter cacheTargetOf — a public max-age lies. */
+/** The four guest routes never enter cacheTargetOf — a public max-age lies. */
 const notCacheMarked = (res) =>
   !/^public, max-age=\d+$/.test(String(res.headers['Cache-Control'] || ''));
 
@@ -196,6 +211,11 @@ export function setup() {
       rt,
       paymentId: payment.id,
       totalCents: order.totalCents,
+      // Phase 24 #2: the plan leg's coverage contract needs the EXACT count
+      // of ordered lines this fixture created (the guest cart is pure
+      // single-choice lines, no option deltas — same plan.lines the order
+      // was priced from, session 174's write-arm twin records the length).
+      orderedLines: plan.lines.length,
     });
   }
   if (!fixtures.length) exec.test.abort('zero guest fixtures — nothing to read');
@@ -258,6 +278,31 @@ export default function guestReadsLadder(data) {
     })
   ) {
     guestReads.add(1);
+  }
+
+  // 4. the buy-again plan read on the rt rung (Phase 24 #2) — the OrderAgain
+  //    island's server revalidation walked as a pure guest. The capability
+  //    is minted FRESH this iteration (session-181 dialect, pinned
+  //    byte-identical to the product signer by the contract test), so every
+  //    plan read doubles as a live cross-implementation verify. Body
+  //    contract (buyAgainPlanOk): id echo, lines + skipped covering exactly
+  //    this fixture's ordered rows, integer cents, drift == planned minus
+  //    snapshot. Counted SEPARATELY from guest_reads so the session-182
+  //    3x-iters pin keeps its exact meaning.
+  const planRt = mintReceiptToken(fx.orderId, rtKey, RECEIPT_TOKEN_TTL_SEC, k6ReceiptIo);
+  const planRes = http.get(`${baseUrl}${guestPlanPath(fx.orderId, planRt)}`, {
+    tags: { endpoint: 'guest-buy-again-plan' },
+  });
+  guardThrottle(planRes, 'guest-buy-again-plan');
+  plan_rt_ms.add(planRes.timings.duration);
+  if (
+    check(planRes, {
+      'guest buy-again plan 200 via rt rung': (res) =>
+        res.status === 200 && buyAgainPlanOk(res.json(), fx.orderId, fx.orderedLines),
+      'guest buy-again plan is NOT cache-marked': notCacheMarked,
+    })
+  ) {
+    planReads.add(1);
   }
 
   sleep(1);

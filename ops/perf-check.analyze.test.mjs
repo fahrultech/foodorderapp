@@ -204,27 +204,32 @@ test('CLI exits 2 on a garbage knob value (rig-broken input)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// GUEST ARM (session 182, Phase 23 #1): the guest read arm folded into the
-// scheduled gate. Summary shape mirrors ops/load-test-guest.js's REAL
-// smoke-arm export (session 181 measured: 30 iters / 104 reqs = 30x3+14 /
-// guest_reads 90): every iteration rides exactly three read legs and
-// passes two checks each, plus the 2 bootstrap + 3-per-fixture setup calls.
+// GUEST ARM (session 182, Phase 23 #1; Phase 24 #2 folded the buy-again plan
+// leg in as a FOURTH read on its own guest_plan_reads counter). The guest
+// read arm folded into the scheduled gate. Summary shape mirrors
+// ops/load-test-guest.js's REAL smoke-arm export (session 181 measured the
+// 3-leg shape: 30 iters / 104 reqs / guest_reads 90; the 4-leg shape:
+// 30 iters / 134 reqs = 30x4+14 / guest_reads 90 / guest_plan_reads 30):
+// every iteration rides exactly three ladder read legs plus the plan leg,
+// two checks each, plus the 2 bootstrap + 3-per-fixture setup calls.
 // ---------------------------------------------------------------------------
 
-/** Session-181 smoke-arm guest shape: 30 iters, fixtures 4, clean. */
+/** Post-Phase-24 smoke-arm guest shape: 30 iters, fixtures 4, clean. */
 function healthyGuestSummary(iters = 30, fixtures = 4, overrides = {}) {
   return {
     metrics: {
       iterations: { count: iters, rate: 1.0 },
-      http_reqs: { count: iters * 3 + 2 + 3 * fixtures, rate: 3.3 },
+      http_reqs: { count: iters * 4 + 2 + 3 * fixtures, rate: 3.3 },
       http_req_duration: { avg: 6.1, med: 5.2, min: 1.1, max: 44.0, 'p(90)': 9.4, 'p(95)': 12.8 },
-      http_req_failed: { passes: iters * 3 + 2 + 3 * fixtures, fails: 0, value: 0 },
-      checks: { passes: 1 + iters * 6, fails: 0, value: 1 },
+      http_req_failed: { passes: iters * 4 + 2 + 3 * fixtures, fails: 0, value: 0 },
+      checks: { passes: 1 + iters * 8, fails: 0, value: 1 },
       guest_reads: { count: iters * 3, rate: 3.0 },
+      guest_plan_reads: { count: iters, rate: 1.0 },
       rate_limited_429s: { count: 0, rate: 0 },
       receipt_email_ms: { avg: 6.0, 'p(95)': 11.2 },
       receipt_rt_ms: { avg: 6.2, 'p(95)': 12.0 },
       payments_rt_ms: { avg: 7.1, 'p(95)': 14.4 },
+      plan_rt_ms: { avg: 8.4, 'p(95)': 16.1 },
       ...overrides,
     },
   };
@@ -234,8 +239,9 @@ test('guest arm: healthy summary is green and exposes guest facts', () => {
   const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 0, arm: 'guest' });
   assert.equal(r.verdict, 'green', JSON.stringify(r.reasons));
   assert.equal(r.facts.guestReads, 90);
+  assert.equal(r.facts.guestPlanReads, 30);
   assert.equal(r.facts.fixtures, 4);
-  assert.equal(r.facts.expectedRequests, 104);
+  assert.equal(r.facts.expectedRequests, 134);
 });
 
 test('guest arm: the write-ladder counters are NOT required (absent orders_placed is fine)', () => {
@@ -278,7 +284,7 @@ test('guest arm: guest_reads 89 of 90 — a leg failed its body contract', () =>
   const r = analyzeSummary(
     healthyGuestSummary(30, 4, {
       guest_reads: { count: 89, rate: 2.97 },
-      checks: { passes: 179, fails: 2, value: 0.989 },
+      checks: { passes: 239, fails: 2, value: 0.9917 },
     }),
     { k6Rc: 0, arm: 'guest' },
   );
@@ -286,23 +292,61 @@ test('guest arm: guest_reads 89 of 90 — a leg failed its body contract', () =>
   assert.match(r.reasons.join(' '), /guest_reads 89 != 3 x iterations 30/);
 });
 
-test('guest arm: request arithmetic pins the FIXTURE count (104 vs fixtures 3 expects 101)', () => {
+test('guest arm: guest_plan_reads 0 (or absent counter) is a regression', () => {
+  const zero = analyzeSummary(
+    healthyGuestSummary(30, 4, { guest_plan_reads: { count: 0, rate: 0 } }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  assert.equal(zero.verdict, 'regression');
+  assert.match(zero.reasons.join(' '), /guest_plan_reads count is 0/);
+  const stripped = healthyGuestSummary();
+  delete stripped.metrics.guest_plan_reads;
+  const absent = analyzeSummary(stripped, { k6Rc: 0, arm: 'guest' });
+  assert.equal(absent.verdict, 'regression');
+  assert.match(absent.reasons.join(' '), /guest_plan_reads count is 0/);
+});
+
+test('guest arm: guest_plan_reads 29 of 30 — the plan leg failed its body contract', () => {
+  const r = analyzeSummary(
+    healthyGuestSummary(30, 4, {
+      guest_plan_reads: { count: 29, rate: 0.97 },
+      checks: { passes: 239, fails: 2, value: 0.9917 },
+    }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /guest_plan_reads 29 != 1 x iterations 30/);
+});
+
+test('guest arm: the 3x guest_reads pin SURVIVES the 4-leg fold (plan rides its own counter)', () => {
+  // The Phase 24 #2 design rule: folding the plan leg must NOT re-baseline
+  // guest_reads to 4x — a summary that counts the plan inside guest_reads
+  // (120) is exactly the shape-drift the separate counter exists to catch.
+  const r = analyzeSummary(
+    healthyGuestSummary(30, 4, { guest_reads: { count: 120, rate: 4.0 } }),
+    { k6Rc: 0, arm: 'guest' },
+  );
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /guest_reads 120 != 3 x iterations 30/);
+});
+
+test('guest arm: request arithmetic pins the FIXTURE count (134 vs fixtures 3 expects 131)', () => {
   const r = analyzeSummary(healthyGuestSummary(30, 4), {
     k6Rc: 0,
     arm: 'guest',
     guestFixtures: 3,
   });
   assert.equal(r.verdict, 'regression');
-  assert.match(r.reasons.join(' '), /http_reqs 104 != 101 \(iterations 30 x 3 legs \+ 2 bootstrap \+ 3 x 3 setup fixtures\)/);
+  assert.match(r.reasons.join(' '), /http_reqs 134 != 131 \(iterations 30 x 4 legs \+ 2 bootstrap \+ 3 x 3 setup fixtures\)/);
 });
 
 test('guest arm: one extra request (a leg shape drift) fires the arithmetic rule', () => {
   const r = analyzeSummary(
-    healthyGuestSummary(30, 4, { http_reqs: { count: 105, rate: 3.4 } }),
+    healthyGuestSummary(30, 4, { http_reqs: { count: 135, rate: 3.4 } }),
     { k6Rc: 0, arm: 'guest' },
   );
   assert.equal(r.verdict, 'regression');
-  assert.match(r.reasons.join(' '), /http_reqs 105 != 104/);
+  assert.match(r.reasons.join(' '), /http_reqs 135 != 134/);
 });
 
 test('guest arm: p95 ceiling and 429 rules are SHARED with the write arm', () => {
@@ -330,6 +374,7 @@ test('guest arm: exit 99 names the GUEST threshold set', () => {
   const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 99, arm: 'guest' });
   assert.equal(r.verdict, 'regression');
   assert.match(r.reasons.join(' '), /guest_reads count>0/);
+  assert.match(r.reasons.join(' '), /guest_plan_reads count>0/);
   const w = analyzeSummary(healthySummary(), { k6Rc: 99 });
   assert.doesNotMatch(w.reasons.join(' '), /guest_reads/);
 });
