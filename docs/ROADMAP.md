@@ -1580,7 +1580,7 @@ evergreen loops)
 wrap (opened 2026-12-09, Phase 23 exhausted; from the Product / Test / UX /
 Perf / Ops evergreen loops)
 
-- [ ] Product: claim-a-receipt upgrade — a magic-link guest who opens
+- [x] Product: claim-a-receipt upgrade — a magic-link guest who opens
   `/orders/[id]?rt=` (or verifies by email) gets a "save this order" rung:
   register with that same email and the new account adopts the order
   (history + favorites parity with the bearer ladder). Scope: ONE new
@@ -1588,6 +1588,19 @@ Perf / Ops evergreen loops)
   register flow, receipt-ladder proof REQUIRED (rt or exact contactEmail —
   the canonical 404 family applies), status-audit entry, EN/ID copy, e2e
   happy + denial legs, migration only if the backfill needs a helper column.
+  ✅ 2026-12-09 session 187 (register-flow backfill chosen: ONE
+  transaction = account row + DI-free `orders/receipt-claim.ts` CAS
+  adoption (`userId NULL -> id`, normalized proof, LIMIT-200 cap, new
+  partial guest-email index) + one `claim` audit row per order (from==to);
+  register response stays constant -> no email-existence oracle; web
+  client-gated claim card + /register ?email= prefill, EN/ID. jest
+  127/2050 -> 128/2059 (+1/+9, THE FIX WAS FORCED BY THE LIVE SMOKE CATCHING
+  A PARAM-SLOT BUG THE UNIT SPECS HAD PINNED — order uuid in the USER-FK
+  slot -> register 500); live smoke 28/28 on a fresh 38-migration DB
+  (adopt/skip/CAS/audit-exactly-2/bearer+proof parity/409-inert/CHECK-live);
+  e2e 182 -> 184 green x2 fresh-seed (both legs RED-proven against the
+  stashed tree first), timing gate OK; drift clean (entity-declared partial
+  index + CHECK); bundle: only `/orders/[id]` +120, adopted 166026.)
 - [ ] Test: fold the buy-again plan into the k6 GUEST read arm as a fourth
   leg (browse -> receipt -> next-statuses -> payments exist today, budgets
   1/1/1 since session 183): mint the rt capability per iteration via the

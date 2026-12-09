@@ -773,8 +773,19 @@ down onto the baseline (session-159 doctrine).
 | `/cart` | 139818 |
 | `/checkout` | 142851 |
 | `/map` | 137520 |
-| `/orders/[id]` | 165906 |
+| `/orders/[id]` | 166026 |
 | `/orders/my` | 146400 |
+
+Session-187 adoption (receipt claim): IN-PATH stash/pop A/B (CI-clean:
+.env.local moved aside, cold build both arms) measured BYTE-IDENTICAL sums
+on eleven rows and page-local ONLY on `/orders/[id]` +120 (the client-gated
+claim card in ReceiptBody + three Order-namespace message keys + the
+useAuth thread; the card renders only post-hydration for a signed-out
+viewer of an UNOWNED email-bearing receipt, so no existing spec's receipt
+DOM moves). `/register` is not budgeted; its zero-DOM prefill effect does
+not touch any listed route. Adopted row = prior CI-measured 165906 + the
+exact measured delta. A CI uniform wobble from the message-key additions
+(session-137 class) would cost one documented re-adopt cycle if it lands.
 
 Session-186 adoption (magic-link buy-again rung): IN-PATH stash/pop A/B
 (CI-clean: .env.local moved aside, cold build both arms) measured

@@ -408,6 +408,20 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   matching the cancel route's convention. Orders stored without an email
   (legacy rows, API clients that omitted it) simply have no guest rung,
   and without a JWT_SECRET visible to the service the token rung is inert.
+- **Register-time receipt CLAIM adopts guest orders (Phase 24 #1, session 187)** —
+  creating an account is itself a proof: `AuthService.register` runs as ONE
+  transaction (account row + `orders/receipt-claim.ts` adoption) so a signup
+  and its claims commit atomically or not at all. Every order with
+  `userId IS NULL` whose stored `contactEmail` equals the normalized
+  registration email moves to the new account (`userId` NULL -> id, a CAS
+  that can never steal an already-owned row) and gets one append-only
+  `order_status_audits` row with `source='claim'`, `from == to` (claiming is
+  not a status transition) and the new customer as actor. A `LIMIT` cap
+  (`MAX_CLAIM_ORDERS_PER_REGISTER`) bounds the write so a mailbox stamped
+  onto thousands of guest orders can never make signup pay for them. The
+  register HTTP response is constant (session count never leaks), so the
+  rung adds NO email-existence oracle; the adoption rides exactly the same
+  normalized proof the read ladder's rung 3 already honors.
 - **Receipt offline resilience (session 137)** — every successful receipt
   view persists its row per-id in localStorage (`lib/order-cache`, capped
   10, shape-guarded, id-pinned on read; the browser copy is display-only
