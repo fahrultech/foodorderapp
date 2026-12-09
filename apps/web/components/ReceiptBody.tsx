@@ -344,10 +344,13 @@ export default function ReceiptBody({
           session 127): the receipt mirrors the history-card action for
           COMPLETED and CANCELLED orders. Client island — the cart is
           localStorage-backed, so it works for guests too (checkout already
-          supports guest carts). */}
+          supports guest carts). Phase 23 #5: the `?rt=` capability that
+          unlocked this view rides the plan read too — a magic-link guest on
+          an email-less order gets the SERVER rung (drift/clamp reports)
+          instead of falling back to the client ladder. */}
       {(order.status === 'completed' || order.status === 'cancelled') && (
         <div className="mt-2 text-center">
-          <OrderAgainButton order={order} variant="block" />
+          <OrderAgainButton order={order} variant="block" receiptToken={receiptToken} />
         </div>
       )}
     </div>

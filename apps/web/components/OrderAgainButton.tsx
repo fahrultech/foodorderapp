@@ -24,6 +24,15 @@ interface Props {
   order: Order;
   /** History cards use the compact pill; the receipt gets the block button. */
   variant?: 'pill' | 'block';
+  /**
+   * Phase 23 #5: the `?rt=` magic-link capability the receipt page was
+   * opened with. The buy-again plan rides the SAME receipt ladder, so the
+   * capability that unlocked the view also unlocks the plan — an email-less
+   * owned order read via its magic link still gets the SERVER rung (drift
+   * report, stock clamps) instead of silently falling back to the client
+   * ladder. Optional: pill/history mounts never have one.
+   */
+  receiptToken?: string;
 }
 
 type Status = 'idle' | 'working' | 'replace' | 'result' | 'routed';
@@ -83,7 +92,7 @@ function fromServerPlan(p: BuyAgainPlan): OrderAgainPlan {
  * first — the same never-silently-discard rule as the single-item
  * CartSwitchDialog.
  */
-export default function OrderAgainButton({ order, variant = 'pill' }: Props) {
+export default function OrderAgainButton({ order, variant = 'pill', receiptToken }: Props) {
   const t = useTranslations('OrderAgain');
   const c = useTranslations('Common');
   const router = useRouter();
@@ -140,6 +149,7 @@ export default function OrderAgainButton({ order, variant = 'pill' }: Props) {
         const serverPlan = await api.getBuyAgainPlan(order.id, {
           accessToken: token ?? undefined,
           contactEmail: order.contactEmail ?? undefined,
+          receiptToken,
         });
         plan = fromServerPlan(serverPlan);
         restaurant = {

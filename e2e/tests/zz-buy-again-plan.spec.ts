@@ -8,6 +8,7 @@ import {
   timed,
   warungFixture,
 } from '../helpers/fixtures';
+import { issueReceiptToken } from '../helpers/receipt-token';
 
 /**
  * "Buy again" SERVER-side revalidation (Phase 17, session 149): the button's
@@ -23,12 +24,19 @@ import {
  *     prices, denied proofs answer the byte-identical canonical 404, a junk
  *     uuid 400s, and the whole read writes NOTHING back;
  *  4. ID chrome: the drift section renders localized (fulfilled plan keeps
- *     it deterministic).
+ *     it deterministic);
+ *  5. Phase 23 #5 — the rt MAGIC-LINK rung on the bare-URL GUEST receipt:
+ *     the capability that unlocked the view rides the plan read too (wire
+ *     carries `rt=`, NOT a fabricated `contactEmail=`), so an email-less
+ *     owned order viewed by an anonymous magic-link guest still gets the
+ *     SERVER rung (price-drift panel + option fold), not the client fallback.
  *
  * Test 1 mutates the live menu (Nasi Goreng +150) and restores it in finally
  * (same contract as zz-order-again test 3). The order it creates is CANCELLED
  * afterwards, so no spec asserting live order state is poisoned; zz-* naming
- * keeps it out of the way of the seed-absolute specs.
+ * keeps it out of the way of the seed-absolute specs. The rt tests likewise
+ * cancel their orders and are email-less (no contactEmail), so they never
+ * collide with the proof/email rungs pinned elsewhere.
  */
 
 const DEMO = 'demo@foodorder.app';
@@ -198,4 +206,140 @@ test('ID chrome: the drift section renders localized', async ({ page, request })
   await expect(panel).toContainText('Harga berubah sejak Anda memesan');
   await expect(panel.getByTestId('order-again-price')).toContainText('naik');
   await expect(page).toHaveURL(/\/orders\/my/); // drift kept the shopper on the panel
+});
+
+/**
+ * Phase 23 #5 — the rt rung on the BARE-URL GUEST receipt, end to end.
+ * The order is OWNED but email-less (contactEmail is API-optional — the
+ * storefront always collects it, the DTO does not require it), so no
+ * proof/email rung can unlock anything: the receipt view AND the plan read
+ * must both ride the magic-link capability in an ANONYMOUS browser. The
+ * pre-wiring tree fails both new pins honestly: the plan request carries no
+ * `rt=` (the button never saw the capability), the 404 drops it to the
+ * session-107 client ladder, and the ladder never reports price drift —
+ * so this leg's drift panel is the SERVER-rung proof, not a fallback.
+ */
+test('magic-link guest receipt: the rt capability rides the plan read (server drift, anonymous browser)', async ({
+  page,
+  request,
+}) => {
+  const fx = await warungFixture(request);
+  const demoToken = await loginToken(request, DEMO);
+  const ownerToken = await loginToken(request, OWNER);
+  const detail = await (await request.get(`${API}/restaurants/${fx.restaurantId}`)).json();
+  const nasi = detail.menuItems.find((m: { name: string }) => m.name === 'Nasi Goreng Spesial');
+  const eggId = nasi.optionGroups[0].choices.find((c: { name: string }) => c.name === 'Extra egg').id;
+
+  // 2x Nasi Goreng + Extra egg, NO contactEmail on the wire body at all.
+  const created = await request.post(`${API}/orders`, {
+    data: {
+      restaurantId: fx.restaurantId,
+      items: [{ menuItemId: fx.menuItemId, quantity: 2, optionChoiceIds: [eggId] }],
+      customerName: 'RT Reorder Tester',
+      contactPhone: '081200007855',
+      deliveryAddress: '9 Magic Link Lane, Jakarta',
+    },
+    headers: bearer(demoToken),
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const order = (await created.json()) as { id: string; code: string };
+  const cancel = await request.post(`${API}/orders/${order.id}/cancel`, {
+    headers: bearer(demoToken),
+  });
+  expect(cancel.status(), await cancel.text()).toBe(201); // test-1's no-reason self-cancel
+
+  // Drift AFTER the freeze: +$1.50 on the base, restored in finally.
+  await timed('buyAgainPlan.raisePrice', async () => {
+    const res = await request.patch(`${API}/menu/items/${fx.menuItemId}`, {
+      data: { priceCents: 1950 },
+      headers: bearer(ownerToken),
+    });
+    expect(res.status(), await res.text()).toBe(200);
+  });
+  const rt = issueReceiptToken(order.id);
+  try {
+    await page.goto(`/orders/${order.id}?rt=${encodeURIComponent(rt)}`);
+    // rt rung rendered the receipt (pay-magic-link h1 pin; cancelled title).
+    await expect(page.locator('h1')).toContainText(order.code);
+    const block = page.locator(`[data-testid="order-again-${order.code}"]`);
+    await expect(block).toBeVisible();
+
+    const planReq = page.waitForRequest((r) => r.url().includes('/buy-again-plan'));
+    await block.click();
+    const req = await planReq;
+    // THE wiring pin: the capability that unlocked the receipt IS the proof
+    // on the plan read, and the client fabricates no email proof it does not
+    // have (this order has none on the wire).
+    expect(req.url()).toContain(`rt=${encodeURIComponent(rt)}`);
+    expect(req.url()).not.toContain('contactEmail=');
+
+    // SERVER rung, not the fallback: the drift row + report-keeps-the-shopper.
+    const panel = page.locator(`[data-testid="order-again-result-${order.code}"]`);
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByTestId('order-again-price')).toHaveCount(1);
+    await expect(panel.getByTestId('order-again-price')).toContainText(
+      'Nasi Goreng Spesial: +$1.50 since you ordered',
+    );
+    await expect(page).toHaveURL(new RegExp(`/orders/${order.id}`));
+    await panel.getByTestId('order-again-continue').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Warung Nusantara' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // The frozen OPTION selection rides at CURRENT integer cents
+    // (1950 base + 200 egg), two units on one line.
+    await page.goto('/cart');
+    const nasiLine = page
+      .locator('div.divide-y > div', { has: page.getByText('Add-ons: Extra egg') })
+      .first();
+    await expect(nasiLine).toBeVisible();
+    await expect(nasiLine.getByText('$21.50 each')).toBeVisible();
+    await expect(page.locator('header a[href="/cart"] span')).toHaveText('2');
+  } finally {
+    await timed('buyAgainPlan.restorePrice', async () => {
+      const res = await request.patch(`${API}/menu/items/${fx.menuItemId}`, {
+        data: { priceCents: 1800 },
+        headers: bearer(ownerToken),
+      });
+      expect(res.status(), await res.text()).toBe(200);
+    });
+  }
+});
+
+test('ID chrome on the magic-link receipt: the same rt rung speaks Indonesian', async ({
+  page,
+  request,
+}) => {
+  // Clean plan (no price mutation — test 1's restore and this run's order
+  // both sit at 1800), 1x nasi over the $10.00 min -> auto-route contract.
+  const demoToken = await loginToken(request, DEMO);
+  const fx = await warungFixture(request);
+  const created = await request.post(`${API}/orders`, {
+    data: {
+      restaurantId: fx.restaurantId,
+      items: [{ menuItemId: fx.menuItemId, quantity: 1 }],
+      customerName: 'RT Reorder Tester ID',
+      contactPhone: '081200007856',
+      deliveryAddress: '9 Tautan Ajaib Street, Jakarta',
+    },
+    headers: bearer(demoToken),
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const order = (await created.json()) as { id: string; code: string };
+  const cancel = await request.post(`${API}/orders/${order.id}/cancel`, {
+    headers: bearer(demoToken),
+  });
+  expect(cancel.status(), await cancel.text()).toBe(201);
+  const rt = issueReceiptToken(order.id);
+
+  await page.context().addCookies([{ name: 'locale', value: 'id', url: 'http://localhost:3000' }]);
+  await page.goto(`/orders/${order.id}?rt=${encodeURIComponent(rt)}`);
+  const block = page.locator(`[data-testid="order-again-${order.code}"]`);
+  await expect(block).toHaveText('Pesan lagi');
+  const planReq = page.waitForRequest((r) => r.url().includes('/buy-again-plan'));
+  await block.click();
+  expect((await planReq).url()).toContain(`rt=${encodeURIComponent(rt)}`);
+  await expect(page).toHaveURL(/\/restaurants\//, { timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Warung Nusantara' })).toBeVisible();
+  await expect(page.locator('header a[href="/cart"] span')).toHaveText('1');
 });
