@@ -1601,13 +1601,22 @@ Perf / Ops evergreen loops)
   e2e 182 -> 184 green x2 fresh-seed (both legs RED-proven against the
   stashed tree first), timing gate OK; drift clean (entity-declared partial
   index + CHECK); bundle: only `/orders/[id]` +120, adopted 166026.)
-- [ ] Test: fold the buy-again plan into the k6 GUEST read arm as a fourth
+- [x] Test: fold the buy-again plan into the k6 GUEST read arm as a fourth
   leg (browse -> receipt -> next-statuses -> payments exist today, budgets
   1/1/1 since session 183): mint the rt capability per iteration via the
   session-181 dialect (references/k6-guest-arm.md — byte-identity idiom,
   MARK-window traps), add the analyzer rule (guest_plan_reads>0, exact
   request arithmetic) without touching any existing verdict pin, and prove
   the 1.00 stmt/req budget in a live MARK window.
+  ✅ 2026-12-09 session 188 (fourth leg rides its OWN `guest_plan_reads`
+  counter + `plan_rt_ms` trend so the session-182 3x pin keeps its exact
+  meaning; analyzer arithmetic `iters*4 + 2 + 3*fixtures` closed LIVE
+  (30/134 smoke, 516/2,078 load, checks 4,129/4,129); honest premise
+  correction: the plan leg measured **3.00** stmt/req in the 90-GET MARK
+  rig — the SAME 3-statement handler session 174 measured on the bearer
+  rung (rung parity is the real contract), denial rungs 1.00; the three
+  ladder legs re-pinned exactly 1/1/1; selftests 67 -> 70; gate GREEN
+  both arms, DB truth exact 4/4 + orphans 0, API/web source untouched.)
 - [ ] UX: finish the busy-disabled -> aria-disabled conversion APP-WIDE —
   the two sites still on native `disabled` while busy from session 184's
   inventory: the `/orders/my` per-card buttons (`disabled={busyId===order.id}`)

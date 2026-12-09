@@ -68,16 +68,21 @@ never will — destructive traffic stays in its own scenario (below).
   cached+compressed stack" below.
 
 - `ops/load-test-guest.js` — the GUEST-shaped READ arm (session 181, Phase 22
-  #6): every read in the write ladder rides a bearer; a guest reaches the
-  same routes through different rungs. `setup()` creates `GUEST_FIXTURES`
+  #6; Phase 24 #2 added the fourth leg): every read in the write ladder
+  rides a bearer; a guest reaches the same routes through different rungs.
+  `setup()` creates `GUEST_FIXTURES`
   anonymous orders and pays each
   once through the rt money ladder (intent + capture, no bearer — the
   one-click pay-from-email flow), minting the capability client-side with
   the product's own HMAC algorithm (dialect byte-identity + source-drift
   pinned in the contract test; the secret arrives via `RT_KEY`, resolved at
   run time). The iteration is then PURE READ: the same order's receipt
-  through the `contactEmail` proof rung, through the `rt` rung, and the
-  payment list through `rt` — three legs, zero bearer, zero writes. Same
+  through the `contactEmail` proof rung, through the `rt` rung, the
+  payment list through `rt` (the three `guest_reads` legs), and — Phase 24
+  #2 — the buy-again plan through a `rt` capability minted FRESH every
+  iteration (its own `guest_plan_reads` counter + `plan_rt_ms` trend, so
+  the 3x pin keeps its exact meaning): four legs, zero bearer, zero
+  writes. Same
   ZERO-429 abort contract (the setup pays on the anonymous IP identity, so
   `RATE_LIMIT_PAYMENTS_MAX` must be relaxed at boot) and the same
   NOT-cache-marked pins: `/api/orders/...` never enters `cacheTargetOf`.
@@ -1244,7 +1249,10 @@ branch replaces the write counters with the guest summary shape —
 `guest_reads` must be 0-free and EXACTLY 3 x iterations (every read leg
 passed its body contract), and `http_reqs` must equal the closed
 arithmetic `iters*3 + 2 bootstrap + 3*fixtures setup` (session 181's
-measured run shape: 30 iters / 104 reqs with the default 4 fixtures). The
+measured run shape: 30 iters / 104 reqs with the default 4 fixtures;
+the *3 leg count was superseded to *4 — plus a `guest_plan_reads == iters`
+rule — when Phase 24 #2 folded the buy-again plan leg, see the fold
+section below). The
 fixture count is a rig knob (`PERF_CHECK_GUEST_FIXTURES`, 1..12, garbage
 = rig-broken pre-side-effect) threaded to BOTH the k6 env and the
 analyzer, so a drift fails LOUD as an arithmetic disagreement instead of
@@ -1766,6 +1774,70 @@ Honest scope note: the session-181 LOAD row (516 iters / 2,175 stmts /
 budget is 1/1/1, so the expected post-fold constant is
 (516x3 + 111 setup)/1,562 ~= 1.06; the full parity window was NOT
 re-run this session and the 1.39 row stays as the historical measurement.
+
+## Guest arm gains the buy-again plan leg — December 9, 2026 (session 188, Phase 24 #2)
+
+Phase 23 closed the guest ladder budgets at 1/1/1; the fourth read a
+guest-shaped client makes per receipt — the server-side buy-again plan the
+OrderAgain island consumes (session 149; the rt rung rode it in e2e since
+session 186) — had never ridden under guest load. `ops/load-test-guest.js`
+now runs it as a FOURTH leg, and because the guest arm mints its four setup
+tokens once and rides them ~30x, the plan capability is minted FRESH every
+iteration with the session-181 dialect: every plan read doubles as a live
+cross-implementation verify against the product signer (516 mints in the
+load arm).
+
+Counting design, honoring "no existing verdict pin moves": the leg counts
+into its OWN `guest_plan_reads` counter — `guest_reads == 3 x iterations`
+keeps its exact meaning (a fold into it would silently re-baseline the
+session-182 rule; a new selftest pins exactly that shape-drift). The
+analyzer adds `guest_plan_reads == iterations` (+ a count-is-0 class and
+the exit-99 threshold-set mention) and extends the closed arithmetic to
+`iters*4 + 2 bootstrap + 3*fixtures` (30 iters / 134 reqs at the default 4
+fixtures). The write arm's facts key list and rules stayed byte-identical;
+the `guestReadPaths` triple stayed a triple — the plan URL is the sibling
+helper `guestPlanPath`, route-template-drift-guarded against
+orders.controller.ts. Selftests 67 -> 70 (+3 guest cases, green plain and
+under `env -i`).
+
+Per-leg budget proof on the same rig (scratch DB, full 38-migration chain,
+`log_statement='all'` ALTERed BEFORE boot, snapshot + fold writers parked,
+guest fixture paid via the rt ladder, 15 sequential single-client GETs
+between run-unique MARK windows — 90 GETs total):
+
+| leg | stmts in window | stmt/req | note |
+|---|---:|---:|---|
+| receipt GET (`?contactEmail=`) | 15 | 1.00 | unchanged (regression re-pin) |
+| receipt GET (`?rt=`) | 15 | 1.00 | unchanged (regression re-pin) |
+| payments list GET (`?rt=`) | 15 | 1.00 | session-183 fold held |
+| buy-again plan GET (`?rt=`) | 45 | **3.00** | order read + menu IN + option-groups JOIN — the SAME 3-statement handler session 174 measured on the bearer rung; the rt verify is pure JS |
+| buy-again plan GET (tampered rt, 404) | 15 | **1.00** | the denial pays the receipt read ONLY — the menu read never runs |
+| buy-again plan GET (unknown id, 404) | 15 | **1.00** | canonical-404 cost parity (no-oracle family) |
+
+Honest correction of the roadmap premise: the item proposed "prove the
+1.00 stmt/req budget" for the plan leg; the measured budget is **3.00** —
+the identical handler session 174 measured at 3.00 via the bearer rung, so
+the real contract is rung-STATEMENT-PARITY (the ladder adds zero SQL), and
+the per-leg column is now 1/1/1/3 (6 read stmts per guest iteration). The
+three original legs came home EXACTLY unchanged.
+
+Live gate proof (smoke profile, `PERF_CHECK_ARM=both` default): write arm
+29 iters / 205 reqs / p95 13.63 ms / crosscheck 29/29/0 — session-182
+shape byte-familiar; guest arm 30 iters / 134 reqs / guest_reads 90 /
+guest_plan_reads 30 / p95 7.37 ms / guest_orders 4/4 / orphans 0 — the
+4-leg arithmetic closed exactly, verdict GREEN.
+
+Load-parity arm (plateau 5, same executor verbatim): 516 iters / 2,078
+requests (516 x 4 + 14 setup EXACT) / checks 4,129/4,129 (1 + 8x516 — the
+closed check arithmetic) / 0 failed / 0 throttled / guest_reads 1,548 =
+516 x 3 / guest_plan_reads 516 = 516 x 1 / p95 4.35 ms. Post-run DB truth
+EXACT: guest_orders 4/4 with exactly one succeeded payment each, 0 orphans.
+Per-leg latency at plateau 5: `plan_rt_ms` avg 3.34 / p95 6.12 ms — the
+heaviest guest leg, ~1.5x the ladder legs (three reads), still an order of
+magnitude under one write leg. Statement totals were NOT re-logged in the
+load arm; the expected aggregate off the per-leg column is
+(516 x 6 + ~111 setup)/2,078 ~= 1.64 stmt/req — ARITHMETIC, not a measured
+number (the session-183 labeling doctrine).
 
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
