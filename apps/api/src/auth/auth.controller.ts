@@ -27,7 +27,7 @@ export class AuthController {
 
   @Post('register')
   @RateLimit('auth')
-  @ApiOperation({ summary: 'Create a customer account', description: 'Rate-limited per IP. Returns access + refresh tokens and the user (password excluded).' })
+  @ApiOperation({ summary: 'Create a customer account', description: 'Rate-limited per IP. Returns access + refresh tokens and the user (password excluded). Registering ALSO adopts every guest order whose stored checkout contact email equals this email (normalized) into the new account — history, GDPR export and the owner bearer rung all see them from the first request; the response is identical whether or not anything was adopted.' })
   @ApiCreatedResponse({ type: SessionResponse, description: 'Nest default POST status. Token pair + the new user.' })
   @ApiError(400, 'Body failed validation — details carries the per-field messages.')
   @ApiError(409, 'Email already registered.')

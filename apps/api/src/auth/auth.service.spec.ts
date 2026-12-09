@@ -26,6 +26,7 @@ function fakeUser(overrides: Partial<User> = {}): User {
 
 interface Harness {
   users: any;
+  em: any;
   store: SessionStore;
   jwt: any;
   service: AuthService;
@@ -34,12 +35,22 @@ interface Harness {
 /** Fake JwtService: records the payload/options instead of signing. */
 function build(options: { user?: User; config?: Record<string, string> } = {}): Harness {
   const user = options.user ?? fakeUser();
+  // Phase 24 #1: register runs inside ONE transaction and the receipt-claim
+  // core speaks RAW SQL through the EntityManager. The fake em defaults to
+  // "zero guest orders to adopt" — UPDATE probes answer the [rows, rowCount]
+  // tuple with no rows, so register behaves exactly as before the claim
+  // existed unless a test arms it.
+  const em: any = {
+    save: jest.fn(async (x: any) => x),
+    query: jest.fn(async () => [[], 0]),
+  };
   const users: any = {
     findOne: jest.fn(async ({ where }: any) =>
       where.email ? (where.email === user.email ? user : null) : where.id === user.id ? user : null,
     ),
     create: jest.fn((x: any) => ({ ...user, ...x })),
     save: jest.fn(async (x: any) => ({ ...user, ...x })),
+    manager: { transaction: jest.fn(async (fn: any) => fn(em)) },
   };
   const store = new SessionStore();
   const jwt: any = {
@@ -50,7 +61,7 @@ function build(options: { user?: User; config?: Record<string, string> } = {}): 
     }),
   };
   const config: any = { get: (key: string) => options.config?.[key] };
-  return { users, store, jwt, service: new AuthService(users, store.repo, jwt, config) };
+  return { users, em, store, jwt, service: new AuthService(users, store.repo, jwt, config) };
 }
 
 /** One live session for the harness user. */
@@ -106,6 +117,54 @@ describe('AuthService — register', () => {
     const b = await session(h);
     expect(a.refresh_token).not.toBe(b.refresh_token);
     expect(h.store.rows).toHaveLength(2);
+  });
+
+  it('wraps the account row + receipt claim in ONE transaction and issues the session after it', async () => {
+    const h = build();
+    h.em.query
+      .mockResolvedValueOnce([[{ id: 'o1', code: 'FO-CLAIM1', status: 'pending' }], 1])
+      .mockResolvedValueOnce([[], 1]);
+    const result = await h.service.register({
+      email: 'New@B.com', // registration casing must fold for the claim
+      name: 'New',
+      password: PASSWORD,
+    } as any);
+
+    expect(h.users.manager.transaction).toHaveBeenCalledTimes(1);
+    expect(h.em.save).toHaveBeenCalledTimes(1); // the user row rides the tx
+    const [updateSql, updateParams] = h.em.query.mock.calls[0];
+    expect(updateSql).toContain('UPDATE orders SET "userId" = $1');
+    expect(updateParams).toEqual(['u1', 'new@b.com', 200]);
+    const [insertSql, insertParams] = h.em.query.mock.calls[1];
+    expect(insertSql).toContain("'claim'");
+    // slots: orderId, status(from=to), ACTOR USER id, normalized email
+    expect(insertParams).toEqual(['o1', 'pending', 'u1', 'new@b.com']);
+    // The session is issued AFTER the adoption commits (and reads the id).
+    expect(result.access_token).toBe('jwt.u1');
+  });
+
+  it('a failing claim aborts the whole register: no session, no rows committed', async () => {
+    const h = build();
+    h.em.query.mockRejectedValueOnce(new Error('simulated driver failure'));
+    await expect(
+      h.service.register({ email: 'new@b.com', name: 'New', password: PASSWORD } as any),
+    ).rejects.toThrow('simulated driver failure');
+    // The fake manager.transaction runs the callback directly, so a throw
+    // propagating out of register IS the rollback signal at this boundary;
+    // nothing may have been issued either side of it.
+    expect(h.jwt.signAsync).not.toHaveBeenCalled();
+    expect(h.store.rows).toHaveLength(0);
+  });
+
+  it('email-less adoption is inert: a register with zero matching orders runs exactly one probe', async () => {
+    const h = build();
+    const result = await h.service.register({
+      email: 'orphan@b.com',
+      name: 'New',
+      password: PASSWORD,
+    } as any);
+    expect(h.em.query).toHaveBeenCalledTimes(1); // UPDATE probe, zero rows
+    expect(result.access_token).toBe('jwt.u1');
   });
 });
 

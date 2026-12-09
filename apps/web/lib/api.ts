@@ -249,6 +249,12 @@ export interface Order {
   id: string;
   code: string;
   status: string;
+  /**
+   * Owning account id (null = guest order). On the receipt it is the claim
+   * signal: a guest order with a stored contactEmail can still be adopted by
+   * registering with that same email (Phase 24 #1).
+   */
+  userId: string | null;
   subtotalCents: number;
   /** Promo discount applied at create, integer cents vs. the subtotal. 0 = none. */
   discountCents: number;

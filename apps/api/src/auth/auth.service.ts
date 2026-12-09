@@ -14,6 +14,7 @@ import { RefreshToken } from './refresh-token.entity';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
 import { toSafeUser } from '../common/safe-user';
 import { durationToMs, expiryFrom } from '../common/duration';
+import { claimGuestOrdersForEmail } from '../orders/receipt-claim';
 import {
   ACCESS_TTL_DEFAULT,
   asTtl,
@@ -38,6 +39,17 @@ export class AuthService {
     return this.config.get<string>('JWT_REFRESH_TTL') || REFRESH_TTL_DEFAULT;
   }
 
+  /**
+   * Create the account AND adopt its receipts as ONE unit of work
+   * (Phase 24 #1): every guest order whose stored `contactEmail` equals the
+   * registration email (normalized — the same single normalizer the checkout
+   * write and the receipt ladder use) gets `userId` set to the new account,
+   * plus one append-only `claim` audit row. Registering is the proof; the
+   * response is constant, so the claim adds no email-existence oracle. A
+   * crash between the two writes is impossible by construction — the
+   * transaction commits account + adoption + audits together, and a failed
+   * claim rolls the signup back whole.
+   */
   async register(dto: RegisterDto) {
     const existing = await this.users.findOne({ where: { email: dto.email } });
     if (existing) throw new ConflictException('Email already registered');
@@ -49,7 +61,10 @@ export class AuthService {
       phone: dto.phone,
       address: dto.address,
     });
-    await this.users.save(user);
+    await this.users.manager.transaction(async (em) => {
+      await em.save(user);
+      await claimGuestOrdersForEmail(em, user.id, user.email);
+    });
     return this.issueSession(user);
   }
 

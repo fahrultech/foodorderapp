@@ -57,6 +57,10 @@ export enum OrderCancelReason {
 @Index('IDX_orders_restaurantId_status', ['restaurantId', 'status'])
 @Index('IDX_orders_driverId', ['driverId'])
 @Index('IDX_orders_createdAt', ['createdAt'])
+// Register-time receipt claim (Phase 24 #1): the adoption UPDATE searches
+// exactly "the orphans for one proof email" — partial index over the live
+// guest rows only, never a full orders scan per signup.
+@Index('IDX_orders_contactEmail_guest', ['contactEmail'], { where: '"userId" IS NULL' })
 @Entity('orders')
 export class Order {
   @PrimaryGeneratedColumn('uuid')

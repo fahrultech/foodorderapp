@@ -68,6 +68,18 @@ export default function RegisterPage() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Receipt-claim prefill (Phase 24 #1): the claim CTA on a guest receipt
+  // links here with ?email=<proof>. Seed the email ONCE on mount, only while
+  // the field is untouched (a typed value always wins), and never move focus
+  // (session-184 mount-choreography class). The claim itself is server-side:
+  // the register flow adopts every guest order whose stored contact email
+  // equals this one (normalized), so typing it by hand works too.
+  useEffect(() => {
+    const pre = new URLSearchParams(window.location.search).get('email');
+    if (!pre) return;
+    setForm((f) => (f.email ? f : { ...f, email: pre }));
+  }, []);
+
   // See app/login/page.tsx: unmount == the redirect committed; the gate's
   // normal release. The submit engages from its first moment and re-engages
   // before dispatching the redirect; the catch path hands the nav back.

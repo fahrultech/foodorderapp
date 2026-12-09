@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { formatPrice, optionRowLabels, type Order } from '@/lib/api';
 import { saveCachedOrder } from '@/lib/order-cache';
+import { useAuth } from '@/lib/auth';
 import OrderTimeline from '@/components/OrderTimeline';
 import OrderRouteMapView from '@/components/OrderRouteMapView';
 import OrderLiveFeed from '@/components/OrderLiveFeed';
@@ -64,6 +65,12 @@ export default function ReceiptBody({
 }: Props) {
   const t = useTranslations('Order');
   const c = useTranslations('Common');
+  // Receipt-claim gate (Phase 24 #1): the claim card speaks only to a NOT
+  // yet signed-in viewer of an UNOWNED receipt — registering with the stored
+  // proof email adopts it server-side (one unit of work, docs/ARCHITECTURE).
+  // Status is deliberately awaited (never 'loading'): SSR ships no card,
+  // so the receipt HTML every existing spec pins stays untouched.
+  const { status: authStatus } = useAuth();
   const STATUS_LABEL: Record<string, string> = {
     pending: t('pillPending'),
     confirmed: t('pillConfirmed'),
@@ -144,6 +151,33 @@ export default function ReceiptBody({
           highlight={payHighlight}
           receiptToken={receiptToken}
         />
+      )}
+
+      {/* Receipt claim (Phase 24 #1): a guest receipt with a stored proof
+          email, viewed by a signed-out visitor, gets the save rung —
+          registering with that exact email adopts the order into the new
+          account's history SERVER-side (auth.service register transaction,
+          orders/receipt-claim.ts). Email-less receipts have no rung; an
+          already-adopted receipt (userId set) stays silent. The card renders
+          ONLY post-hydration for 'guest', so the SSR DOM of every existing
+          receipt spec is byte-untouched. */}
+      {!offline && authStatus === 'guest' && !order.userId && order.contactEmail && (
+        <div
+          className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5"
+          data-testid="receipt-claim"
+        >
+          <h2 className="font-bold">{t('claimTitle')}</h2>
+          <p className="mt-1 text-sm text-stone-600">
+            {t('claimBody', { email: order.contactEmail })}
+          </p>
+          <Link
+            href={`/register?email=${encodeURIComponent(order.contactEmail)}`}
+            data-testid="receipt-claim-cta"
+            className="mt-3 inline-block rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            {t('claimCta')}
+          </Link>
+        </div>
       )}
 
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5">

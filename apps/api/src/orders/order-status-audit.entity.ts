@@ -17,11 +17,18 @@ export enum OrderStatusAuditSource {
   DRIVER = 'driver',
   CUSTOMER = 'customer',
   STALE_SWEEP = 'stale_sweep',
+  /**
+   * Register-time receipt adoption (Phase 24 #1, orders/receipt-claim.ts):
+   * a guest order's userId moved to a newly created account whose email
+   * matched the stored proof. from == to — claiming never moves the order
+   * through a status; the row records WHO adopted WHAT.
+   */
+  CLAIM = 'claim',
 }
 
 @Check('CHK_order_status_audits_from_status', `"fromStatus" IN ('pending','confirmed','preparing','delivering','completed','cancelled')`)
 @Check('CHK_order_status_audits_to_status', `"toStatus" IN ('pending','confirmed','preparing','delivering','completed','cancelled')`)
-@Check('CHK_order_status_audits_source', `"source" IN ('owner','admin','driver','customer','stale_sweep')`)
+@Check('CHK_order_status_audits_source', `"source" IN ('owner','admin','driver','customer','stale_sweep','claim')`)
 @Check('CHK_order_status_audits_actor_role', `"actorRole" IS NULL OR "actorRole" IN ('customer','owner','admin','driver')`)
 @Index('IDX_order_status_audits_orderId_createdAt', ['orderId', 'createdAt'])
 @Index('IDX_order_status_audits_actorUserId', ['actorUserId'])
