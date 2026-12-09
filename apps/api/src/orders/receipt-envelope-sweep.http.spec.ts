@@ -7,7 +7,7 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 
 import { OrdersController } from './orders.controller';
-import { OrdersService } from './orders.service';
+import { OrdersService, normalizeContactEmail } from './orders.service';
 import { OrderEventsService } from './order-events.service';
 import {
   OrderPaymentsController,
@@ -71,6 +71,16 @@ import { makeRng } from '../common/fuzz/fuzz-harness';
  * Real controllers + real guards + real UuidParam pipes + real global
  * ValidationPipe + real ErrorFormatFilter over live sockets; fake
  * persistence only (the receipt-proof-sweep harness shape, extended).
+ *
+ * PART 2 (Phase 23 #4, session 185): the two "left for next sessions"
+ * gaps from session 175 close below — the R2 bearer x proof x rt LADDER
+ * CROSS (60 credential combos per fixture, agreement with the pure
+ * OR-ladder oracle, denial runs ZERO menu reads, the 200 plan body is
+ * byte-identical whichever rung unlocked it, and the case-flip arms now
+ * ride R2 too), and the R3 NO-GUARD cross (malformed/unknown/resolved in
+ * every credential context answer byte-identically — credentials are
+ * inert on the public route — pinned side-by-side against R4's
+ * guard-before-pipe precedence).
  */
 
 const JWT_TEST = 'receipt-envelope-sweep-auth-secret';
@@ -217,9 +227,13 @@ async function boot(opts: { paymentsLimit?: number } = {}) {
   const config = {
     get: (key: string) => (key === 'JWT_SECRET' ? RECEIPT_TEST : undefined),
   };
+  // Part 2 (session 185): the buy-again menu read is a SPY so "denied
+  // rungs read NOTHING past the order row" is an executed count, not a
+  // comment. Unlocked rungs must call it EXACTLY once.
+  const menuReads = jest.fn(async (_ids?: string[]) => [] as any[]);
   const ordersSvc = new OrdersService(
     ordersRepo,
-    { findExistingByIds: async () => [] } as any, // buy-again menu read
+    { findExistingByIds: menuReads } as any, // buy-again menu read
     {} as any,
     new OrderEventsService(),
     {} as any,
@@ -280,7 +294,7 @@ async function boot(opts: { paymentsLimit?: number } = {}) {
     other: await jwt.signAsync({ sub: OTHER_ID, role: UserRole.CUSTOMER, typ: TOKEN_TYPE_ACCESS }),
     admin: await jwt.signAsync({ sub: ADMIN_ID, role: UserRole.ADMIN, typ: TOKEN_TYPE_ACCESS }),
   };
-  return { app, tokens, resolves };
+  return { app, tokens, resolves, menuReads };
 }
 
 function call(
@@ -341,6 +355,29 @@ const attempt = async (ctx: string, fn: () => Promise<void>) => {
   }
 };
 
+// Module-scoped corpora (session 185 / Phase 23 #2 lift): part 1's class
+// sweep AND part 2's credential-cross arms must classify THE SAME shapes —
+// duplicating the lists is how a silent no-op `.replace()` corpus drifts.
+const malformed = [
+  'nope',
+  '9d9d9d9d', // truncated head
+  UNKNOWN.slice(0, 35), // one short
+  `${UNKNOWN}f`, // one long
+  UNKNOWN.replace(/-/g, ''), // dashes removed (valid hex, invalid SHAPE)
+  UNKNOWN.replace('e7e7', 'z7z7'), // non-hex letters
+  ` ${UNKNOWN}`, // leading space (%20 — decodes BEFORE the pipe runs)
+  `${UNKNOWN} `, // trailing space
+  UNKNOWN.replace('-8e7e', '-8e-7'), // dash shift inside a group (6 segments)
+  'x'.repeat(4096), // oversize junk segment
+];
+const validUnknown = [
+  UNKNOWN,
+  UNKNOWN.toUpperCase(), // ParseUUIDPipe AND isUuid are case-insensitive
+  '00000000-0000-0000-0000-000000000000', // nil uuid is shape-VALID
+  'e3b0c442-98fc-1c14-9afb-4c8996c6a0fb', // v1 nibble — 'all' accepts
+  UNKNOWN.replace('-8e7e', '-ce7e'), // variant nibble c — 'all' accepts
+];
+
 describe('receipt family — one canonical envelope per class, every route', () => {
   let app: INestApplication;
   let tokens: { owner: string; other: string; admin: string };
@@ -362,26 +399,6 @@ describe('receipt family — one canonical envelope per class, every route', () 
     const r4 = await call(app, 'GET', ROUTES.payments(OWNED), { token: tokens.owner });
     expect([r4.status, Array.isArray(r4.json)]).toEqual([200, true]);
   });
-
-  const malformed = [
-    'nope',
-    '9d9d9d9d', // truncated head
-    UNKNOWN.slice(0, 35), // one short
-    `${UNKNOWN}f`, // one long
-    UNKNOWN.replace(/-/g, ''), // dashes removed (valid hex, invalid SHAPE)
-    UNKNOWN.replace('e7e7', 'z7z7'), // non-hex letters
-    ` ${UNKNOWN}`, // leading space (%20 — decodes BEFORE the pipe runs)
-    `${UNKNOWN} `, // trailing space
-    UNKNOWN.replace('-8e7e', '-8e-7'), // dash shift inside a group (6 segments)
-    'x'.repeat(4096), // oversize junk segment
-  ];
-  const validUnknown = [
-    UNKNOWN,
-    UNKNOWN.toUpperCase(), // ParseUUIDPipe AND isUuid are case-insensitive
-    '00000000-0000-0000-0000-000000000000', // nil uuid is shape-VALID
-    'e3b0c442-98fc-1c14-9afb-4c8996c6a0fb', // v1 nibble — 'all' accepts
-    UNKNOWN.replace('-8e7e', '-ce7e'), // variant nibble c — 'all' accepts
-  ];
 
   // Corpus SELF-CHECK: a silent no-op `.replace()` is exactly what burned
   // the first run here (two "malformed" entries were secretly the valid
@@ -756,5 +773,291 @@ describe('receipt family — the 429 class (money rung canonical; GET surfaces n
   it('the refunds route sits OUTSIDE the payments bucket: drained money never 429s its 401', async () => {
     const res = await call(app, 'GET', `/api/payments/${seg(UNKNOWN)}/refunds`);
     expect([res.status, res.raw]).toEqual([401, C_401_MISSING]);
+  });
+});
+
+// ===========================================================================
+// PART 2 (Phase 23 #4) — the ladder CROSS itself over the same harness.
+// Session 175 swept R2/R3 at the envelope-CLASS level (uuid shape, rt
+// mutations); its "Left for next sessions" kept two truths open: the
+// buy-again case-cross was only swept at the shape class, and NO arm
+// crossed credentials against each other. These blocks extend the family
+// doctrine to the ladder:
+//   A) R2 x (5 bearer contexts x 3 proof arms x 4 rt arms) x 2 fixtures:
+//      the HTTP answer AGREES with the pure OR-ladder oracle per combo;
+//      every denial is the byte-identical C_404, serializes ONLY the
+//      error key, and runs ZERO menu reads (the ladder denies BEFORE the
+//      plan is computed — no oracle widened through the body);
+//   B) a 200 plan is byte-identical whichever rung unlocked it — the
+//      credential class is invisible in the payload;
+//   C) R3 (public, no guard): malformed/unknown/resolved answer the
+//      pipe/ladder classes IDENTICALLY in every credential context —
+//      credentials are inert there — pinned side-by-side against R4's
+//      guard-before-pipe precedence (the same anonymous malformed id is
+//      a 400 on R3 and a 401 on R4: the guard inventory IS the wire).
+// ===========================================================================
+
+type BearerKey = 'owner' | 'other' | 'admin' | 'junk';
+
+const FIXTURES: Array<{ id: string; userId: string | null; contactEmail: string }> = [
+  { id: OWNED, userId: OWNER_ID, contactEmail: PROOF },
+  { id: GUEST, userId: null, contactEmail: 'guest@example.com' },
+];
+
+/** Mirrors the viewer shape the OptionalJwtAuthGuard hands the service.
+ * A garbage bearer DEGRADES to anonymous (pinned class in part 1), so it
+ * shares the null viewer — that equivalence is itself the contract. */
+const viewerFor = (bearer?: BearerKey) =>
+  bearer === 'owner'
+    ? { sub: OWNER_ID, role: UserRole.CUSTOMER }
+    : bearer === 'other'
+      ? { sub: OTHER_ID, role: UserRole.CUSTOMER }
+      : bearer === 'admin'
+        ? { sub: ADMIN_ID, role: UserRole.ADMIN }
+        : null;
+
+/** The pure OR-ladder, one-for-one against findOneForViewer's predicate:
+ * admin OR owner-bearer (only for userId-stamped rows) OR exact-normalized
+ * typed proof OR a valid rt bound to the EXACT presented id string. */
+const unlockPredicted = (
+  f: { id: string; userId: string | null; contactEmail: string },
+  bearer: BearerKey | undefined,
+  proofRaw: string | undefined,
+  rt: string | undefined,
+): boolean => {
+  const v = viewerFor(bearer);
+  const proof = normalizeContactEmail(proofRaw);
+  return (
+    v?.role === UserRole.ADMIN ||
+    (v != null && f.userId != null && f.userId === v.sub) ||
+    (proof != null && proof === f.contactEmail) ||
+    verifyReceiptAccessToken(rt, f.id, RECEIPT_TEST)
+  );
+};
+
+describe('R2 buy-again-plan — bearer x proof x rt ladder cross (oracle agreement, zero menu reads on denial)', () => {
+  let app: INestApplication;
+  let tokens: { owner: string; other: string; admin: string };
+  let menuReads: jest.Mock;
+
+  beforeAll(async () => {
+    ({ app, tokens, menuReads } = await boot());
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const bearerToken = (b?: BearerKey) =>
+    b === undefined || b === 'junk' ? undefined : tokens[b];
+
+  for (const f of FIXTURES) {
+    it(`R2 x ${f.userId === null ? 'GUEST row (userId NULL)' : 'OWNED row'}: 60 credential combos == the pure OR-ladder, denials read no menu row`, async () => {
+      let unlocks = 0;
+      let denials = 0;
+      for (const bearer of [undefined, 'owner', 'other', 'admin', 'junk'] as Array<
+        BearerKey | undefined
+      >) {
+        for (const proofRaw of [undefined, f.contactEmail, 'nope@example.com']) {
+          // rt arms: valid (exact id), expired, foreign (valid signature,
+          // bound to the OTHER fixture's id), absent.
+          for (const rtKind of [undefined, 'valid', 'expired', 'foreign'] as const) {
+            const rt =
+              rtKind === undefined
+                ? undefined
+                : rtKind === 'valid'
+                  ? mint(f.id)
+                  : rtKind === 'expired'
+                    ? mint(f.id, 1, Date.now() - 60_000)
+                    : mint(f.id === OWNED ? GUEST : OWNED);
+            const parts: string[] = [];
+            if (rtKind !== undefined) parts.push(`rt=${seg(rt!)}`);
+            if (proofRaw !== undefined) parts.push(`contactEmail=${seg(proofRaw)}`);
+            const qs = parts.length ? `?${parts.join('&')}` : '';
+            const predicted = unlockPredicted(f, bearer, proofRaw, rt);
+            const before = menuReads.mock.calls.length;
+            const res = await call(app, 'GET', ROUTES.buyAgain(f.id) + qs, {
+              token: bearer === 'junk' ? 'not.a.jwt' : bearerToken(bearer),
+            });
+            const delta = menuReads.mock.calls.length - before;
+            await attempt(
+              `combo bearer=${bearer ?? 'anon'} proof=${
+                proofRaw === undefined ? 'none' : proofRaw === f.contactEmail ? 'right' : 'wrong'
+              } rt=${rtKind ?? 'none'}`,
+              async () => {
+                expect(res.status).toBeLessThan(500);
+                if (predicted) {
+                  unlocks++;
+                  expect([res.status, delta]).toEqual([200, 1]);
+                } else {
+                  denials++;
+                  expect([res.status, res.raw, delta]).toEqual([404, C_404, 0]);
+                  // The envelope is the ONLY key — no plan fragment, no
+                  // orderId/orderCode/lines even null-shelled.
+                  expect(Object.keys(res.json)).toEqual(['error']);
+                }
+              },
+            );
+          }
+        }
+      }
+      // Anti-vacuity BOTH ways. Per-fixture arithmetic (60 combos =
+      // 5 bearer x 3 proof x 4 rt): a no-advantage bearer context unlocks
+      // in 6 of its 12 (proof-right x 4 rt arms + rt-valid x 2 non-right
+      // proofs). OWNED: admin(12)+owner(12)+3 plain contexts(18) = 42
+      // unlocks / 18 denials; GUEST (owner rung inert): 12+24 = 36 / 24.
+      expect(unlocks).toBeGreaterThan(30);
+      expect(denials).toBeGreaterThan(10);
+    }, 90_000);
+  }
+
+  it('R2: the SAME rt capability READS an owned order but is tier-denied on R4 (read != money)', async () => {
+    const token = mint(OWNED);
+    const plan = await call(app, 'GET', `${ROUTES.buyAgain(OWNED)}?rt=${seg(token)}`);
+    expect(plan.status).toBe(200); // rung 4 has no tier on the read family
+    const list = await call(app, 'GET', `${ROUTES.payments(OWNED)}?rt=${seg(token)}`);
+    expect([list.status, list.raw]).toEqual([404, C_404]); // session-136 tier
+  });
+
+  it('R2: plan bytes are identical whichever rung unlocked (no rung fingerprint in the body)', async () => {
+    const viaBearer = await call(app, 'GET', ROUTES.buyAgain(OWNED), { token: tokens.owner });
+    const viaAdmin = await call(app, 'GET', ROUTES.buyAgain(OWNED), { token: tokens.admin });
+    const viaProof = await call(app, 'GET', `${ROUTES.buyAgain(OWNED)}?contactEmail=${seg(PROOF)}`);
+    const viaRt = await call(app, 'GET', `${ROUTES.buyAgain(OWNED)}?rt=${seg(mint(OWNED))}`);
+    for (const res of [viaBearer, viaAdmin, viaProof, viaRt]) expect(res.status).toBe(200);
+    expect(viaAdmin.raw).toBe(viaBearer.raw);
+    expect(viaProof.raw).toBe(viaBearer.raw);
+    expect(viaRt.raw).toBe(viaBearer.raw);
+    // ...while the guest row unlocked by its own proof differs ONLY by
+    // order identity — the SHAPE (key set) is rung-agnostic.
+    const guestViaProof = await call(app, 'GET', `${ROUTES.buyAgain(GUEST)}?contactEmail=${seg('guest@example.com')}`);
+    const guestViaRt = await call(app, 'GET', `${ROUTES.buyAgain(GUEST)}?rt=${seg(mint(GUEST))}`);
+    expect(guestViaProof.raw).toBe(guestViaRt.raw);
+    expect(Object.keys(guestViaProof.json).sort()).toEqual(Object.keys(viaBearer.json).sort());
+  });
+
+  it('R2 case flips ride the ROW on bearer/proof; the rt rung binds the exact id string and denies BEFORE the menu read', async () => {
+    // Session 175 left this arm to part 2: on the fake map the row rides
+    // ANY case (Postgres uuid equality — the live smoke re-proves it on
+    // the real driver); the rt rung's BYTE comparison denies the flipped
+    // presentation. The menuReads delta is the sharp end: a hypothetical
+    // implementation that computed the plan FIRST would read the menu on
+    // the flip too — zero reads proves the ladder denied, not the read.
+    const UPPER = OWNED.toUpperCase();
+    const token = mint(OWNED);
+    const before = menuReads.mock.calls.length;
+    const bearer = await call(app, 'GET', ROUTES.buyAgain(UPPER), { token: tokens.owner });
+    expect([bearer.status, bearer.json.orderId, menuReads.mock.calls.length - before]).toEqual([
+      200,
+      OWNED, // stored lowercase serializes — the path case is invisible
+      1,
+    ]);
+    const proof = await call(app, 'GET', `${ROUTES.buyAgain(UPPER)}?contactEmail=${seg(PROOF)}`);
+    expect(proof.status).toBe(200);
+    const beforeFlip = menuReads.mock.calls.length;
+    const flip = await call(app, 'GET', `${ROUTES.buyAgain(UPPER)}?rt=${seg(token)}`, {});
+    expect([flip.status, flip.raw, menuReads.mock.calls.length - beforeFlip]).toEqual([404, C_404, 0]);
+    const exact = await call(app, 'GET', `${ROUTES.buyAgain(OWNED)}?rt=${seg(token)}`);
+    expect(exact.status).toBe(200);
+  });
+
+  it('R2: the contact-email normalizer rides the ladder (trim + case-fold unlock; the near-miss does not)', async () => {
+    for (const variant of ['  proof@EXAMPLE.com  ', 'PROOF@example.com', 'proof@example.com']) {
+      const res = await call(app, 'GET', `${ROUTES.buyAgain(OWNED)}?contactEmail=${seg(variant)}`);
+      expect([res.status, res.json.orderId]).toEqual([200, OWNED]);
+    }
+    const nearMiss = await call(app, 'GET', `${ROUTES.buyAgain(OWNED)}?contactEmail=${seg('proof@example.comx')}`);
+    expect([nearMiss.status, nearMiss.raw]).toEqual([404, C_404]);
+    const empty = await call(app, 'GET', `${ROUTES.buyAgain(OWNED)}?contactEmail=${seg('   ')}`);
+    expect([empty.status, empty.raw]).toEqual([404, C_404]); // whitespace normalizes to NULL, not to a proof
+  });
+
+  it('R2 vs R1 denials are ONE 404 FAMILY: the same failing combos answer byte-identically on both', async () => {
+    for (const combo of [
+      { qs: '', token: tokens.other },
+      { qs: `?contactEmail=${seg('nope@example.com')}`, token: tokens.other },
+      { qs: `?rt=${seg(mint(GUEST))}`, token: undefined }, // foreign rt on OWNED
+      { qs: `?rt=${seg(mint(OWNED, 1, Date.now() - 60_000))}`, token: undefined }, // expired
+    ] as Array<{ qs: string; token: string | undefined }>) {
+      const onReceipt = await call(app, 'GET', ROUTES.receipt(OWNED) + combo.qs, { token: combo.token });
+      const onBuyAgain = await call(app, 'GET', ROUTES.buyAgain(OWNED) + combo.qs, { token: combo.token });
+      expect([onReceipt.status, onReceipt.raw]).toEqual([404, C_404]);
+      expect(onBuyAgain.raw).toBe(onReceipt.raw);
+    }
+  });
+});
+
+describe('R3 next-statuses — the no-guard route: credentials are inert, the pipe answers first', () => {
+  let app: INestApplication;
+  let tokens: { owner: string; other: string; admin: string };
+
+  beforeAll(async () => {
+    ({ app, tokens } = await boot());
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const credContexts = () =>
+    [
+      { label: 'anonymous', opts: {} as { token?: string }, qs: '' },
+      { label: 'owner-bearer', opts: { token: tokens.owner }, qs: '' },
+      { label: 'foreign-bearer', opts: { token: tokens.other }, qs: '' },
+      { label: 'admin-bearer', opts: { token: tokens.admin }, qs: '' },
+      { label: 'garbage-bearer', opts: { token: 'not.a.jwt' }, qs: '' },
+      { label: 'right-proof', opts: {}, qs: `?contactEmail=${seg(PROOF)}` },
+      { label: 'wrong-proof', opts: {}, qs: `?contactEmail=${seg('nope@example.com')}` },
+      { label: 'valid-rt', opts: {}, qs: `?rt=${seg(mint(OWNED))}` },
+    ] as const;
+
+  it('malformed ids: the pipe answers the ONE 400 in EVERY credential context — no guard pre-empts it', async () => {
+    for (const shape of malformed) {
+      const shown = JSON.stringify(shape.length > 18 ? `${shape.slice(0, 18)}..` : shape);
+      for (const ctx of credContexts()) {
+        const res = await call(app, 'GET', ROUTES.next(shape) + ctx.qs, ctx.opts);
+        await attempt(`R3 malformed ${shown} ctx=${ctx.label}`, async () => {
+          expect([res.status, res.raw]).toEqual([400, C_400_UUID]);
+        });
+      }
+    }
+  }, 90_000);
+
+  it('shape-valid unknown ids: the ONE 404 in every context — not even an ADMIN bearer probes existence', async () => {
+    for (const shape of validUnknown) {
+      for (const ctx of credContexts()) {
+        const res = await call(app, 'GET', ROUTES.next(shape) + ctx.qs, ctx.opts);
+        await attempt(`R3 unknown ${shape.slice(0, 8)}.. ctx=${ctx.label}`, async () => {
+          expect([res.status, res.raw]).toEqual([404, C_404]);
+        });
+      }
+    }
+  });
+
+  it('resolved ids: byte-identical 200 in EVERY context — the status flow is public BY DESIGN, credentials change nothing', async () => {
+    const C_200 = '{"next":["confirmed","cancelled"]}';
+    for (const id of [OWNED, GUEST]) {
+      for (const ctx of credContexts()) {
+        const res = await call(app, 'GET', ROUTES.next(id) + ctx.qs, ctx.opts);
+        await attempt(`R3 id=${id.slice(0, 8)}.. ctx=${ctx.label}`, async () => {
+          expect([res.status, res.raw]).toEqual([200, C_200]);
+        });
+      }
+    }
+  });
+
+  it('the guard inventory IS the wire: the SAME anonymous requests split R3 (pipe) from R4 (guard-first)', async () => {
+    const r3mal = await call(app, 'GET', ROUTES.next('nope'));
+    const r4mal = await call(app, 'GET', ROUTES.payments('nope'));
+    expect([r3mal.status, r3mal.raw]).toEqual([400, C_400_UUID]);
+    expect([r4mal.status, r4mal.raw]).toEqual([401, C_401_MISSING]);
+    const r3unk = await call(app, 'GET', ROUTES.next(UNKNOWN));
+    const r4unk = await call(app, 'GET', ROUTES.payments(UNKNOWN));
+    expect([r3unk.status, r3unk.raw]).toEqual([404, C_404]);
+    expect([r4unk.status, r4unk.raw]).toEqual([401, C_401_MISSING]);
+    // A garbage bearer on a RESOLVED id: R3 serves its 200 (no guard
+    // consumes the header at all), R4 answers its strict 401.
+    const r3junk = await call(app, 'GET', ROUTES.next(OWNED), { token: 'not.a.jwt' });
+    expect([r3junk.status, r3junk.raw]).toEqual([200, '{"next":["confirmed","cancelled"]}']);
+    const r4junk = await call(app, 'GET', ROUTES.payments(OWNED), { token: 'not.a.jwt' });
+    expect([r4junk.status, r4junk.raw]).toEqual([401, C_401_INVALID]);
   });
 });
