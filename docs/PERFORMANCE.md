@@ -768,35 +768,40 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 157993 |
-| `/dashboard/analytics` | 141838 |
-| `/dashboard/kitchen` | 156260 |
-| `/driver` | 155176 |
-| `/admin` | 141209 |
-| `/` | 136364 |
-| `/restaurants/[id]` | 139438 |
-| `/cart` | 139903 |
-| `/checkout` | 142986 |
-| `/map` | 137605 |
-| `/orders/[id]` | 166190 |
-| `/orders/my` | 146536 |
+| `/dashboard` | 158012 |
+| `/dashboard/analytics` | 141857 |
+| `/dashboard/kitchen` | 156279 |
+| `/driver` | 155195 |
+| `/admin` | 141228 |
+| `/` | 136383 |
+| `/restaurants/[id]` | 139457 |
+| `/cart` | 139922 |
+| `/checkout` | 143005 |
+| `/map` | 137624 |
+| `/orders/[id]` | 165185 |
+| `/orders/my` | 146555 |
 
-Session-192 adoption (mixed validity+busy condition-splits — checkout promo
-Apply + both submit handles, RateOrderCard, OrderAgainButton, LocaleSwitcher,
-account export, composer submit, header bell): IN-PATH stash/pop A/B (CI-clean:
-.env.local moved aside, cold build both arms) measured a UNIFORM +34 B on all
-TWELVE rows (the LocaleSwitcher + bell edits ride the Header module the root
-layout imports — the session-118 ancestor-chain method) PLUS page-local
-+52 B on `/checkout`, +49 B on `/orders/[id]` (RateOrderCard + OrderAgain
-pill/block both live there) and +35 B on `/orders/my` (OrderAgain pill), for
-+34/+69/+83/+86 total on `/`, the two order routes and checkout respectively.
-Zero new Tailwind combos (every converted rung reuses the already-compiled
-`aria-disabled:cursor-wait` / `aria-disabled:opacity-50` rules), zero message
-keys — yet the uniform leg still lands, the session-189/191 lesson standing:
-a pure-attribute web change is never table-safe. Adopted rows = prior budget +
-the exact measured per-row delta, keeping every session-191 +4..+18 margin
-byte-intact; a CI re-measure of a few bytes is one documented re-adopt cycle
-(session-190 protocol).
+Session-193 adoption (Phase 24 #5 receipt-island code-split): `ReceiptBody`
+now lazy-loads RateOrderCard via `next/dynamic` at the App-Router default
+`ssr: true` (SSR HTML unchanged; the `{!offline && completed}` JSX gate is
+the code-split gate — session-90 doctrine). CancelReasonShown was TRIED
+lazy in the same position and REVERTED on measurement: its lazy chunk is
+320 B gz but the genuine first-load relief was only ~111 B (the old chunk
+mostly held modules the static receipt parts still need), and unlike the
+rating card the offline RESTORE renders it client-side through a dead
+network — 111 B never buys a ChunkLoadError surface (ARCHITECTURE chunk-
+policy rule). IN-PATH A/B (same path, CI-clean .env.local aside, cold
+builds): UNIFORM +19 B on all twelve rows (each new on-demand chunk
+registers in the shared `webpack-*.js` runtime chunk-map — the rides-
+everywhere class, halved vs the two-chunk leg's +38) PLUS page-local
+−1024 B on `/orders/[id]` (net −1005; the lazy rating chunk measures
+1728 B gz, fetched only by completed receipts), and the plain +19 uniform
+on the other eleven rows. Adopted rows = prior budget + the exact measured
+per-row delta — `/orders/[id]` RATCHETS DOWN 166190 -> 165185, locking the
+reduction as the new ceiling (deliberate documented re-measure per the
+script's own doctrine) — with every session-192 +4..+18 margin
+byte-intact (new local margins +4..+18 across all twelve). A CI re-measure
+of a few bytes is one documented re-adopt cycle (session-190 protocol).
 
 Session-191 adoption (pure-busy rung completion — PayButton, ThemeSwitcher,
 reviews Load-more, account notify/delete, reply composer clear): IN-PATH

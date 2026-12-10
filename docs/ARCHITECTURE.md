@@ -450,6 +450,19 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   `router.refresh()` would retry the wrong route). One honesty caveat: the
   cached shell HTML carries the next-intl catalog serialized at CACHE time, so
   a re-visit of `/offline` online refreshes the shell's locale slot.
+- **Receipt-body chunk policy (session 193)** — `ReceiptBody` splits its islands
+  by NETWORK TRUST, not by fold position: the offline-restore render (the
+  rules above) hydrates entirely CLIENT-side while the network is dead, so
+  any island it can render — `OrderAgainButton`, `CancelReasonShown`, the
+  static receipt parts — must stay STATICALLY imported (a lazy chunk is
+  unfetchable in exactly the situation the restore exists for, and a
+  ChunkLoadError there would crash the very view the feature saves).
+  Islands the `offline` prop gates OFF ride `next/dynamic` at the App-Router
+  default `ssr: true`: SSR HTML is unchanged (every DOM pin renders
+  server-side) while their code leaves First Load JS. A lazy island must sit
+  behind a data-present render gate — the gate IS the code-split gate
+  (session 90): RateOrderCard only ever fetches for a COMPLETED live
+  receipt, so ordinary receipts never pay the request.
 - **Driver assignment is a separate, exact-role API boundary** — users may carry
   the `driver` role, while orders keep a nullable indexed `driverId` FK to users
   (`ON DELETE SET NULL`). Owners (or admins through the established owner-route

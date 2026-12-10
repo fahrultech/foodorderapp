@@ -1717,13 +1717,30 @@ Perf / Ops evergreen loops)
   (`page <= 1` / `page >= totalPages`), `!selectedId`, and MenuItemForm's
   field-level input locks (the deliberate non-site: form locks, not
   activated-button focus-stealers).
-- [ ] Perf: `/orders/[id]` is the heaviest budgeted route (166039 B adopted)
-  — audit its first-load chunk list via the `bundle-chain` per-file listing
-  and code-split the islands that don't need to hydrate at first paint
-  (candidates: RateOrderCard, CancelReasonShown — OrderRouteMapView is
-  already dynamic); every split must keep the SSR HTML DOM pins green (the
-  receipt DOM every spec walks is server-rendered regardless) and earn a
-  real row reduction in the in-path A/B, honest verdict otherwise.
+- [x] Perf: `/orders/[id]` is the heaviest budgeted route (166039 B adopted
+  — 166190 after session 192) — audit its first-load chunk list via the
+  `bundle-chain` per-file listing and code-split the islands that don't need
+  to hydrate at first paint (candidates: RateOrderCard, CancelReasonShown —
+  OrderRouteMapView is already dynamic); every split must keep the SSR HTML
+  DOM pins green (the receipt DOM every spec walks is server-rendered
+  regardless) and earn a real row reduction in the in-path A/B, honest
+  verdict otherwise.
+  ✅ 2026-12-10 session 193 (chunk audit: RateOrderCard rode 5546 (8576 gz)
+  and CancelReasonShown 5719 (5081 gz) in the route's initial chain.
+  RateOrderCard now `next/dynamic` at the App-Router default `ssr: true` —
+  SSR HTML unchanged, code verified OUT of the initial chain (lazy chunk
+  1728 B gz fetched ONLY by the existing `{!offline && completed}` gate —
+  session-90 render-gate doctrine). CancelReasonShown tried lazy, REVERTED
+  on measurement: 320 B gz lazy chunk but only ~111 B of genuine relief,
+  while the offline restore renders it CLIENT-side through a dead network —
+  honest verdict, static stays. OrderAgainButton untouched (the offline-
+  restore island). IN-PATH A/B (CI-clean arms): UNIFORM +19 B all twelve
+  rows (webpack runtime chunk-map gains the lazy entry — the rides-
+  everywhere class) + page-local −1024 on `/orders/[id]` (net −1005);
+  table adopted prior + delta, `/orders/[id]` RATCHETS DOWN 166190 ->
+  165185 locking the win as the new ceiling. Full e2e green x2 fresh-seed
+  incl. the API-kill offline-restore ladder and every rate/cancel-reason
+  pin; API delta 0, budget gate OK (+4..+18 margins).)
 - [ ] Ops: payment gateway seam — extract the mock gateway's intent/capture/
   refund behavior behind ONE `PaymentGateway` interface selected by config
   (behavior-preserving: response envelopes, payment rows and the k6 write
