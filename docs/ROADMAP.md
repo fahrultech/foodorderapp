@@ -1638,17 +1638,37 @@ Perf / Ops evergreen loops)
   all twelve rows adopted +15/+30, margins intact)
 - [ ] UX: close the busy-disabled class TRULY app-wide — session 189's
   repo-wide grep found more busy-driven native `disabled` sites than the
-  session-184 inventory named: login/register form submits
-  (`disabled={submitting}`), the addresses add/edit form (`disabled={saving}`),
-  PayButton (`stage !== 'idle'`), the account page rungs
-  (`exporting`/`notifyBusy`/`deleting`), ReviewReplyComposer, RateOrderCard,
-  OrderAgainButton, Locale/ThemeSwitcher (router `pending`), and the
-  dashboard/reviews feed refresh (`feedLoading`). CAVEAT per site before
-  converting: several MIX validity-driven and busy-driven conditions in one
-  `disabled` expression (checkout promo Apply, cart, OrderAgain); the
-  validity half must STAY native where a tab-order contract is pinned
-  (session 180's "empty promo input -> disabled -> NO stop" e2e pins) — the
-  honest shape there is condition-splitting, not a blanket swap.
+  session-184 inventory named. Sub-items split the work by shape; the
+  dashboard/reviews feed refresh (`feedLoading`) is a pure site too.
+  CAVEAT per site before converting: several MIX validity-driven and
+  busy-driven conditions in one `disabled` expression (checkout promo Apply,
+  cart, OrderAgain); the validity half must STAY native where a tab-order
+  contract is pinned (session 180's "empty promo input -> disabled -> NO
+  stop" e2e pins) — the honest shape there is condition-splitting, not a
+  blanket swap.
+  - [x] Pure-busy AUTH-FORM rung: login submit, register submit, the
+    addresses edit-row + new-form Save buttons. 2026-12-10 session 190 —
+    these pages had NO in-handler guard (the native attribute WAS the
+    double-submit blocker), so guards landed first; register's guard sits
+    BEFORE validate (a mid-flight re-validation's focus-first-invalid
+    choreography is a focus-stealer of the session-184 class, pinned by an
+    e2e leg that blanks a field mid-flight). zz-auth-busy-focus 4 tests
+    (request-count no-op pins included), RED proven via an old-tree-locator
+    probe (native `disabled` + focus drop, live); full e2e 188 -> 192 green
+    x2 fresh-seed, timing gate OK; bundle A/B UNIFORM ZERO on all twelve
+    rows — honest NO-ADOPT.
+  - [ ] Remaining PURE busy rungs: PayButton (`stage !== 'idle'`),
+    ThemeSwitcher (`pending`), dashboard/reviews refresh (`feedLoading`),
+    the account notify-toggle/delete rungs (`notifyBusy`/`deleting`),
+    ReviewReplyComposer's clear-thread button.
+  - [ ] Mixed validity+busy sites, condition-SPLIT shape (busy half to
+    aria, validity half stays native where pinned): checkout promo Apply +
+    submit, RateOrderCard, OrderAgainButton, LocaleSwitcher
+    (`pending || locale === value`), account export
+    (`status !== 'signedIn' || exporting`), composer submit.
+    MenuItemForm's remaining field-level `disabled={busy}` locks are NOT
+    activated-button focus-stealers — rule on them deliberately, never on
+    sight.
 - [ ] Perf: `/orders/[id]` is the heaviest budgeted route (166039 B adopted)
   — audit its first-load chunk list via the `bundle-chain` per-file listing
   and code-split the islands that don't need to hydrate at first paint
