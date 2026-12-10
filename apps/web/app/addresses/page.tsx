@@ -108,6 +108,10 @@ export default function AddressesPage() {
 
   async function submitForm() {
     if (!editing) return;
+    // Session 190 (Phase 24 #4 slice): the form's Save buttons are now
+    // aria-disabled (NOT native disabled) while a save is in flight, so this
+    // guard IS the refusal — same busy-window no-op rung as act() below.
+    if (saving) return;
     const problem = validate(form, {
       errLabelRequired: t('errLabelRequired'),
       errLabelTooLong: t('errLabelTooLong'),
@@ -268,8 +272,14 @@ export default function AddressesPage() {
                 <div className="mt-4 flex gap-2">
                   <button
                     onClick={submitForm}
-                    disabled={saving}
-                    className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300"
+                    // Session 190 (Phase 24 #4 slice): aria-disabled, NOT
+                    // disabled — same recipe as the row rungs above (guard in
+                    // submitForm, busy anchor via aria-busy, already-compiled
+                    // dimming combos only).
+                    data-testid="address-form-save"
+                    aria-disabled={saving || undefined}
+                    aria-busy={saving || undefined}
+                    className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
                   >
                     {saving ? t('saving') : t('saveChanges')}
                   </button>
@@ -359,8 +369,11 @@ export default function AddressesPage() {
           <div className="mt-4 flex gap-2">
             <button
               onClick={submitForm}
-              disabled={saving}
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300"
+              // Session 190: same aria-disabled rung as the edit-form Save.
+              data-testid="address-form-save"
+              aria-disabled={saving || undefined}
+              aria-busy={saving || undefined}
+              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
             >
               {saving ? t('saving') : t('saveAddress')}
             </button>

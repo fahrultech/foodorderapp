@@ -43,6 +43,9 @@ function LoginForm() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // Session 190 (Phase 24 #4 slice): the button is aria-disabled mid-flight,
+    // so a second Enter/click REACHES this handler — the guard is the refusal.
+    if (submitting) return;
     setSubmitting(true);
     setError(null);
     // Gate from the FIRST moment of the submit: guest-view nav links could
@@ -107,8 +110,16 @@ function LoginForm() {
           </p>
         )}
         <button
-          disabled={submitting}
-          className="w-full rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300"
+          // Session 190 (Phase 24 #4 slice): aria-disabled, NOT disabled — a
+          // native flip on submit dropped keyboard focus to <body> the moment
+          // Enter fired. aria-busy is the mid-flight anchor (the label swaps
+          // to the busy copy, so text anchoring is banned — session-184 rule).
+          // Both dimming combos are ALREADY-COMPILED from the session-184/189
+          // surfaces, so the shared CSS chunk stays byte-still.
+          data-testid="login-submit"
+          aria-disabled={submitting || undefined}
+          aria-busy={submitting || undefined}
+          className="w-full rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
         >
           {submitting ? t('signingIn') : h('signIn')}
         </button>

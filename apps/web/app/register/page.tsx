@@ -97,6 +97,12 @@ export default function RegisterPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // Session 190 (Phase 24 #4 slice): guard BEFORE validate — mid-flight a
+    // second Enter must be a total no-op, NOT a re-validation whose
+    // focus-first-invalid choreography would yank the keyboard place off the
+    // (aria-disabled, still-focusable) submit button — the session-184
+    // focus-stealer class.
+    if (submitting) return;
     const problems = validate(form, {
       name: t('errNameLen'),
       email: t('errEmailInvalid'),
@@ -264,8 +270,12 @@ export default function RegisterPage() {
           </div>
         )}
         <button
-          disabled={submitting}
-          className="w-full rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300"
+          // Session 190 (Phase 24 #4 slice): aria-disabled rung — same
+          // recipe as /login (see its comments for the class rationale).
+          data-testid="register-submit"
+          aria-disabled={submitting || undefined}
+          aria-busy={submitting || undefined}
+          className="w-full rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
         >
           {submitting ? t('creatingAccount') : t('createAccount')}
         </button>
