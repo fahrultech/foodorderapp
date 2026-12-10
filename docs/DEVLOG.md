@@ -24,7 +24,7 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 **Left for next sessions:**
 
 - The class is NOT literally app-wide yet: this session's repo-wide grep found busy-driven native `disabled` sites BEYOND the session-184 inventory (login/register submits, the addresses FORM save buttons, PayButton, the account rungs, the review composer, RateOrderCard, OrderAgainButton, the locale/theme switchers, dashboard feed refresh) — added as a new ROADMAP item with the validity-vs-busy condition-split caveat, since some of those expressions carry pinned tab-order contracts (session-180 promo Apply).
-- CI confirmation of the +15/+30 twelve-row adoption rides this push (session-184's identical +15 ride went green first-try; a band shift costs one documented re-adopt cycle).
+- CI confirmation of the +15/+30 twelve-row adoption rides this push (session-184's identical +15 ride went green first-try; a band shift costs one documented re-adopt cycle). CONFIRMED GREEN first-try: run 48473330976 — all five jobs (web build, E2E 188, API jest, PG15+PG16 drift) success. Same run proved the PREVIOUS docs-only plan commit's (ee8622d) API red a jest FLAKE: identical test code passed in both runs; the `Unit tests` step is the documented timing-sensitive class (candidate for the flake-net item).
 - The `/orders/my` pagination and other validity-driven `disabled` rungs stay native BY DESIGN (never busy-driven) — recorded here so a future sweep does not "convert" them.
 
 ---
