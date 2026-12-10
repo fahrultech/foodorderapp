@@ -464,8 +464,21 @@ export default function MyOrdersPage() {
                       {cancelable && (
                         <button
                           onClick={() => openCancel(order)}
-                          disabled={busyId === order.id}
-                          className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          // Session 189 (Phase 24 #3): aria-disabled, NOT
+                          // disabled — the session-168/184 focus-killer class,
+                          // the LAST busy-driven native-disabled card rung in
+                          // the session-184 inventory. The button stays in the
+                          // tab order and KEEPS focus across the busy repaint;
+                          // double activation is refused by the openCancel
+                          // guard, so aria-disabled={busyId !== null} mirrors
+                          // exactly what the handler already does. The
+                          // hist-cancel testid anchors the e2e focus pins
+                          // because the in-flight label swaps to the busy
+                          // glyph copy — never pinned by text (session 184).
+                          data-testid={`hist-cancel-${order.code}`}
+                          aria-disabled={busyId !== null || undefined}
+                          aria-busy={busyId === order.id}
+                          className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50 aria-disabled:cursor-wait aria-disabled:opacity-50"
                         >
                           {busyId === order.id ? t('histCancelling') : t('histCancelOrder')}
                         </button>

@@ -159,6 +159,11 @@ export default function AddressesPage() {
   }
 
   async function act(id: string, fn: (tok: string) => Promise<unknown>) {
+    // Session 189 (Phase 24 #3): the in-handler busy guard REPLACES the old
+    // native-disabled block — the row buttons are aria-disabled now, so a
+    // mid-flight activation reaches here and is silently refused (focus
+    // stays put; the dashboard-row idiom, session 184).
+    if (busyId) return;
     const tok = await getAccessToken();
     if (!tok) return;
     setBusyId(id);
@@ -279,6 +284,7 @@ export default function AddressesPage() {
             ) : (
               <li
                 key={row.id}
+                data-testid={`address-row-${row.id}`}
                 className="flex items-start justify-between gap-4 rounded-2xl border border-stone-200 bg-white p-5"
               >
                 <div className="min-w-0">
@@ -316,16 +322,23 @@ export default function AddressesPage() {
                   {!row.isDefault && (
                     <button
                       onClick={() => act(row.id, (tok) => api.setDefaultAddress(tok, row.id))}
-                      disabled={busyId === row.id}
-                      className="rounded-lg px-3 py-1.5 text-sm font-medium text-brand-600 hover:bg-brand-50 disabled:text-stone-400"
+                      // Session 189 (Phase 24 #3): aria-disabled, NOT disabled
+                      // (busy guard added in act(), see above). opacity-50 +
+                      // cursor-wait are the ALREADY-COMPILED combos from the
+                      // session-184 surfaces — no new utility rules, so the
+                      // shared CSS chunk stays byte-still (uniform-class rule).
+                      aria-disabled={busyId !== null || undefined}
+                      aria-busy={busyId === row.id}
+                      className="rounded-lg px-3 py-1.5 text-sm font-medium text-brand-600 hover:bg-brand-50 aria-disabled:cursor-wait aria-disabled:opacity-50"
                     >
                       {t('makeDefault')}
                     </button>
                   )}
                   <button
                     onClick={() => act(row.id, (tok) => api.deleteAddress(tok, row.id))}
-                    disabled={busyId === row.id}
-                    className="rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:text-stone-400"
+                    aria-disabled={busyId !== null || undefined}
+                    aria-busy={busyId === row.id}
+                    className="rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 aria-disabled:cursor-wait aria-disabled:opacity-50"
                   >
                     {c('delete')}
                   </button>
