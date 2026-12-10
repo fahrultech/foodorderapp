@@ -11,7 +11,13 @@ export default function PushNotificationButton() {
 
   const isOn = state === 'on';
   const busy = state === 'working';
-  const disabled = busy || state === 'unsupported' || state === 'unavailable' || state === 'blocked';
+  /* Session 192 (Phase 24 #4 slice 3): condition-split. The state-eligibility
+     half (unsupported/unavailable/blocked) is genuine VALIDITY and stays a
+     native disabled rung; `busy` is the in-flight half, now aria-disabled +
+     aria-busy so focus survives the repaint — the onClick guard is the
+     refusal (session 190 doctrine: the native attribute used to be it). */
+  const ineligible =
+    state === 'unsupported' || state === 'unavailable' || state === 'blocked';
   const label = isOn ? 'Disable notifications' : 'Enable notifications';
   const title =
     state === 'unsupported'
@@ -28,13 +34,19 @@ export default function PushNotificationButton() {
       aria-label={label}
       title={title}
       aria-pressed={isOn}
-      disabled={disabled}
-      onClick={() => void (isOn ? disable() : enable())}
+      disabled={ineligible || undefined}
+      aria-disabled={busy || undefined}
+      aria-busy={busy || undefined}
+      data-testid="push-bell"
+      onClick={() => {
+        if (busy || ineligible) return;
+        void (isOn ? disable() : enable());
+      }}
       className={`flex h-9 w-9 items-center justify-center rounded-full text-base transition ${
         isOn
           ? 'bg-brand-100 text-brand-700 hover:bg-brand-200'
           : 'text-stone-600 hover:bg-stone-100'
-      } disabled:cursor-not-allowed disabled:opacity-45`}
+      } disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-wait aria-disabled:opacity-50`}
     >
       <span aria-hidden>{busy ? '…' : isOn ? '🔔' : '🔕'}</span>
     </button>

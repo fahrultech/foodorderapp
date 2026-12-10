@@ -29,12 +29,27 @@ export default function LocaleSwitcher({
           type="button"
           aria-label={accessibleLabel}
           aria-pressed={locale === value}
-          disabled={pending || locale === value}
-          onClick={() => startTransition(() => void changeLocaleAction(value))}
-          className={`rounded-full px-2 py-1 transition disabled:cursor-default ${
+          /* Session 192 (Phase 24 #4 slice 3): the WHOLE expression rides
+             aria here, and this is the honest deviation from the "validity
+             half stays native" rule: the validity half (current locale)
+             FLIPS UNDER THE USER'S OWN FOCUS at completion — a native
+             disabled on the pressed button drops the caret to body, the
+             exact session-184 class, and no tab-order contract is pinned
+             at this site (unlike the promo Apply, session 180). aria-pressed
+             already names the current rung; the guard below is the refusal.
+             The old `disabled:` classes stay in the class string so the
+             compiled CSS is untouched. */
+          aria-disabled={pending || locale === value || undefined}
+          aria-busy={pending || undefined}
+          data-testid={`locale-switch-${value}`}
+          onClick={() => {
+            if (pending || locale === value) return;
+            startTransition(() => void changeLocaleAction(value));
+          }}
+          className={`rounded-full px-2 py-1 transition disabled:cursor-default aria-disabled:cursor-wait ${
             locale === value
               ? 'bg-white text-brand-700 shadow-sm'
-              : 'text-stone-500 hover:text-stone-900 disabled:opacity-60'
+              : 'text-stone-500 hover:text-stone-900 disabled:opacity-60 aria-disabled:opacity-50'
           }`}
         >
           {shortLabel}

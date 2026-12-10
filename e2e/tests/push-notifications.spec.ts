@@ -1,78 +1,17 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import {
+  PUSH_ENDPOINT,
+  PUSH_PUBLIC_KEY,
+  installSignedInPushBrowser,
+} from '../helpers/push-fake';
 
-const AUTH_KEY = ['foodorder', 'auth', 'v1'].join('.');
+// Session 192: the fake-push browser harness + tokens moved to
+// e2e/helpers/push-fake.ts (ONE source) so the zz-mixed-busy-focus bell
+// legs ride the identical stub. ENDPOINT/PUBLIC_KEY are re-exported from
+// there; the route interception below keeps its original shape.
 const API_ORIGIN = 'http://localhost:4000';
-const ENDPOINT = 'https://push.example.test/e2e-browser';
-const PUBLIC_KEY = 'BEl62iUYgUivxIkv69yViEuiBIa40HI80E4K4mYHhVYZZFQTmGqZ6M2r9vKAjwR5_jkn7hqE8w7LJ3W6xG0w8oE';
-
-async function installSignedInPushBrowser(page: Page) {
-  await page.addInitScript(
-    ({ authKey, endpoint }) => {
-      localStorage.setItem(
-        authKey,
-        JSON.stringify({
-          access_token: 'e2e-access',
-          refresh_token: 'e2e-refresh',
-          expires_at: Date.now() + 60 * 60 * 1000,
-          user: {
-            id: '00000000-0000-4000-8000-000000000001',
-            email: 'push@foodorder.test',
-            name: 'Push Customer',
-            phone: null,
-            address: null,
-            role: 'customer',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          },
-        }),
-      );
-
-      let subscription: any = null;
-      const calls = { permission: 0, subscribe: 0, unsubscribe: 0 };
-      const makeSubscription = () => ({
-        endpoint,
-        toJSON: () => ({ endpoint, keys: { p256dh: 'p256dh-e2e', auth: 'auth-e2e' } }),
-        unsubscribe: async () => {
-          calls.unsubscribe += 1;
-          subscription = null;
-          return true;
-        },
-      });
-      const registration = {
-        pushManager: {
-          getSubscription: async () => subscription,
-          subscribe: async () => {
-            calls.subscribe += 1;
-            subscription = makeSubscription();
-            return subscription;
-          },
-        },
-      };
-
-      Object.defineProperty(window, 'PushManager', { configurable: true, value: function PushManager() {} });
-      Object.defineProperty(window, 'Notification', {
-        configurable: true,
-        value: {
-          permission: 'default',
-          requestPermission: async () => {
-            calls.permission += 1;
-            return 'granted';
-          },
-        },
-      });
-      Object.defineProperty(navigator, 'serviceWorker', {
-        configurable: true,
-        value: {
-          register: async () => registration,
-          getRegistration: async () => registration,
-          ready: Promise.resolve(registration),
-        },
-      });
-      (window as any).__pushCalls = calls;
-    },
-    { authKey: AUTH_KEY, endpoint: ENDPOINT },
-  );
-}
+const ENDPOINT = PUSH_ENDPOINT;
+const PUBLIC_KEY = PUSH_PUBLIC_KEY;
 
 test('signed-in user opts in and out of browser notifications from a gesture', async ({ page }) => {
   await installSignedInPushBrowser(page);

@@ -133,6 +133,11 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
 
   async function onClick() {
     if (!restaurantInfo?.id) return;
+    // Session 192 (Phase 24 #4 slice 3): the native attribute WAS the
+    // double-plan blocker; with the busy half now aria-disabled this
+    // in-handler guard is the refusal (routed rides it too: a re-entry
+    // mid-navigation must not start a second plan).
+    if (status === 'working' || status === 'routed') return;
     setStatus('working');
     setError(null);
     const cartSnapshot = { subtotalCents, mode: (lines.length > 0 && cartRestaurantId !== restaurantInfo.id ? 'foreign' : 'same') as 'foreign' | 'same' };
@@ -191,12 +196,19 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
   const button = (
     <button
       onClick={() => void onClick()}
-      disabled={status === 'working' || status === 'routed' || !restaurantInfo?.id}
+      /* Session 192 (Phase 24 #4 slice 3): condition-split. `!restaurantInfo`
+         is the validity rung (nowhere to order) and stays native; the
+         working/routed window rides aria-disabled + aria-busy — the onClick
+         guard above refuses. The label swaps to the working copy mid-flight;
+         the per-code testid (already present) is the anchor. */
+      disabled={!restaurantInfo?.id || undefined}
+      aria-disabled={status === 'working' || status === 'routed' || undefined}
+      aria-busy={status === 'working' || status === 'routed' || undefined}
       data-testid={`order-again-${order.code}`}
       className={
         variant === 'block'
-          ? 'rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50'
-          : 'rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-50'
+          ? 'rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50'
+          : 'rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50'
       }
     >
       {status === 'working' || status === 'routed' ? t('working') : t('button')}

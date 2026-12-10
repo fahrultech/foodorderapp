@@ -174,8 +174,17 @@ export default function ReviewReplyComposer({
           <button
             type="button"
             onClick={() => void submit()}
-            disabled={!trimmed || unchanged || busy !== 'idle'}
-            className="mt-2 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+            /* Session 192 (Phase 24 #4 slice 3): condition-split. The
+               empty/unchanged draft is the validity rung and stays native;
+               the saving window rides aria-disabled + aria-busy — the
+               submit() guard (which already refused busy !== 'idle') is the
+               mid-flight refusal. The label swaps to the saving copy, so
+               the testid is the anchor. */
+            disabled={!trimmed || unchanged || undefined}
+            aria-disabled={busy !== 'idle' || undefined}
+            aria-busy={busy !== 'idle' || undefined}
+            data-testid="reply-save-button"
+            className="mt-2 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait aria-disabled:opacity-50"
           >
             {busy === 'saving'
               ? t('rvSaving')

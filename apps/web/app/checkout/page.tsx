@@ -155,11 +155,17 @@ export default function CheckoutPage() {
   const pricingLoading = pricing === 'loading';
   // Gate submit on real pricing: loading blocks, unavailable (fetch failed)
   // falls through to server-side validation, below-minimum always blocks.
-  const canSubmit = !pricingLoading && !belowMinimum && !submitting;
+  // Session 192 split the expression itself: belowMinimum is the NATIVE
+  // rung on both submit handles; pricingLoading/submitting ride
+  // aria-disabled, and the submit() handler guard mirrors all three.
 
   async function applyPromo() {
     const code = promoInput.trim();
-    if (!code || !restaurantId) return;
+    // Session 192 (Phase 24 #4 slice 3): the empty-code half stays a
+    // native-disabled rung (session-180 tab-order contract); the checking
+    // window is the busy half, now aria-disabled — this guard is the
+    // mid-flight refusal the native attribute used to provide.
+    if (!code || !restaurantId || promoChecking) return;
     setPromoChecking(true);
     setPromoError(null);
     setAppliedPromo(null);
@@ -178,7 +184,14 @@ export default function CheckoutPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!restaurantId || lines.length === 0) return;
+    // Session 192 (Phase 24 #4 slice 3): with the busy half (submitting /
+    // pricingLoading) moved OFF the native `disabled` attribute, this guard
+    // is the mid-flight refusal — it mirrors the ORIGINAL canSubmit exactly,
+    // including
+    // the belowMinimum validity rung so implicit-submit (Enter in a field)
+    // can never place an order under the min.
+    if (!restaurantId || lines.length === 0 || submitting || pricingLoading || belowMinimum)
+      return;
     setSubmitting(true);
     setError(null);
     try {
@@ -400,9 +413,19 @@ export default function CheckoutPage() {
             </p>
           )}
           <button
-            disabled={!canSubmit}
+            type="submit"
+            /* Session 192 (Phase 24 #4 slice 3): condition-split of
+               `!canSubmit`. belowMinimum (validity) stays native; the
+               submitting/pricingLoading window rides aria-disabled +
+               aria-busy. This is a type=submit inside the form, so the
+               native attribute used to ALSO block implicit submission
+               (Enter in a field) mid-flight — the submit() guard is the
+               refusal now (session-191 insight, live here too). */
+            disabled={belowMinimum || undefined}
+            aria-disabled={submitting || pricingLoading || undefined}
+            aria-busy={submitting || pricingLoading || undefined}
             data-testid="checkout-submit"
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300 aria-disabled:cursor-wait aria-disabled:opacity-50"
           >
             {submitting
               ? t('placing')
@@ -504,8 +527,15 @@ export default function CheckoutPage() {
               <button
                 type="button"
                 onClick={applyPromo}
-                disabled={!promoInput.trim() || promoChecking}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-brand-600 px-3 py-2 text-sm font-semibold text-brand-600 hover:bg-brand-50 disabled:border-stone-300 disabled:text-stone-400"
+                /* Session 192 (Phase 24 #4 slice 3): the EMPTY-input validity
+                   half stays native so the session-180 tab-order pins keep
+                   their exact meaning (no testid either — the focus walk
+                   names this stop `button`); the promoChecking window rides
+                   aria-disabled + aria-busy, refused by the applyPromo guard. */
+                disabled={!promoInput.trim() || undefined}
+                aria-disabled={promoChecking || undefined}
+                aria-busy={promoChecking || undefined}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-brand-600 px-3 py-2 text-sm font-semibold text-brand-600 hover:bg-brand-50 disabled:border-stone-300 disabled:text-stone-400 aria-disabled:cursor-wait aria-disabled:opacity-50"
               >
                 {promoChecking ? t('checkingPromo') : appliedPromo ? t('applied') : t('apply')}
               </button>
@@ -546,9 +576,11 @@ export default function CheckoutPage() {
         <button
           type="submit"
           form="checkout-form"
-          disabled={!canSubmit}
+          disabled={belowMinimum || undefined}
+          aria-disabled={submitting || pricingLoading || undefined}
+          aria-busy={submitting || pricingLoading || undefined}
           data-testid="mobile-submit-cta"
-          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300"
+          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:bg-stone-300 aria-disabled:cursor-wait aria-disabled:opacity-50"
         >
           {submitting
             ? t('placing')

@@ -89,6 +89,9 @@ export default function AccountPage() {
   }
 
   async function onExport() {
+    // Session 192 (Phase 24 #4 slice 3): the native attribute carried the
+    // busy half; with the split the guard is the mid-flight refusal.
+    if (exporting) return;
     setExporting(true);
     setExportError(null);
     setExportedFile(null);
@@ -230,10 +233,16 @@ export default function AccountPage() {
         <button
           type="button"
           onClick={() => void onExport()}
-          disabled={status !== 'signedIn' || exporting}
-          aria-busy={exporting}
+          /* Session 192 (Phase 24 #4 slice 3): condition-split. `signedOut`
+             is the validity rung and stays native; the exporting window
+             rides aria-disabled (the onExport guard is the refusal). The
+             aria-busy form matches the app-wide pattern: absent when idle,
+             never rendered as "false". */
+          disabled={status !== 'signedIn' || undefined}
+          aria-disabled={exporting || undefined}
+          aria-busy={exporting || undefined}
           data-testid="account-export-button"
-          className="mt-4 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-wait disabled:opacity-60"
+          className="mt-4 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-wait aria-disabled:cursor-wait aria-disabled:opacity-50"
         >
           {exporting ? t('exporting') : t('exportCta')}
         </button>

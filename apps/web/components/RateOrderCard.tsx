@@ -165,8 +165,16 @@ export default function RateOrderCard({ orderId }: { orderId: string }) {
         <button
           type="button"
           onClick={submit}
-          disabled={!draft || busy}
-          className="rounded-full bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-40"
+          /* Session 192 (Phase 24 #4 slice 3): condition-split. `!draft` is
+             the validity rung (no rating picked) and stays native; `busy`
+             rides aria-disabled + aria-busy — the submit() guard (which
+             already existed) is the mid-flight refusal. The label swaps to
+             the submitting copy mid-flight, so the testid is the anchor. */
+          disabled={!draft || undefined}
+          aria-disabled={busy || undefined}
+          aria-busy={busy || undefined}
+          data-testid="rate-submit"
+          className="rounded-full bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-50"
         >
           {busy ? t('submitting') : t('submitReview')}
         </button>
