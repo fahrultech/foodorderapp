@@ -770,7 +770,7 @@ down onto the baseline (session-159 doctrine).
 |---|---|
 | `/dashboard` | 157922 |
 | `/dashboard/analytics` | 141767 |
-| `/dashboard/kitchen` | 156185 |
+| `/dashboard/kitchen` | 156189 |
 | `/driver` | 155105 |
 | `/admin` | 141138 |
 | `/` | 136293 |
@@ -794,6 +794,21 @@ module-id/compression wobble the A/B protocol exists to catch, landing on
 exactly the 184-era +15 value. Adopted rows = prior budget + the exact
 measured per-row delta, keeping every row's +4..+18 local margin intact;
 a CI re-measure of a few bytes is one documented re-adopt cycle.
+
+Session-190 CI follow-up (auth-form busy-disabled slice): the IN-PATH A/B
+measured UNIFORM ZERO on all twelve rows (the three changed pages are not
+budgeted routes, zero new CSS combos, zero message keys) — the honest
+NO-ADOPT verdict — yet CI run 48484374937 still went web-RED on ONE row:
+`/dashboard/kitchen` measured 156189 vs budget 156185 (+4), annotations
+proving every other row landed at or under its number (dashboard/analytics/
+driver/admin measured EXACTLY at budget). This is the session-179 band-
+wobble class recurring on byte-unchanged page chains (the failing run's
+bundle-chain listing shows the shared webpack runtime chunk shifted — the
+three added page-module attributes ride the module-id map). Per that
+run's protocol: re-adopt ONLY the genuinely-over row to the failing run's
+measured number (the observed band top); zero-margin rows that PASSED keep
+their number — pre-chasing a wobble down onto every baseline is the
+documented anti-pattern.
 
 Session-187 adoption (receipt claim): IN-PATH stash/pop A/B (CI-clean:
 .env.local moved aside, cold build both arms) measured BYTE-IDENTICAL sums

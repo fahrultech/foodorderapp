@@ -25,7 +25,7 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 **Left for next sessions:**
 
 - Phase 24 #4 continues: PURE-busy rungs still native — PayButton (`stage !== 'idle'`), ThemeSwitcher (`pending`), dashboard/reviews refresh (`feedLoading`), account notify/deleting rungs, ReviewReplyComposer clear-thread button. Then the MIXED validity+busy condition-splits (checkout Apply/Submit, RateOrderCard, OrderAgainButton, LocaleSwitcher, account export, composer submit) — validity halves stay native wherever a tab-order contract is pinned (session-180). MenuItemForm's remaining `disabled={busy}` sites are field-level form locks, not activated-button focus-stealers — a future sweep should decide them deliberately, not convert them on sight.
-- CI confirmation of this push rides the daily runs (web/API/e2e/budget/drift all unchanged surfaces except three web pages + one spec).
+- CI on the feature push (run 48484374937): API jest GREEN 128/2059 (proving the PREVIOUS docs-run's API red — same identical code — was the session-189 jest FLAKE class again, the flake-net candidate item earns a real second occurrence), E2E GREEN, BOTH PG15/16 drift GREEN — and WEB budget RED on exactly ONE row: `/dashboard/kitchen` measured 156189 vs budget 156185, despite the local A/B uniform zero. That is the session-179 band-wobble class on untouched rows (shared webpack runtime chunk shifted; four other rows measured EXACTLY at their budgets and passed). Re-adopted the kitchen row alone to 156189 with the dated PERFORMANCE.md note; local jest re-run at the pushed HEAD confirmed 128/128 suites / 2059/2059 green.
 
 ---
 
