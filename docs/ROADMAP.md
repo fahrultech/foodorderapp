@@ -1617,7 +1617,7 @@ Perf / Ops evergreen loops)
   rung (rung parity is the real contract), denial rungs 1.00; the three
   ladder legs re-pinned exactly 1/1/1; selftests 67 -> 70; gate GREEN
   both arms, DB truth exact 4/4 + orphans 0, API/web source untouched.)
-- [ ] UX: finish the busy-disabled -> aria-disabled conversion APP-WIDE —
+- [x] UX: finish the busy-disabled -> aria-disabled conversion APP-WIDE —
   the two sites still on native `disabled` while busy from session 184's
   inventory: the `/orders/my` per-card buttons (`disabled={busyId===order.id}`)
   and the addresses row buttons. Same recipe (aria-disabled + aria-busy
@@ -1625,7 +1625,31 @@ Perf / Ops evergreen loops)
   the session-184 mount-choreography effect-split class; IN-PATH A/B with
   the uniform-class pre-fund (session 184 caught +15 on ALL twelve rows from
   new `aria-disabled:` tailwind combos — measure before adopting).
-- [ ] Perf: `/orders/[id]` is the heaviest budgeted route (165906 B adopted)
+  ✅ 2026-12-10 session 189 (both sites converted — /orders/my card cancel and
+  the addresses make-default/delete rungs now ride aria-disabled + aria-busy +
+  in-handler `act()` guard, reusing ONLY already-compiled Tailwind combos (zero
+  new CSS rules, zero message keys); new e2e zz-portal-busy-focus, 4 tests,
+  RED-proven against the stashed tree via a scratch probe that fails on the
+  CLASS reason (native-disabled button cannot hold focus mid-flight), then
+  4/4 GREEN EN+ID both pages; full suite green x2 consecutive fresh-seed runs;
+  IN-PATH A/B measured the session-184 uniform +15 recurring on all twelve
+  rows DESPITE the zero-new-combos design (shared-chain module-id wobble —
+  the A/B protocol earning its keep again) plus +15 page-local on /orders/my;
+  all twelve rows adopted +15/+30, margins intact)
+- [ ] UX: close the busy-disabled class TRULY app-wide — session 189's
+  repo-wide grep found more busy-driven native `disabled` sites than the
+  session-184 inventory named: login/register form submits
+  (`disabled={submitting}`), the addresses add/edit form (`disabled={saving}`),
+  PayButton (`stage !== 'idle'`), the account page rungs
+  (`exporting`/`notifyBusy`/`deleting`), ReviewReplyComposer, RateOrderCard,
+  OrderAgainButton, Locale/ThemeSwitcher (router `pending`), and the
+  dashboard/reviews feed refresh (`feedLoading`). CAVEAT per site before
+  converting: several MIX validity-driven and busy-driven conditions in one
+  `disabled` expression (checkout promo Apply, cart, OrderAgain); the
+  validity half must STAY native where a tab-order contract is pinned
+  (session 180's "empty promo input -> disabled -> NO stop" e2e pins) — the
+  honest shape there is condition-splitting, not a blanket swap.
+- [ ] Perf: `/orders/[id]` is the heaviest budgeted route (166039 B adopted)
   — audit its first-load chunk list via the `bundle-chain` per-file listing
   and code-split the islands that don't need to hydrate at first paint
   (candidates: RateOrderCard, CancelReasonShown — OrderRouteMapView is

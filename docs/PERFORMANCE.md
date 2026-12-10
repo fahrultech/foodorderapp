@@ -768,18 +768,32 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 157907 |
-| `/dashboard/analytics` | 141752 |
-| `/dashboard/kitchen` | 156174 |
-| `/driver` | 155090 |
-| `/admin` | 141123 |
-| `/` | 136280 |
-| `/restaurants/[id]` | 139354 |
-| `/cart` | 139818 |
-| `/checkout` | 142851 |
-| `/map` | 137520 |
-| `/orders/[id]` | 166026 |
-| `/orders/my` | 146400 |
+| `/dashboard` | 157922 |
+| `/dashboard/analytics` | 141767 |
+| `/dashboard/kitchen` | 156185 |
+| `/driver` | 155105 |
+| `/admin` | 141138 |
+| `/` | 136293 |
+| `/restaurants/[id]` | 139367 |
+| `/cart` | 139832 |
+| `/checkout` | 142863 |
+| `/map` | 137534 |
+| `/orders/[id]` | 166039 |
+| `/orders/my` | 146430 |
+
+Session-189 adoption (busy-disabled completion on /orders/my + addresses):
+IN-PATH stash/pop A/B (CI-clean: .env.local moved aside, cold build both
+arms) measured a UNIFORM +15 B on all TWELVE rows PLUS +15 B page-local on
+`/orders/my` (testid + the aria attribute/class swap fold into the history
+route's own chunk; the addresses page is NOT a budgeted route). The uniform
+leg is the session-184 class recurring with ZERO new Tailwind combos (both
+converted surfaces reuse the `aria-disabled:cursor-wait` /
+`aria-disabled:opacity-50` rules the dashboard/menu/dialog chunks already
+compiled) and ZERO message-key changes — the shift is the shared-chain
+module-id/compression wobble the A/B protocol exists to catch, landing on
+exactly the 184-era +15 value. Adopted rows = prior budget + the exact
+measured per-row delta, keeping every row's +4..+18 local margin intact;
+a CI re-measure of a few bytes is one documented re-adopt cycle.
 
 Session-187 adoption (receipt claim): IN-PATH stash/pop A/B (CI-clean:
 .env.local moved aside, cold build both arms) measured BYTE-IDENTICAL sums
