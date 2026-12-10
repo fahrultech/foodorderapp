@@ -768,18 +768,35 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 157959 |
-| `/dashboard/analytics` | 141804 |
-| `/dashboard/kitchen` | 156226 |
-| `/driver` | 155142 |
-| `/admin` | 141175 |
-| `/` | 136330 |
-| `/restaurants/[id]` | 139404 |
-| `/cart` | 139869 |
-| `/checkout` | 142900 |
-| `/map` | 137571 |
-| `/orders/[id]` | 166107 |
-| `/orders/my` | 146467 |
+| `/dashboard` | 157993 |
+| `/dashboard/analytics` | 141838 |
+| `/dashboard/kitchen` | 156260 |
+| `/driver` | 155176 |
+| `/admin` | 141209 |
+| `/` | 136364 |
+| `/restaurants/[id]` | 139438 |
+| `/cart` | 139903 |
+| `/checkout` | 142986 |
+| `/map` | 137605 |
+| `/orders/[id]` | 166190 |
+| `/orders/my` | 146536 |
+
+Session-192 adoption (mixed validity+busy condition-splits — checkout promo
+Apply + both submit handles, RateOrderCard, OrderAgainButton, LocaleSwitcher,
+account export, composer submit, header bell): IN-PATH stash/pop A/B (CI-clean:
+.env.local moved aside, cold build both arms) measured a UNIFORM +34 B on all
+TWELVE rows (the LocaleSwitcher + bell edits ride the Header module the root
+layout imports — the session-118 ancestor-chain method) PLUS page-local
++52 B on `/checkout`, +49 B on `/orders/[id]` (RateOrderCard + OrderAgain
+pill/block both live there) and +35 B on `/orders/my` (OrderAgain pill), for
++34/+69/+83/+86 total on `/`, the two order routes and checkout respectively.
+Zero new Tailwind combos (every converted rung reuses the already-compiled
+`aria-disabled:cursor-wait` / `aria-disabled:opacity-50` rules), zero message
+keys — yet the uniform leg still lands, the session-189/191 lesson standing:
+a pure-attribute web change is never table-safe. Adopted rows = prior budget +
+the exact measured per-row delta, keeping every session-191 +4..+18 margin
+byte-intact; a CI re-measure of a few bytes is one documented re-adopt cycle
+(session-190 protocol).
 
 Session-191 adoption (pure-busy rung completion — PayButton, ThemeSwitcher,
 reviews Load-more, account notify/delete, reply composer clear): IN-PATH

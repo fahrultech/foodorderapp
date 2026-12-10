@@ -1636,7 +1636,7 @@ Perf / Ops evergreen loops)
   rows DESPITE the zero-new-combos design (shared-chain module-id wobble —
   the A/B protocol earning its keep again) plus +15 page-local on /orders/my;
   all twelve rows adopted +15/+30, margins intact)
-- [ ] UX: close the busy-disabled class TRULY app-wide — session 189's
+- [x] UX: close the busy-disabled class TRULY app-wide — session 189's
   repo-wide grep found more busy-driven native `disabled` sites than the
   session-184 inventory named. Sub-items split the work by shape; the
   dashboard/reviews feed refresh (`feedLoading`) is a pure site too.
@@ -1682,7 +1682,7 @@ Perf / Ops evergreen loops)
     UNIFORM +37 on all twelve rows (the ThemeSwitcher edit rides the
     root-layout Header chain) + 31 page-local on /orders/[id] — all
     twelve rows adopted prior + delta, margins +4..+18 intact.
-  - [ ] Mixed validity+busy sites, condition-SPLIT shape (busy half to
+  - [x] Mixed validity+busy sites, condition-SPLIT shape (busy half to
     aria, validity half stays native where pinned): checkout promo Apply +
     submit, RateOrderCard, OrderAgainButton, LocaleSwitcher
     (`pending || locale === value`), account export
@@ -1693,6 +1693,30 @@ Perf / Ops evergreen loops)
     MenuItemForm's remaining field-level `disabled={busy}` locks are NOT
     activated-button focus-stealers — rule on them deliberately, never on
     sight.
+    2026-12-10 session 192 — all seven sites split on the recipe: in-handler
+    guards first (five sites gained their FIRST guard — the native attribute
+    had been the double-activation blocker), validity halves stay native
+    where a tab-order contract is pinned (promo Apply keeps its empty-input
+    native rung and NO testid — session-180's walk names that stop `button`),
+    busy halves ride aria-disabled + aria-busy on testid anchors.
+    LocaleSwitcher ships the documented deviation: its validity half
+    (`locale === value`) flips UNDER the user's own focus at completion, so
+    the whole expression rides aria — an old-tree probe proved the native
+    form is the session-184 killer AT COMPLETION time (focus `inactive`).
+    Header-level edits (LocaleSwitcher + bell) rode the session-191 uniform
+    class again: IN-PATH A/B UNIFORM +34 on all twelve rows + page-local
+    checkout +52 / orders/[id] +49 / orders/my +35 — adopted prior + delta.
+    zz-mixed-busy-focus 10 tests (every held leg releases a 400 — zero
+    writes, request-count + wire re-read pins); the rate-feed pin rides
+    DELTAS after the first full run exposed zz-forms-a11y's real review
+    upstream (harness premise, not a regression — recorded in DEVLOG).
+    Full e2e 199 -> 209 green x2 fresh-seed, timing gate OK x2.
+  CLOSED (sessions 190+191+192): the post-slice repo-wide grep proves every
+  remaining native `disabled` expression is validity-driven BY DESIGN —
+  AddToCartButton availability/sold-out rungs, dashboard pagination
+  (`page <= 1` / `page >= totalPages`), `!selectedId`, and MenuItemForm's
+  field-level input locks (the deliberate non-site: form locks, not
+  activated-button focus-stealers).
 - [ ] Perf: `/orders/[id]` is the heaviest budgeted route (166039 B adopted)
   — audit its first-load chunk list via the `bundle-chain` per-file listing
   and code-split the islands that don't need to hydrate at first paint
