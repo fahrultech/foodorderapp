@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { formatPrice, optionRowLabels, type Order } from '@/lib/api';
 import { saveCachedOrder } from '@/lib/order-cache';
@@ -9,10 +10,27 @@ import { useAuth } from '@/lib/auth';
 import OrderTimeline from '@/components/OrderTimeline';
 import OrderRouteMapView from '@/components/OrderRouteMapView';
 import OrderLiveFeed from '@/components/OrderLiveFeed';
-import RateOrderCard from '@/components/RateOrderCard';
 import OrderAgainButton from '@/components/OrderAgainButton';
 import PaymentPanel from '@/components/PaymentPanel';
 import CancelReasonShown from '@/components/CancelReasonShown';
+
+/**
+ * Phase 24 #5 (session 193): the rating island is LAZY — `ssr` stays at the
+ * App Router default (true), so the server still renders it into the SSR
+ * HTML (every existing DOM pin rides the same markup) while its code leaves
+ * First Load JS. Session 90's doctrine applies: dynamic chunks are requested
+ * at first RENDER of the island, and the `{!offline && completed}` JSX gate
+ * below is that gate — a non-completed receipt never fetches the rating
+ * module, and the offline RESTORE (which gates the island off entirely) can
+ * never be network-bound by it. Rejected sibling: CancelReasonShown measured
+ * a lazy chunk of only 320 B gz against ~111 B of genuine first-load relief
+ * (its old chunk mostly held modules the static receipt parts still need) —
+ * and unlike the rating card, the restore DOES render it, client-side,
+ * through a dead network. 111 B never buys a ChunkLoadError surface: it
+ * stays a static import (the ARCHITECTURE chunk-policy rule names exactly
+ * this trust split). OrderAgainButton also stays static for the same reason.
+ */
+const RateOrderCard = dynamic(() => import('@/components/RateOrderCard'));
 
 /**
  * The receipt body (Phase 15 extraction): the entire successfully-fetched
