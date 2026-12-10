@@ -42,6 +42,11 @@ export default function PayButton({
   const [error, setError] = useState<string | null>(null);
 
   const pay = useCallback(async () => {
+    // Session 191 (Phase 24 #4 slice 2): the button is aria-disabled while
+    // busy, so this IN-HANDLER guard is what refuses a mid-flight re-press —
+    // the click/Enter now reaches the handler instead of dying on the
+    // native attribute that used to steal the keyboard place.
+    if (stage !== 'idle') return;
     setError(null);
     const token = await getAccessToken();
     // Bearer rung when there is a session; the magic-link rung (guest with
@@ -104,15 +109,19 @@ export default function PayButton({
         setError(t('apiUnreachable'));
       }
     }
-  }, [getAccessToken, orderId, onPaid, onUnavailable, receiptToken, t]);
+  }, [getAccessToken, onPaid, onUnavailable, orderId, receiptToken, stage, t]);
 
   return (
     <div className="mt-3" data-testid="pay-button-wrap">
+      {/* Session 191 (Phase 24 #4 slice 2): aria-disabled mirrors the
+          in-handler stage guard; aria-busy is the mid-flight anchor (the
+          label swaps to the stage copy, so text anchoring is banned). */}
       <button
         onClick={pay}
-        disabled={stage !== 'idle'}
+        aria-disabled={stage !== 'idle' || undefined}
+        aria-busy={stage !== 'idle' || undefined}
         data-testid="pay-button"
-        className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:bg-stone-300"
+        className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
       >
         {stage === 'intent'
           ? t('stageIntent')

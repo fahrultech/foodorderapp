@@ -121,6 +121,11 @@ export default function AccountPage() {
 
   async function onDelete(event: React.FormEvent) {
     event.preventDefault();
+    // Session 191 (Phase 24 #4 slice 2): the submit button is aria-disabled
+    // mid-flight, not natively disabled — Enter in the confirmation field
+    // still reaches the FORM while a delete is in flight, so this guard is
+    // what refuses the re-submit.
+    if (deleting) return;
     setDeleteError(null);
     // Client pre-checks mirror the server's guards for instant feedback;
     // the server stays the authority (it answers 400/401 for anything else).
@@ -257,14 +262,19 @@ export default function AccountPage() {
           </p>
         ) : notify ? (
           <div className="mt-4 space-y-4">
+            {/* Session 191 (Phase 24 #4 slice 2): both checkboxes ride
+                aria-disabled mirroring the onToggleChannel busy guard —
+                native disabled dumped the keyboard place the moment the
+                flip fired (sessions 168/184 class). */}
             <label className="flex items-start gap-3">
               <input
                 type="checkbox"
                 checked={notify.orderEmail}
-                disabled={notifyBusy}
+                aria-disabled={notifyBusy || undefined}
+                aria-busy={notifyBusy || undefined}
                 onChange={(e) => void onToggleChannel('orderEmail', e.target.checked)}
                 data-testid="account-notify-email"
-                className="mt-1 h-4 w-4 shrink-0 rounded border-stone-300"
+                className="mt-1 h-4 w-4 shrink-0 rounded border-stone-300 aria-disabled:opacity-50"
               />
               <span>
                 <span className="block text-sm font-semibold text-stone-700">{t('notifyEmailLabel')}</span>
@@ -275,10 +285,11 @@ export default function AccountPage() {
               <input
                 type="checkbox"
                 checked={notify.orderPush}
-                disabled={notifyBusy}
+                aria-disabled={notifyBusy || undefined}
+                aria-busy={notifyBusy || undefined}
                 onChange={(e) => void onToggleChannel('orderPush', e.target.checked)}
                 data-testid="account-notify-push"
-                className="mt-1 h-4 w-4 shrink-0 rounded border-stone-300"
+                className="mt-1 h-4 w-4 shrink-0 rounded border-stone-300 aria-disabled:opacity-50"
               />
               <span>
                 <span className="block text-sm font-semibold text-stone-700">{t('notifyPushLabel')}</span>
@@ -350,10 +361,10 @@ export default function AccountPage() {
           </div>
           <button
             type="submit"
-            disabled={deleting}
-            aria-busy={deleting}
+            aria-disabled={deleting || undefined}
+            aria-busy={deleting || undefined}
             data-testid="account-delete-button"
-            className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-wait disabled:opacity-60"
+            className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
           >
             {deleting ? t('deleting') : t('deleteCta')}
           </button>

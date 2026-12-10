@@ -112,6 +112,9 @@ export default function ReviewsPage() {
   /** Append the next feed page — the seeded fixtures are small, but an
    *  owner with >50 reviews must be able to reach them all. */
   const loadMore = async () => {
+    // Session 191 (Phase 24 #4 slice 2): the button is aria-disabled while a
+    // page is in flight; this guard is what refuses a re-press.
+    if (feedLoading) return;
     if (!selectedId) return;
     setFeedLoading(true);
     try {
@@ -330,11 +333,16 @@ export default function ReviewsPage() {
             </ul>
           )}
           {rows.length < total && (
+            /* Session 191 (Phase 24 #4 slice 2): aria-disabled mirrors the
+               loadMore guard; the label never swaps but the stable testid is
+               the anchor the busy-focus contract pins. */
             <button
               type="button"
               onClick={() => void loadMore()}
-              disabled={feedLoading}
-              className="mt-4 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-60"
+              aria-disabled={feedLoading || undefined}
+              aria-busy={feedLoading || undefined}
+              data-testid="rv-load-more"
+              className="mt-4 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100 aria-disabled:cursor-wait aria-disabled:opacity-50"
             >
               {t('rvLoadMore', { shown: String(rows.length), total: String(total) })}
             </button>

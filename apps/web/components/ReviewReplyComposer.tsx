@@ -125,11 +125,16 @@ export default function ReviewReplyComposer({
           </button>
         )}
         {review.reply && (
+          /* Session 191 (Phase 24 #4 slice 2): aria-disabled mirrors the
+             clearThread busy guard; the label swaps to the deleting copy
+             mid-flight, so the stable testid is the only legal anchor. */
           <button
             type="button"
             onClick={() => void clearThread()}
-            disabled={busy !== 'idle'}
-            className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+            aria-disabled={busy !== 'idle' || undefined}
+            aria-busy={busy !== 'idle' || undefined}
+            data-testid="reply-clear-button"
+            className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 aria-disabled:cursor-wait aria-disabled:opacity-50"
           >
             {busy === 'clearing' ? t('rvDeleting') : t('rvClearThread')}
           </button>
