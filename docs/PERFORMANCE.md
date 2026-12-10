@@ -768,18 +768,33 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 157922 |
-| `/dashboard/analytics` | 141767 |
-| `/dashboard/kitchen` | 156189 |
-| `/driver` | 155105 |
-| `/admin` | 141138 |
-| `/` | 136293 |
-| `/restaurants/[id]` | 139367 |
-| `/cart` | 139832 |
-| `/checkout` | 142863 |
-| `/map` | 137534 |
-| `/orders/[id]` | 166039 |
-| `/orders/my` | 146430 |
+| `/dashboard` | 157959 |
+| `/dashboard/analytics` | 141804 |
+| `/dashboard/kitchen` | 156226 |
+| `/driver` | 155142 |
+| `/admin` | 141175 |
+| `/` | 136330 |
+| `/restaurants/[id]` | 139404 |
+| `/cart` | 139869 |
+| `/checkout` | 142900 |
+| `/map` | 137571 |
+| `/orders/[id]` | 166107 |
+| `/orders/my` | 146467 |
+
+Session-191 adoption (pure-busy rung completion — PayButton, ThemeSwitcher,
+reviews Load-more, account notify/delete, reply composer clear): IN-PATH
+stash/pop A/B (CI-clean: .env.local moved aside, cold build both arms)
+measured a UNIFORM +37 B on all TWELVE rows PLUS +31 B page-local on
+`/orders/[id]` (the PayButton attribute/class swap rides that route's own
+chunk). The uniform leg is the session-184/189 class recurring with ZERO new
+Tailwind combos (every converted rung reuses the already-compiled
+`aria-disabled:cursor-wait` / `aria-disabled:opacity-50` rules) and ZERO
+message-key changes — the ThemeSwitcher edit lands in the Header module the
+root layout imports, which the session-118 ancestor-chain method counts on
+EVERY budgeted route. Adopted rows = prior budget + the exact measured
+per-row delta (+37, or +68 for `/orders/[id]`), keeping every row's
++4..+18 local margin byte-intact; a CI re-measure of a few bytes is one
+documented re-adopt cycle (session-190 protocol).
 
 Session-189 adoption (busy-disabled completion on /orders/my + addresses):
 IN-PATH stash/pop A/B (CI-clean: .env.local moved aside, cold build both

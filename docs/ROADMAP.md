@@ -1657,15 +1657,39 @@ Perf / Ops evergreen loops)
     probe (native `disabled` + focus drop, live); full e2e 188 -> 192 green
     x2 fresh-seed, timing gate OK; bundle A/B UNIFORM ZERO on all twelve
     rows — honest NO-ADOPT.
-  - [ ] Remaining PURE busy rungs: PayButton (`stage !== 'idle'`),
+  - [x] Remaining PURE busy rungs: PayButton (`stage !== 'idle'`),
     ThemeSwitcher (`pending`), dashboard/reviews refresh (`feedLoading`),
     the account notify-toggle/delete rungs (`notifyBusy`/`deleting`),
     ReviewReplyComposer's clear-thread button.
+    2026-12-10 session 191 — all converted on the session-168/184/189/190
+    recipe (aria-disabled mirrors an in-handler guard — PayButton, loadMore
+    and onDelete had none; ThemeSwitcher gained its first — aria-busy is the
+    mid-flight anchor, testids added, ONLY already-compiled
+    `aria-disabled:cursor-wait`/`opacity-50` combos, zero message keys).
+    Honest premise correction: the reviews page's `feedLoading` drives the
+    LOAD-MORE button, not the refresh (neither refresh button ever carried a
+    native `disabled` — live-checked). zz-misc-busy-focus 7 tests (pay/
+    theme/load-more/notify/delete + reply-clear EN/ID; every held leg
+    releases a 400 — zero writes; theme's pending window widened by a 600ms
+    delayed-continue on the server-action POST so the flip completes for
+    REAL); 6/6 probe legs RED-proven on the stashed tree via old-tree
+    locators (native disabled present + focus `inactive`; the bare
+    'Delete reply' locator itself vanished mid-flight on the label swap —
+    session-184 text-anchor ban re-proven); Playwright treats aria-disabled
+    FORM CONTROLS as not-enabled, the re-click rung rides force:true
+    (real browsers never block the click — the guard is the refusal);
+    full e2e 192 -> 199 green x2 fresh-seed, timing gate OK; bundle A/B
+    UNIFORM +37 on all twelve rows (the ThemeSwitcher edit rides the
+    root-layout Header chain) + 31 page-local on /orders/[id] — all
+    twelve rows adopted prior + delta, margins +4..+18 intact.
   - [ ] Mixed validity+busy sites, condition-SPLIT shape (busy half to
     aria, validity half stays native where pinned): checkout promo Apply +
     submit, RateOrderCard, OrderAgainButton, LocaleSwitcher
     (`pending || locale === value`), account export
-    (`status !== 'signedIn' || exporting`), composer submit.
+    (`status !== 'signedIn' || exporting`), composer submit,
+    PushNotificationButton (`busy || unsupported || unavailable || blocked`
+    — the header bell, found by session 191's sweep; the state-eligibility
+    half is a genuine validity rung).
     MenuItemForm's remaining field-level `disabled={busy}` locks are NOT
     activated-button focus-stealers — rule on them deliberately, never on
     sight.
