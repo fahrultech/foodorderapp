@@ -10,7 +10,6 @@ import { saveCachedOrder } from '@/lib/order-cache';
 import { useAuth } from '@/lib/auth';
 import OrderTimeline from '@/components/OrderTimeline';
 import OrderRouteMapView from '@/components/OrderRouteMapView';
-import OrderLiveFeed from '@/components/OrderLiveFeed';
 import OrderAgainButton from '@/components/OrderAgainButton';
 import PaymentPanel from '@/components/PaymentPanel';
 import CancelReasonShown from '@/components/CancelReasonShown';
@@ -32,6 +31,23 @@ import CancelReasonShown from '@/components/CancelReasonShown';
  * this trust split). OrderAgainButton also stays static for the same reason.
  */
 const RateOrderCard = dynamic(() => import('@/components/RateOrderCard'));
+
+/**
+ * Phase 25 #3 (session 197): the live-feed island joins the lazy set on the
+ * same network-trust split — the `{!offline && ...}` gate below is the
+ * code-split gate, so the offline restore never fetches it. Unlike the
+ * rating card this island renders on EVERY live receipt, but it is pure
+ * progressive enhancement (wake-up transports + a polite live region):
+ * first-load sheds 14,658 B gz of socket machinery (9829 engine.io/socket.io
+ * + 2132 feed wrapper leave the chain), the pill's SSR markup is unchanged,
+ * and the fetch rides parallel with hydration. PaymentPanel was AUDITED and
+ * REJECTED lazy on measurement: marginal relief only 1,704 B gz (+20 uniform)
+ * against every live receipt always paying the fetch — and it carries the
+ * route's CORE action (the pay CTA, ?pay=1 handoff): adding a second fetch
+ * before the money button hydrates is a UX regression the ratchet must not
+ * buy. It stays a static import.
+ */
+const OrderLiveFeed = dynamic(() => import('@/components/OrderLiveFeed'));
 
 /**
  * The receipt body (Phase 15 extraction): the entire successfully-fetched
