@@ -1823,6 +1823,24 @@ Ops / Perf / UX evergreen loops)
   live ETA/tracking polls whose seeds land differently on CI), or re-shape
   their assertions to window-free contracts. Do not "fix" by adding them to
   the guard set unless the failure proves seed-state-derived.
+  ⏳ 2026-12-11 session 198 (partial, STAYS OPEN until text or a long green
+  streak closes it): full anonymous ledger — pair RED on runs 276/277/278/
+  279/282 with greens 280/281/283/284; before that runs 263-275 were ALL
+  green: a coin-flip window no sha opens or closes, and no error text was
+  reachable (artifact 401, job log 403, annotations name files only). Two
+  moves: (1) flake-net now annotates EVERY red verdict with per-test
+  failure excerpts (`e2e failure :: file :: title :: collapsed first error
+  line`, cap 8 + cap-notice, root doc.errors for crash arms) — the next red
+  run self-describes over the anonymous check-runs API; selftests 14 -> 20.
+  (2) zz-tracking-polish test 1's strict DOM==pre-render-API equality was a
+  race BY CONSTRUCTION (remainingMinutes is pure wall-clock; the file's own
+  docstring promised a <=1-min jitter the code never allowed) — reworked to
+  a window-free BRACKET (post-render read <= pre-render read, rendered
+  minute inside [after, before], soon-copy zero leg). zz-restaurant-eta
+  untouched: its asserts are data-derived, indicted only by history — its
+  excerpt will name the class when the flake next lands. Full e2e 212/212
+  green x2 fresh-seed via the LIVE modified runner, timing gate OK, pair
+  standalone x3 fresh-seed 6/6.)
 - [x] Ops: seam registry boot guards — Phase 24 #6 left two named follow-ups:
   duplicate adapter ids SHADOW silently today (first match wins, session-194
   close note) — make `paymentGatewayProviders`/`selectPaymentGateway` fail
