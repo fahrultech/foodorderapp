@@ -1,8 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { HttpException } from '@nestjs/common';
+import { HttpException, Logger } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import {
+  assertUniqueAdapterIds,
   paymentGatewayProviders,
   selectPaymentGateway,
   GATEWAY_ADAPTER_CLASSES,
@@ -111,6 +112,19 @@ class NarrowTestGateway implements PaymentGateway {
   }
 }
 
+/** Deliberately collides with `StripeyTestGateway` on the id (Phase 25 #2
+ * boot-guard legs): the registry must REFUSE this pair at boot instead of
+ * letting first-wins selection silently shadow one adapter. */
+class StripeyCloneGateway implements PaymentGateway {
+  readonly id = 'stripey';
+  async createIntent(): Promise<CreatedIntent> {
+    throw new Error('must never serve: collision kills the boot');
+  }
+  async capture(): Promise<CaptureResult> {
+    throw new Error('must never serve: collision kills the boot');
+  }
+}
+
 function assertCents(amountCents: number): void {
   if (!Number.isInteger(amountCents) || amountCents <= 0) {
     throw new TypeError(`adapter refuses non-integer/non-positive cents: ${amountCents}`);
@@ -181,6 +195,91 @@ describe('PAYMENT_GATEWAY registry (seam wiring)', () => {
     expect(selectPaymentGateway(undefined, [mock, other])).toBe(mock);
     expect(selectPaymentGateway(' other ', [mock, other])).toBe(other);
     expect(() => selectPaymentGateway('nope', [mock, other])).toThrow(/implemented adapters: mock, other/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 25 #2 boot guards: duplicate adapter ids fail the boot (naming both
+// classes) instead of first-wins SHADOWING, and every clean boot answers ONE
+// greppable structured line with the selected provider id.
+// ---------------------------------------------------------------------------
+
+/** Field-object of the seam boot line, or undefined for other log calls. */
+function gatewayBootLines(spy: jest.SpyInstance): Record<string, any>[] {
+  return spy.mock.calls
+    .map(([, fields]) => fields as Record<string, any> | undefined)
+    .filter((f) => f?.event === 'payment_gateway_selected');
+}
+
+describe('seam boot guards (collision fail-fast + selected-provider line)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('duplicate ids fail the real DI boot naming BOTH classes — even when selection wanted a unique id', async () => {
+    const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    // PAYMENT_PROVIDER unset would "safely" select mock: the collision must
+    // still kill the boot (assembly invariant, independent of config).
+    const err = await resolveGateway(
+      [MockPaymentGateway, StripeyTestGateway, StripeyCloneGateway],
+      undefined,
+    ).then(
+      () => null,
+      (e) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    const message: string = String((err as Error).message);
+    expect(message).toContain('Duplicate PAYMENT_GATEWAY adapter id "stripey"');
+    expect(message).toContain('StripeyTestGateway collides with StripeyCloneGateway');
+    expect(message).toContain('adapter ids must be unique');
+    // The unknown-provider message can never be masked by this shape either:
+    expect(message).not.toContain('Unknown PAYMENT_PROVIDER');
+    // A failed boot logs NO selected-provider line (nothing was selected).
+    expect(gatewayBootLines(spy)).toHaveLength(0);
+  });
+
+  it('selectPaymentGateway (direct callers) refuses a colliding list BEFORE first-wins finds', () => {
+    const first = new StripeyTestGateway();
+    const second = new StripeyCloneGateway();
+    // Would previously return `first` silently — now it throws, naming both.
+    expect(() => selectPaymentGateway('stripey', [first, second])).toThrow(
+      /Duplicate PAYMENT_GATEWAY adapter id "stripey".*StripeyTestGateway collides with StripeyCloneGateway/s,
+    );
+    expect(() => assertUniqueAdapterIds([first, second])).toThrow(/collides with/);
+    expect(() => assertUniqueAdapterIds([first])).not.toThrow();
+    expect(() => assertUniqueAdapterIds([])).not.toThrow();
+  });
+
+  it('the unknown-provider fail-fast message shape is UNCHANGED on a clean registry', async () => {
+    const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    const err = await resolveGateway([MockPaymentGateway, StripeyTestGateway], 'paypal').then(
+      () => null,
+      (e) => e,
+    );
+    const message: string = String((err as Error).message);
+    expect(message).toContain('Unknown PAYMENT_PROVIDER "paypal"');
+    expect(message).toContain('implemented adapters: mock, stripey');
+    expect(message).not.toContain('Duplicate');
+  });
+
+  it('a clean boot logs EXACTLY ONE structured line naming the selected provider', async () => {
+    const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    const gw = await resolveGateway([MockPaymentGateway, StripeyTestGateway], 'STRIPEY ');
+    expect(gw.id).toBe('stripey');
+    const lines = gatewayBootLines(spy);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      event: 'payment_gateway_selected',
+      provider: 'stripey',
+      adapters: ['mock', 'stripey'],
+    });
+  });
+
+  it('the shipped registry boot answers provider mock on the line too (config-free default)', async () => {
+    const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    const gw = await resolveGateway(GATEWAY_ADAPTER_CLASSES, undefined);
+    expect(gw.id).toBe('mock');
+    const lines = gatewayBootLines(spy);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ provider: 'mock', adapters: ['mock'] });
   });
 });
 

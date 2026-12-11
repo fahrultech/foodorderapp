@@ -1442,8 +1442,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   the interface + add the class to `GATEWAY_ADAPTER_CLASSES` — the ONE
   registration line (`payments.module.ts`, Phase 24 seam); the DI factory
   selects from the assembled `PAYMENT_GATEWAY_ADAPTERS` registry and never
-  names an adapter, and `payment-gateway-seam.spec.ts` executes exactly that
-  change shape with a second test adapter so a real one lands as a new
+  names an adapter. Adapter ids are the registry keys, so the wiring asserts
+  uniqueness at BOOT (`assertUniqueAdapterIds`, Phase 25 #2): a collision
+  names both classes and fails the module instead of first-wins silently
+  shadowing one adapter behind the other — regardless of which id
+  `PAYMENT_PROVIDER` asked for. Every clean boot logs exactly ONE structured
+  `payment_gateway_selected` line carrying the selected `provider` and the
+  registered `adapters`, so ops can prove which gateway a deployment serves
+  without a charge attempt. `payment-gateway-seam.spec.ts` executes exactly
+  that change shape with a second test adapter so a real one lands as a new
   implementation, not a surgery. `PaymentsService` never
   touches provider code. **Amounts are never client input:** `POST /payments`
   takes an order id and snapshots `order.totalCents` (integer cents) onto the

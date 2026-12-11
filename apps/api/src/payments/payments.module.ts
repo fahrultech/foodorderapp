@@ -1,4 +1,4 @@
-import { Module, Provider } from '@nestjs/common';
+import { Logger, Module, Provider } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Payment } from './payment.entity';
@@ -15,15 +15,47 @@ import {
 import { AuthModule } from '../auth/auth.module';
 
 /**
+ * Boot context for the seam's ONE structured line (Phase 25 #2): which
+ * adapter this deployment actually serves, greppable without a charge
+ * attempt. Rides the same `new Logger(...)` pino bridge as every other
+ * call site (main.ts overrides the Nest logger at bootstrap).
+ */
+const PAYMENTS_LOG = new Logger('PaymentsModule');
+
+/**
+ * Adapter ids are the registry keys and selection matches FIRST-WINS, so a
+ * duplicate id silently SHADOWS one adapter behind the other — a deployment
+ * could then charge through an adapter nobody registered on purpose.
+ * Fail the boot instead, naming both classes (Phase 25 #2).
+ */
+export function assertUniqueAdapterIds(adapters: PaymentGateway[]): void {
+  const seen = new Map<string, string>();
+  for (const adapter of adapters) {
+    const name = adapter?.constructor?.name || 'anonymous adapter';
+    const prior = seen.get(adapter.id);
+    if (prior) {
+      throw new Error(
+        `Duplicate PAYMENT_GATEWAY adapter id "${adapter.id}": ` +
+          `${prior} collides with ${name}; adapter ids must be unique`,
+      );
+    }
+    seen.set(adapter.id, name);
+  }
+}
+
+/**
  * Payment provider selection is a DEPLOYMENT decision: `PAYMENT_PROVIDER`
  * picks the adapter implementing `PaymentGateway`. Only 'mock' exists so far
  * (Stripe/Xendit are roadmap follow-ups) — an unknown value fails FAST at
- * boot instead of silently charging through the wrong adapter.
+ * boot instead of silently charging through the wrong adapter. A colliding
+ * registry is reported FIRST (the shadowing must never be selected past,
+ * whatever `PAYMENT_PROVIDER` asked for).
  */
 export function selectPaymentGateway(
   provider: string | undefined,
   adapters: PaymentGateway[],
 ): PaymentGateway {
+  assertUniqueAdapterIds(adapters);
   const wanted = String(provider ?? '').trim().toLowerCase() || 'mock';
   const found = adapters.find((a) => a.id === wanted);
   if (!found) {
@@ -47,8 +79,9 @@ export type PaymentGatewayClass = new () => PaymentGateway;
  * and the selection factory injects the registry instead of naming any
  * concrete adapter. `payment-gateway-seam.spec.ts` EXECUTES exactly this
  * shape with a second test adapter, so a real one inherits a pinned seam,
- * not a rewrite. Keep the ids unique — `selectPaymentGateway` matches on
- * `adapter.id`, first registration wins.
+ * not a rewrite. Adapter ids are the registry keys — the wiring asserts
+ * uniqueness at BOOT (`assertUniqueAdapterIds`): a collision names both
+ * classes and fails the module instead of first-wins shadowing.
  */
 export const GATEWAY_ADAPTER_CLASSES: PaymentGatewayClass[] = [MockPaymentGateway];
 
@@ -65,13 +98,30 @@ export function paymentGatewayProviders(
     {
       provide: PAYMENT_GATEWAY_ADAPTERS,
       inject: adapters,
-      useFactory: (...instances: PaymentGateway[]): PaymentGateway[] => instances,
+      useFactory: (...instances: PaymentGateway[]): PaymentGateway[] => {
+        // Assembly invariant: a colliding registry fails EVERY boot, even
+        // one where selection would land on a unique id anyway.
+        assertUniqueAdapterIds(instances);
+        return instances;
+      },
     },
     {
       provide: PAYMENT_GATEWAY,
       inject: [ConfigService, PAYMENT_GATEWAY_ADAPTERS],
-      useFactory: (config: ConfigService, instances: PaymentGateway[]): PaymentGateway =>
-        selectPaymentGateway(config.get<string>('PAYMENT_PROVIDER'), instances),
+      useFactory: (config: ConfigService, instances: PaymentGateway[]): PaymentGateway => {
+        const gateway = selectPaymentGateway(
+          config.get<string>('PAYMENT_PROVIDER'),
+          instances,
+        );
+        // ONE greppable structured line per boot (Phase 25 #2): ops can
+        // prove which adapter a deployment serves without a charge attempt.
+        PAYMENTS_LOG.log('payment gateway selected', {
+          event: 'payment_gateway_selected',
+          provider: gateway.id,
+          adapters: instances.map((a) => a.id),
+        });
+        return gateway;
+      },
     },
   ];
 }
