@@ -45,6 +45,7 @@ import { AddressesService } from '../users/addresses.service';
 import { UsersService } from '../users/users.service';
 import { clampToIntRange, MAX_PUBLIC_PAGE } from '../common/int-range';
 import { isUuid } from '../common/uuid';
+import { claimGuestOrdersForEmail } from './receipt-claim';
 import {
   runStaleOrderSweep,
   resolveStaleSweepConfig,
@@ -1352,6 +1353,50 @@ export class OrdersService {
     await this.restockOnCancel(saved);
     this.emit('order.updated', saved);
     return saved;
+  }
+
+  /**
+   * `POST /orders/:id/claim` (Phase 25 #1): the SIGNED-IN sibling of the
+   * register-time adoption (session 187). A logged-in customer whose account
+   * email matches the stored `contactEmail` of unowned guest orders adopts
+   * them: the SAME DI-free `claimGuestOrdersForEmail` core runs verbatim
+   * (same normalized proof, same `userId IS NULL` CAS, same LIMIT-200 cap,
+   * one `claim` audit row per moved order), and the route's `:id` is the
+   * ANCHOR the caller is actually looking at.
+   *
+   * Doctrines:
+   * - THE BEARER EMAIL IS THE PROOF. `users.email` is immutable after
+   *   register (UpdateProfileDto allowlists name/phone/address; email change
+   *   needs a verification flow that does not exist yet), so the JWT claim
+   *   is the account address — the same knowledge rung-3 receipts already
+   *   honor: anyone able to claim was already able to READ exactly those
+   *   receipts via `?contactEmail=` of their own address. No new oracle.
+   * - THE ANCHOR DECIDES, IN BOTH DIRECTIONS. A denial on `:id` throws
+   *   INSIDE the transaction, so the bulk adoption rolls back whole — a
+   *   stale or wrong click claims NOTHING (live-spec pinned). When the
+   *   anchor is claimable, every other orphan sharing the same proof is
+   *   adopted too: full parity with what registering would have done.
+   * - CONSTANT DENIAL FAMILY. Unknown id, an already-owned row (by ANYONE,
+   *   including the caller — re-claiming is inert) and an email mismatch
+   *   all leave through the single throw below: the byte-identical
+   *   canonical 404 `Order not found`, same message cancel uses.
+   * - NO EVENT EMIT — the register rung emits none (a claim moves no
+   *   status, no stock, no restaurant view); the claiming viewer's own
+   *   receipt re-read serves the flip.
+   */
+  async claim(id: string, userId: string, email?: string) {
+    // Shape guard for direct callers (the HTTP surface 400s earlier at the
+    // ParseUUIDPipe, same split as cancel). A malformed id never reaches
+    // the adoption; the denial is the same canonical 404 shape as unknown.
+    if (!isUuid(id)) throw new NotFoundException('Order not found');
+    const moved = await this.orders.manager.transaction(async (em) => {
+      const refs = await claimGuestOrdersForEmail(em, userId, email ?? '');
+      if (!refs.some((ref) => ref.id === id)) {
+        throw new NotFoundException('Order not found');
+      }
+      return refs;
+    });
+    return { claimed: moved.length };
   }
 
   async updateStatus(

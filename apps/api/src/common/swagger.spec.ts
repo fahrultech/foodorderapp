@@ -228,6 +228,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/orders/{id}', 'get'],
       ['/orders/{id}/buy-again-plan', 'get'],
       ['/orders/{id}/cancel', 'post'],
+      ['/orders/{id}/claim', 'post'],
       ['/orders/{id}/next-statuses', 'get'],
       ['/orders/{id}/status', 'patch'],
       ['/restaurants/{id}/orders', 'get'],
@@ -294,6 +295,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/orders/ops/cancel-stale', 'post'],
       ['/orders/ops/restock-repair', 'post'],
       ['/orders/{id}/status', 'patch'],
+      ['/orders/{id}/claim', 'post'],
       ['/restaurants/{id}/orders', 'get'],
       ['/restaurants/{id}/orders/analytics', 'get'],
       ['/restaurants/{id}/orders/stream', 'get'],
@@ -468,6 +470,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/orders/{id}', 'get', 200, 'ref:OrderResponse'],
       ['/orders/{id}/buy-again-plan', 'get', 200, 'ref:BuyAgainPlanResponse'],
       ['/orders/{id}/cancel', 'post', 201, 'ref:OrderResponse'],
+      ['/orders/{id}/claim', 'post', 200, 'ref:ClaimOrderResponse'],
       ['/orders/{id}/next-statuses', 'get', 200, 'ref:NextStatusesResponse'],
       ['/orders/{id}/status', 'patch', 200, 'ref:OrderResponse'],
       ['/restaurants/{id}/orders', 'get', 200, 'ref:OwnerInboxResponse'],
@@ -506,7 +509,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}/usages', 'get', 200, 'ref:PromoUsageListResponse'],
       ['/search', 'get', 200, 'ref:SearchResultsResponse'],
     ];
-    expect(SUCCESS.length).toBe(87);
+    expect(SUCCESS.length).toBe(88);
     for (const [path, method, code, kind] of SUCCESS) {
       const res = doc.paths[P(path)]?.[method]?.responses?.[String(code)];
       if (!res) throw new Error(`${method} ${path}: no ${code} response documented`);
@@ -574,6 +577,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/orders/{id}', 'get', [400, 404]],
       ['/orders/{id}/buy-again-plan', 'get', [400, 404]],
       ['/orders/{id}/cancel', 'post', [400, 401, 404, 429]],
+      ['/orders/{id}/claim', 'post', [400, 401, 404, 429]],
       ['/orders/{id}/next-statuses', 'get', [400, 404]],
       ['/orders/{id}/status', 'patch', [400, 401, 403, 404]],
       ['/restaurants/{id}/orders', 'get', [400, 401, 403, 404]],
@@ -778,6 +782,10 @@ describe('OpenAPI document (generated from the real controllers)', () => {
     expect(props('CancelStaleResponse').cutoff.format).toBe('date-time');
     expect(props('CancelStaleResponse').capped.type).toBe('boolean');
     expect(props('CancelStaleResponse').orders.type).toBe('array');
+
+    // Signed-in receipt claim: the one-counter constant shape (Phase 25 #1).
+    expect(required('ClaimOrderResponse')).toEqual(['claimed']);
+    expect(props('ClaimOrderResponse').claimed.type).toBe('integer');
 
     // Restock-repair report: same counter style plus skipped + per-order units.
     expect(required('RestockRepairResponse').sort()).toEqual(

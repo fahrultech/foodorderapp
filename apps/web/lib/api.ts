@@ -1019,6 +1019,20 @@ export const api = {
       ...(reason && Object.keys(reason).length > 0 ? { body: JSON.stringify(reason) } : {}),
     }),
 
+  /**
+   * Signed-in receipt claim (Phase 25 #1): adopts the anchor guest order —
+   * plus every other orphan sharing the ACCOUNT email — into the caller.
+   * The bearer email is the proof server-side; no body. Success answers the
+   * constant `{claimed: n}` counter; every denial (unknown / already owned /
+   * email mismatch) answers the canonical 404, so a stale card is just a
+   * failed action, never a data lie.
+   */
+  claimOrder: (accessToken: string, id: string) =>
+    request<{ claimed: number }>(`/orders/${id}/claim`, {
+      method: 'POST',
+      headers: bearer(accessToken),
+    }),
+
   // --- driver portal ---
   /** Assigned orders for the exact DRIVER JWT subject, newest first. */
   listDriverOrders: (

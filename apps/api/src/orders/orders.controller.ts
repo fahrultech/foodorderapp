@@ -23,6 +23,7 @@ import {
   ApiError,
   BuyAgainPlanResponse,
   CancelStaleResponse,
+  ClaimOrderResponse,
   NextStatusesResponse,
   OrderResponse,
   PaginatedOrdersResponse,
@@ -99,6 +100,31 @@ export class OrdersController {
   @ApiError(429, 'Orders rate limit exceeded.')
   cancel(@UuidParam('id') id: string, @CurrentUser() user: any, @Body() dto?: CancelReasonDto) {
     return this.service.cancel(id, user.sub, user.role, user.email, dto);
+  }
+
+  /**
+   * Signed-in receipt claim (Phase 25 #1). No request body: the bearer's OWN
+   * account email is the proof — the same normalized knowledge that already
+   * unlocks those receipts via `?contactEmail=`, so the rung adds no new
+   * existence oracle. Claiming adopts the anchor order AND every other
+   * guest-placed order sharing that email (the register-time behavior,
+   * capped); any denial — unknown, already owned, email mismatch — answers
+   * the byte-identical canonical 404 and writes nothing.
+   */
+  @Post(':id/claim')
+  @HttpCode(200)
+  @RateLimit('orders')
+  @UseGuards(RateLimitGuard, JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
+  @ApiOperation({ summary: 'Claim a guest receipt into my account (email proof, signed-in)', description: 'A signed-in customer adopts an unowned guest order whose stored contact email equals their ACCOUNT email (case/whitespace-normalized — exactly the emails that already unlock the receipt read). The adoption also sweeps every other orphaned guest order sharing that proof, one `claim` audit row per moved order, capped per call. Already-owned, unknown and mismatched ids answer the SAME 404 (no existence leak). No body.' })
+  @ApiOkResponse({ type: ClaimOrderResponse, description: 'Always 200 on success (nothing is created — ownership moves). `claimed` counts the orders adopted in this call, always at least the anchor.' })
+  @ApiError(400, 'Malformed (non-UUID) order id.')
+  @ApiError(401, 'Missing/invalid/expired access token.')
+  @ApiError(404, 'Unknown id, an order that already belongs to an account (including yours), or one whose stored contact email differs from your account email — all identical.')
+  @ApiError(429, 'Orders rate limit exceeded.')
+  claim(@UuidParam('id') id: string, @CurrentUser() user: any) {
+    return this.service.claim(id, user.sub, user.email);
   }
 
     /**

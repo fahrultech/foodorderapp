@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { formatPrice, optionRowLabels, type Order } from '@/lib/api';
+import { api, formatPrice, optionRowLabels, type Order } from '@/lib/api';
 import { saveCachedOrder } from '@/lib/order-cache';
 import { useAuth } from '@/lib/auth';
 import OrderTimeline from '@/components/OrderTimeline';
@@ -88,7 +89,39 @@ export default function ReceiptBody({
   // proof email adopts it server-side (one unit of work, docs/ARCHITECTURE).
   // Status is deliberately awaited (never 'loading'): SSR ships no card,
   // so the receipt HTML every existing spec pins stays untouched.
-  const { status: authStatus } = useAuth();
+  // Phase 25 #1 widens it: a SIGNED-IN viewer whose ACCOUNT email matches
+  // the stored proof gets a real claim rung instead (POST /orders/:id/claim)
+  // — the same knowledge `?contactEmail=` already grants on the read.
+  const { status: authStatus, user, getAccessToken } = useAuth();
+  const router = useRouter();
+  const [claiming, setClaiming] = useState(false);
+  const [claimFailed, setClaimFailed] = useState(false);
+  const proofMatchesAccount = Boolean(
+    user &&
+      order.contactEmail &&
+      user.email.trim().toLowerCase() === order.contactEmail.trim().toLowerCase(),
+  );
+  // Mirrors the server's claim: busy is the IN-HANDLER guard (session 168/184
+  // doctrine — the button rides aria-disabled/aria-busy, never native
+  // disabled, so mid-flight focus survives), failure answers the canonical
+  // 404 arm honestly inside the card, success lets router.refresh() swap the
+  // receipt to the owned view (the card retires with the same
+  // completion-unmount semantics the addresses delete rung ships).
+  async function claimReceipt() {
+    if (claiming) return;
+    const token = await getAccessToken();
+    if (!token) return;
+    setClaiming(true);
+    setClaimFailed(false);
+    try {
+      await api.claimOrder(token, order.id);
+      router.refresh();
+    } catch {
+      setClaimFailed(true);
+    } finally {
+      setClaiming(false);
+    }
+  }
   const STATUS_LABEL: Record<string, string> = {
     pending: t('pillPending'),
     confirmed: t('pillConfirmed'),
@@ -197,6 +230,42 @@ export default function ReceiptBody({
           </Link>
         </div>
       )}
+
+      {/* Signed-in claim (Phase 25 #1): the SAME proof rung as the read,
+          turned into a write. Renders ONLY for a hydrated signed-in viewer of
+          an UNOWNED receipt whose ACCOUNT email matches the stored proof —
+          SSR ships nothing, so every existing receipt DOM pin is byte-safe.
+          The sweep is server-side (register-parity: siblings sharing the
+          proof ride too, capped); the anchor denial answers the canonical
+          404 and this card surfaces it as an inline alert, never a lie. */}
+      {!offline &&
+        authStatus === 'signedIn' &&
+        !order.userId &&
+        order.contactEmail &&
+        proofMatchesAccount && (
+          <div
+            className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5"
+            data-testid="receipt-claim-signed"
+          >
+            <h2 className="font-bold">{t('claimSignedTitle')}</h2>
+            <p className="mt-1 text-sm text-stone-600">{t('claimSignedBody')}</p>
+            <button
+              type="button"
+              onClick={claimReceipt}
+              aria-disabled={claiming || undefined}
+              aria-busy={claiming || undefined}
+              data-testid="receipt-claim-signed-cta"
+              className="mt-3 inline-block rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
+            >
+              {t('claimSignedCta')}
+            </button>
+            {claimFailed && (
+              <p role="alert" className="mt-2 text-sm text-red-600" data-testid="receipt-claim-signed-failed">
+                {t('claimSignedFailed')}
+              </p>
+            )}
+          </div>
+        )}
 
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5">
         <div className="flex items-baseline justify-between">

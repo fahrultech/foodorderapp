@@ -1107,6 +1107,23 @@ export class CancelStaleResponse {
 }
 
 /**
+ * Signed-in receipt claim (POST /orders/:id/claim, Phase 25 #1). Constant
+ * success shape on purpose: the count is the caller's OWN adoption result
+ * (their account email is the proof), and every failure leaves through the
+ * canonical 404 instead — so this body never distinguishes "no orphans"
+ * from "not yours".
+ */
+export class ClaimOrderResponse {
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    description:
+      'Guest orders adopted into the caller\'s account by this call — the anchor plus any other orphans sharing the same normalized contact email (bounded per call).',
+  })
+  claimed: number;
+}
+
+/**
  * Session-72 follow-up: report from the restock REPAIR pass
  * (POST /orders/ops/restock-repair). Orphans = cancelled orders that carry a
  * non-NULL stockDecrements snapshot but a NULL stockRestockedAt — the crash
