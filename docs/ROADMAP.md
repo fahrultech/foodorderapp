@@ -1856,8 +1856,9 @@ Ops / Perf / UX evergreen loops)
   delta-0; live smoke 12/12 incl. the exact 0.999/1.000s boundary,
   inverted-pair guard, receipt observed|5|55, window count 23/median 90;
   pair standalone x3 green; full suite 212/212 x2 more arms fresh-seed
-  (total 4) + timing gate OK. Tripwire stays: any future red self-reports
-  per-assert via the annotations.)
+  (total 4) + timing gate OK; CI run 48785569463 all five jobs GREEN —
+  the fixed pair rode the reddening runner class clean. Tripwire stays:
+  any future red self-reports per-assert via the annotations.)
 - [x] Ops: seam registry boot guards — Phase 24 #6 left two named follow-ups:
   duplicate adapter ids SHADOW silently today (first match wins, session-194
   close note) — make `paymentGatewayProviders`/`selectPaymentGateway` fail
