@@ -1811,6 +1811,15 @@ Ops / Perf / UX evergreen loops)
   gate RAN anyway: zero real drift + clean dist boot proving the
   service<->core import cycle; bundle A/B: UNIFORM +13 all twelve + +219
   page-local `/orders/[id]`, all adopted, margins +4..+18 intact.)
+- [ ] Test: the CI E2E red pair — `zz-restaurant-eta` + `zz-tracking-polish`
+  failed identically on the last three master pushes (the 12-11 plan commit,
+  session 194's sha, and session 195's; flake-net: outside the seed-absolute
+  guard set, genuine-failure class, no re-seed retry), while both specs are
+  green in every local full-suite arm x2.
+  Root-cause the runner-specific window (boot-order timing? the specs ride
+  live ETA/tracking polls whose seeds land differently on CI), or re-shape
+  their assertions to window-free contracts. Do not "fix" by adding them to
+  the guard set unless the failure proves seed-state-derived.
 - [ ] Ops: seam registry boot guards — Phase 24 #6 left two named follow-ups:
   duplicate adapter ids SHADOW silently today (first match wins, session-194
   close note) — make `paymentGatewayProviders`/`selectPaymentGateway` fail

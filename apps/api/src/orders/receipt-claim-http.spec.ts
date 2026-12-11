@@ -91,6 +91,10 @@ const clone = (w: World): World => ({
 async function boot() {
   const world: World = { rows: seedRows(), audits: [] };
 
+  // ONE fake em for the whole run: the world it mutates is reset per test
+  // (cheap object swap), so the suite boots a single Nest app instead of
+  // seven — the runner-contention class that trips the 5s caps on the
+  // timing-sensitive DB specs sharing the two CI workers.
   const fakeEm = {
     query: async (sql: string, params: unknown[]) => {
       if (sql.trimStart().startsWith('UPDATE orders SET "userId"')) {
@@ -195,7 +199,11 @@ async function boot() {
       typ: TOKEN_TYPE_ACCESS,
     }),
   };
-  return { app, world, tokens };
+  const reset = () => {
+    world.rows = seedRows();
+    world.audits = [];
+  };
+  return { app, world, tokens, reset };
 }
 
 function post(
@@ -227,11 +235,15 @@ describe('POST /api/orders/:id/claim — the signed-in claim rung over real HTTP
   let app: INestApplication;
   let world: World;
   let tokens: { claimant: string; stranger: string; noEmail: string };
+  let reset: () => void;
 
-  beforeEach(async () => {
-    ({ app, world, tokens } = await boot());
+  beforeAll(async () => {
+    ({ app, world, tokens, reset } = await boot());
   });
-  afterEach(async () => {
+  beforeEach(() => {
+    reset();
+  });
+  afterAll(async () => {
     await app.close();
   });
 
