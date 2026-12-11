@@ -481,7 +481,17 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   server-side) while their code leaves First Load JS. A lazy island must sit
   behind a data-present render gate — the gate IS the code-split gate
   (session 90): RateOrderCard only ever fetches for a COMPLETED live
-  receipt, so ordinary receipts never pay the request.
+  receipt, so ordinary receipts never pay the request. Session 197
+  (Phase 25 #3 audit) added the SECOND axis — ACTION CORE: an island whose
+  deferred fetch would starve the route's primary action (PaymentPanel's pay
+  CTA, the ?pay=1 handoff) stays STATIC even when a split measurably wins;
+  its 1,704 B marginal relief was rejected against the money path. Pure
+  progressive-enhancement islands (OrderLiveFeed: wake-up transports + a
+  polite live region, no user-blocking action) MAY split even when they
+  render on every live receipt — the fetch rides parallel with hydration and
+  first-load shed 14,658 B gz (the socket.io stack left the receipt chain;
+  lazy islands that always render still FETCH their chunk, the win is the
+  critical path, not the total bytes).
 - **Driver assignment is a separate, exact-role API boundary** — users may carry
   the `driver` role, while orders keep a nullable indexed `driverId` FK to users
   (`ON DELETE SET NULL`). Owners (or admins through the established owner-route

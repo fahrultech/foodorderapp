@@ -1841,7 +1841,7 @@ Ops / Perf / UX evergreen loops)
   jest 130/2080 -> 130/2085, live smoke 25/25 across THREE boot arms
   (default / unknown-fail-fast / ' MOCK ' normalization) on a fresh
   38-migration DB, k6 write arm 29/205 EXACT baseline shape, web untouched)
-- [ ] Perf: `/orders/[id]` deferred-hydration audit — session 193 shipped
+- [x] Perf: `/orders/[id]` deferred-hydration audit — session 193 shipped
   the RateOrderCard split and named the remaining first-hydration-heavy
   static importers in ReceiptBody: PaymentPanel and OrderLiveFeed. Unlike
   the rating card these render on ORDINARY receipts, so a split is a
@@ -1852,6 +1852,17 @@ Ops / Perf / UX evergreen loops)
   ratchet must not buy), then ship the honest verdict: split only what
   measurably wins the IN-PATH A/B AND keeps every receipt/offline/pay spec
   green; a documented NO-SPLIT verdict closes the item.
+  (2026-12-11 16:32, session 197; SPLIT: OrderLiveFeed now `next/dynamic`
+  (ssr:true default, the existing `!offline` gate is the code-split gate) —
+  first-load sheds −14,658 B on the route (socket.io chunk 9829 + wrapper
+  2132 leave the chain; the receipt was the only budgeted storefront route
+  carrying them); REJECTED: PaymentPanel lazy measured only −1,704 marginal
+  (+20 uniform) against starving the pay CTA — action-core rule added to
+  ARCHITECTURE next to the network-trust rule. Budgets adopted per measured
+  A/B delta (uniform +43, portal rows NEGATIVE −391/−352/−258, orders/my
+  −43), `/orders/[id]` RATCHETED DOWN 165417 -> 150759, all twelve local
+  margins +4..+18; e2e 212/212 green x2 fresh-seed + live SSR probe: pill
+  server-rendered, lazy chunks preload-only, offline shell zero lazy refs)
 - [ ] UX: the MenuItemForm field-lock verdict — session 184/192 repeatedly
   ruled MenuItemForm's remaining `disabled={busy}` INPUT locks the deliberate
   NON-SITE of the busy-disabled sweep ("form locks, not activated-button

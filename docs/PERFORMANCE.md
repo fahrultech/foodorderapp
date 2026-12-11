@@ -768,18 +768,48 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 158025 |
-| `/dashboard/analytics` | 141870 |
-| `/dashboard/kitchen` | 156292 |
-| `/driver` | 155208 |
-| `/admin` | 141241 |
-| `/` | 136396 |
-| `/restaurants/[id]` | 139470 |
-| `/cart` | 139935 |
-| `/checkout` | 143018 |
-| `/map` | 137637 |
-| `/orders/[id]` | 165417 |
-| `/orders/my` | 146568 |
+| `/dashboard` | 157634 |
+| `/dashboard/analytics` | 141913 |
+| `/dashboard/kitchen` | 155940 |
+| `/driver` | 154950 |
+| `/admin` | 141284 |
+| `/` | 136439 |
+| `/restaurants/[id]` | 139513 |
+| `/cart` | 139978 |
+| `/checkout` | 143061 |
+| `/map` | 137680 |
+| `/orders/[id]` | 150759 |
+| `/orders/my` | 146525 |
+
+Session-197 adoption (Phase 25 #3 deferred-hydration audit): `ReceiptBody`
+lazy-loads OrderLiveFeed (third lazy island; `ssr: true` default, the
+`{!offline && ...}` gate is the code-split gate). IN-PATH stash/pop A/B
+(CI-clean: .env.local aside, cold builds both arms) measured UNIFORM +43 B
+on the rows that grow only through the shared chain (the new lazy entry
+registers in the shared `webpack-*.js` runtime chunk-map — the session-193
+class, this leg measuring the chunk 2388 -> 2431; +43, not +19, is simply
+this entry's map text) — PLUS page-local relief on `/orders/[id]` of −14,701
+(net −14,658 with the uniform leg): chunks 9829 (engine.io/socket.io-client,
+12,716 B) and 2132 (feed transport wrapper, 2,451 B) LEAVE the receipt chain
+entirely — it was the only budgeted storefront route carrying the socket
+stack — while 5546 shed 359 B (the island's own component code) and 5719
+REGROUPED +834 B (session-193 gotcha recurring: freed modules re-fold into
+the neighbour chunk; the route-SUM is the honest measure). Three portal rows
+measured NEGATIVE (dashboard −391, kitchen −352, driver −258): the split
+reshuffles their shared-chunk graph favourably (their static `use-order-feed`
+import keeps 9829 in their chains; the negatives are regrouping the A/B
+exists to measure, adopted as seen). `/orders/my` measured −43 (byte-
+plausible regroup of the order-route shared modules). PaymentPanel was
+AUDITED lazy as a third arm and REJECTED on measurement: marginal relief
+only 1,704 B (+20 uniform — the second lazy entry) against every live
+receipt always paying the fetch, and it carries the route's core ACTION
+(the pay CTA, ?pay=1 handoff) — starving it behind one more fetch is a UX
+regression the ratchet must not buy (ARCHITECTURE chunk-policy rule,
+network-trust + action-core splits). Adopted rows = prior budget + the exact
+measured per-row delta; `/orders/[id]` RATCHETS DOWN 165417 -> 150759,
+locking the −14,658 as the new ceiling. All twelve local margins land in the
+established +4..+18 band. A CI re-measure of a few bytes is one documented
+re-adopt cycle (session-190 protocol).
 
 Session-195 adoption (signed-in receipt claim rung): IN-PATH stash/pop A/B
 (CI-clean: .env.local moved aside, cold builds both arms) measured a UNIFORM
