@@ -1816,7 +1816,9 @@ Ops / Perf / UX evergreen loops)
   commit, session 194's sha, and session 195's first sha; flake-net: outside
   the seed-absolute guard set, genuine-failure class, no re-seed retry),
   while both specs are green in every local full-suite arm x2 — and BOTH
-  passed run 48721924381 outright. Runner-dependent flake, not gone.
+  passed run 48721924381 outright. Runner-dependent flake, not gone: they
+  went RED again on run 48727937469 (sha 228bb47, an API-only sha that
+  touches no e2e spec — the flake-net annotations name exactly the pair).
   Root-cause the runner-specific window (boot-order timing? the specs ride
   live ETA/tracking polls whose seeds land differently on CI), or re-shape
   their assertions to window-free contracts. Do not "fix" by adding them to

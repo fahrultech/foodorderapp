@@ -22,7 +22,7 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 **Left for next sessions:**
 
-- Phase 25 #1 (the CI E2E red pair — runs 280/281 passed both specs outright, item stays open as runner-dependent), #3 (`/orders/[id]` deferred-hydration audit) and #4 (MenuItemForm field-lock verdict) remain on the board.
+- Phase 25 #1 (the CI E2E red pair — runs 280/281 passed both specs outright, but they went RED again on THIS session's run 48727937469 where everything else is green: API job on the restructured harness, both PG15/16 drift gates, web build — an API-only sha, the pair named verbatim in the flake-net annotations; item stays open, evidence appended to its board text), #3 (`/orders/[id]` deferred-hydration audit) and #4 (MenuItemForm field-lock verdict) remain on the board.
 - The duplicate-id boot arm is proven on the REAL DI graph inside the seam spec (the testing module compiles the actual `paymentGatewayProviders`); the live arms cannot inject a collision without editing the shipped registry — the honest coverage split, stated here.
 - Selection normalizes `PAYMENT_PROVIDER` to lowercase while ids compare EXACTLY, so an uppercase-id adapter would be unreachable — pre-existing behavior, deliberately untouched; a case-normalized uniqueness pass belongs to the session that lands a real second adapter.
 
