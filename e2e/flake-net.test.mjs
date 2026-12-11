@@ -213,9 +213,123 @@ test('dead-net guard is skipped on filtered subset runs (dev loops)', () => {
   assert.deepEqual(h.annotations, []);
 });
 
+/** Guard list defaults to exactly the three seed-absolute specs */
 test('guard list defaults to exactly the three seed-absolute specs', () => {
   assert.deepEqual([...GUARD_SPECS].sort(), ['admin.spec.ts', 'owner-analytics.spec.ts', 'zz-driver-portal.spec.ts']);
 });
+
+/* ------------------------------------------- session 198 failure excerpts */
+
+import { collectFailureExcerpts, excerptLine, EXCERPT_LIMIT } from './flake-net.mjs';
+
+/** Report with failed specs CARRYING error text, shaped like the real json
+ *  reporter: results[i].errors[j].message = multi-line matcher output. */
+function errorDoc(entries) {
+  return {
+    suites: entries.map(([file, title, message, extra = {}]) => ({
+      file,
+      specs: [
+        {
+          file,
+          title,
+          tests: [
+            {
+              status: extra.status ?? 'unexpected',
+              results: [{ status: 'failed', errors: message == null ? [] : [{ message }] }],
+            },
+          ],
+        },
+      ],
+      suites: [],
+    })),
+  };
+}
+
+test('excerptLine collapses multiline control-char payloads to one safe line', () => {
+  assert.equal(
+    excerptLine('Error: \u001b[31mexpect\u001b[39m(received).\n\n  Expected: 24\n  Received: 23\n'),
+    'Error: [31mexpect [39m(received). Expected: 24 Received: 23',
+    'ESC bytes collapse like any other control char',
+  );
+  assert.equal(excerptLine(null), null);
+  assert.equal(excerptLine('   \n\t '), null);
+  const long = 'x'.repeat(500);
+  const cut = excerptLine(long);
+  assert.ok(cut.length <= 360, `capped ${cut.length}`);
+  assert.ok(cut.endsWith(' [...]'), 'truncation marker is plain ASCII');
+});
+
+test('collectFailureExcerpts picks failed tests WITH text, skips the rest, caps', () => {
+  const doc = {
+    suites: [
+      {
+        file: 'a.spec.ts',
+        specs: [
+          { file: 'a.spec.ts', title: 'green', tests: [{ status: 'expected', results: [{ status: 'passed', errors: [] }] }] },
+          { file: 'a.spec.ts', title: 'no-text', tests: [{ status: 'unexpected', results: [{ status: 'failed' }] }] },
+          { file: 'a.spec.ts', title: 'with-text', tests: [{ status: 'unexpected', results: [{ status: 'failed', errors: [{ message: 'Error: boom\n  at a.spec.ts:1' }] }] }] },
+          { file: 'a.spec.ts', title: 'flaky-too', tests: [{ status: 'flaky', results: [{ status: 'failed', errors: [{ message: 'Error: flaky boom' }] }] }] },
+        ],
+        suites: [{ file: 'a.spec.ts', specs: [{ file: 'a.spec.ts', title: 'nested', tests: [{ status: 'unexpected', results: [{ status: 'timedOut', errors: [{ message: 'Test timeout of 60000 ms exceeded.' }] }] }] }], suites: [] }],
+      },
+      { file: 'empty.spec.ts', specs: [{ file: 'empty.spec.ts', title: 'empty-errors', tests: [{ status: 'unexpected', results: [{ status: 'failed', errors: [] }] }] }], suites: [] },
+    ],
+  };
+  const xs = collectFailureExcerpts(doc);
+  assert.deepEqual(
+    xs.map((x) => `${x.file}|${x.title}|${x.text}`),
+    [
+      'a.spec.ts|with-text|Error: boom at a.spec.ts:1',
+      'a.spec.ts|flaky-too|Error: flaky boom',
+      'a.spec.ts|nested|Test timeout of 60000 ms exceeded.',
+    ],
+  );
+  const many = errorDoc(Array.from({ length: 12 }, (_, i) => ['many.spec.ts', `t${i}`, `Error: fail ${i}`]));
+  assert.equal(collectFailureExcerpts(many, EXCERPT_LIMIT).length, EXCERPT_LIMIT);
+  assert.deepEqual(collectFailureExcerpts(null), []);
+});
+
+test('outside-guard red run annotates per-test excerpts AFTER the verdict line', () => {
+  const attempt1 = errorDoc([
+    ['zz-restaurant-eta.spec.ts', 'completing paid orders flips the SSR pill', 'Error: expect(received).toBe(expected)\n\nExpected: "observed"\nReceived: "estimate"'],
+    ['zz-tracking-polish.spec.ts', 'preparing ships no card; after the flip', 'Error: expect(received).toBe(expected)\n\nExpected: 24\nReceived: 23'],
+  ]);
+  const h = harness({ attempt1: { code: 1, doc: attempt1 } });
+  assert.equal(h.code, 1);
+  assert.match(h.annotations[0].msg, /outside the seed-absolute guard set/);
+  assert.equal(h.annotations.length, 3);
+  assert.equal(h.annotations[1].level, 'error');
+  assert.match(h.annotations[1].msg, /^e2e failure :: zz-restaurant-eta\.spec\.ts :: .* :: Error: expect\(received\)\.toBe\(expected\) Expected: "observed" Received: "estimate"$/);
+  assert.match(h.annotations[2].msg, /zz-tracking-polish\.spec\.ts .* Expected: 24 Received: 23/);
+});
+
+test('excerpts beyond the cap say so (a capped set never masquerades complete)', () => {
+  const attempt1 = errorDoc(
+    Array.from({ length: EXCERPT_LIMIT + 2 }, (_, i) => ['many.spec.ts', `t${i}`, `Error: fail ${i}`]),
+  );
+  const h = harness({ attempt1: { code: 1, doc: attempt1 } });
+  const cap = h.annotations.at(-1);
+  assert.match(cap.msg, new RegExp(`capped at ${EXCERPT_LIMIT} of ${EXCERPT_LIMIT + 2}`));
+});
+
+test('retry-still-failed annotates the attempt-2 error texts', () => {
+  const attempt1 = errorDoc([['admin.spec.ts', 'counts', 'Error: seed stale']]);
+  const attempt2 = errorDoc([['admin.spec.ts', 'counts', 'Error: STILL failing after fresh seed']]);
+  const h = harness({ attempt1: { code: 1, doc: attempt1 }, attempt2: { code: 1, doc: attempt2 } });
+  assert.match(h.annotations.at(-2).msg, /RE-SEED RETRY STILL FAILED/);
+  assert.match(h.annotations.at(-1).msg, /^e2e failure :: admin\.spec\.ts :: counts :: Error: STILL failing after fresh seed$/);
+});
+
+test('infra crash reports ROOT-level doc.errors on the same channel', () => {
+  const doc = {
+    suites: [{ file: 'x.spec.ts', specs: [{ file: 'x.spec.ts', title: 'ok', tests: [{ status: 'expected', results: [{ status: 'passed' }] }] }], suites: [] }],
+    errors: [{ message: 'webServer process exited with code 1\nport 4000 in use' }],
+  };
+  const h = harness({ attempt1: { code: 1, doc } });
+  assert.match(h.annotations[0].msg, /ZERO failed tests/);
+  assert.equal(h.annotations[1].msg, 'e2e crash :: webServer process exited with code 1 port 4000 in use');
+});
+
 
 test('preservingRun restores the canonical report across a retry (html-reporter wipe)', () => {
   const CANON = '/fake/results.json';

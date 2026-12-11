@@ -21,9 +21,11 @@ import {
  * Doctrine notes:
  * - The minute value is NEVER an absolute pin: earlier suite specs may
  *   have completed more Warung orders, shifting the 20-row median, and the
- *   countdown shrinks second by second. The DOM is cross-checked against
- *   the API payload the test itself fetched (session-85 shape doctrine),
- *   with a <=1 minute ceil-jitter allowance between the two reads.
+ *   countdown shrinks second by second. Session 198 (Phase 25 #1) replaced
+ *   the old strict DOM==pre-render-API equality — a windowed race, since
+ *   `remainingMinutes` is a pure function of wall-clock now — with a
+ *   BRACKETING contract: the render-time value must lie between two API
+ *   reads taken around it. Window-free by construction at any runner speed.
  * - The fixture order is created and driven entirely via API with its OWN
  *   proof email, so nothing shared (FO-SEED*) is consumed.
  * - File name sorts after every other zz-* spec: it is the LAST state
@@ -120,13 +122,31 @@ test.describe('tracking-page delivery polish', () => {
     await expect(card).toBeVisible();
     await expect(page.getByTestId('tracking-delivery-driver')).toContainText('Demo');
     const etaText = (await page.getByTestId('tracking-delivery-eta').textContent()) ?? '';
+    // WINDOW-FREE BRACKET (session 198): read the derivation again AFTER
+    // the DOM read. remainingMinutes = max(0, ceil((eta - elapsed)/60)) is
+    // strictly non-increasing in wall-clock time, so the two reads sandwich
+    // whatever minute the render (or the feed tick) displayed - the
+    // assertion cannot lose a ceil boundary the way the old toBe could.
+    const apiAfter = await (
+      await request.get(`${API}/orders/${order.id}?contactEmail=${PROOF}`)
+    ).json();
+    const after = apiAfter.delivery;
+    expect(after, 'post-render read must still embed delivery').not.toBeNull();
+    expect(Number.isInteger(after.remainingMinutes)).toBe(true);
+    expect(after.remainingMinutes).toBeLessThanOrEqual(view.remainingMinutes);
     // Copy ladder: real minutes OR the honest floor — never garbage.
     const soon = etaText === 'Arriving any moment now';
     const m = etaText.match(/^Usually ~(\d+) min left$/);
     expect(soon || m, `unexpected eta copy: ${JSON.stringify(etaText)}`).toBeTruthy();
     if (m) {
-      expect(Number(m[1])).toBe(view.remainingMinutes);
-      expect(Number(m[1])).toBeGreaterThan(0);
+      const n = Number(m[1]);
+      expect(n).toBeGreaterThan(0);
+      expect(n).toBeLessThanOrEqual(view.remainingMinutes);
+      expect(n).toBeGreaterThanOrEqual(after.remainingMinutes);
+    } else {
+      // The floor copy renders ONLY for remainingMinutes === 0, and the
+      // countdown never rises back - a later read must still say zero.
+      expect(after.remainingMinutes, 'soon copy without a zero bracket').toBe(0);
     }
   });
 

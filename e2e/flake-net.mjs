@@ -93,6 +93,99 @@ export function collectFailures(doc) {
 }
 
 /**
+ * Session 198 (Phase 25 #1 evidence channel) - failure EXCERPTS as
+ * annotations. The Actions job LOG and the playwright-report ARTIFACT both
+ * need repo auth (403/401 proven on the red pair), while check-run
+ * annotations are anonymously GETtable (the bundle-gate channel since
+ * session 110). Until now a red run only named the FAILED FILES - the pair
+ * under investigation (zz-restaurant-eta + zz-tracking-polish) went 5 red /
+ * 5 green across runs 273-284 with nobody able to read WHY. This extractor
+ * turns each failed test into a one-line ::error carrying file, spec title
+ * and the first non-empty line of its real error text (multi-line matcher
+ * output collapses to one line; control/newline characters are stripped so
+ * no line can forge a second workflow command), capped so the verdict
+ * annotation above it never gets pushed out by GitHub's ~10-annotation
+ * ceiling. Pure function of the doc, so flake-net.test.mjs unit-tables it
+ * with zero browsers.
+ */
+const EXCERPT_MAX_CHARS = 360;
+export const EXCERPT_LIMIT = 8;
+
+/** Collapse any error payload to one safe annotation line (null if empty). */
+export function excerptLine(message) {
+  if (typeof message !== 'string') return null;
+  // strip control chars (incl. \r \n \t and the ANSI escape \x1b Playwright
+  // colors can emit), collapse runs of spaces, trim
+  const flat = message
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+  if (!flat) return null;
+  // ' [...]' is a 6-char marker: keep total <= EXCERPT_MAX_CHARS.
+  return flat.length > EXCERPT_MAX_CHARS ? `${flat.slice(0, EXCERPT_MAX_CHARS - 6)} [...]` : flat;
+}
+
+/**
+ * Failed-test excerpts from a Playwright JSON report: [{ file, title, text }]
+ * for tests collectFailures would flag, in report order, capped at limit.
+ * Tests whose report carries NO readable error text are skipped silently
+ * (the file-level verdict line already names them) - exactly what keeps the
+ * pre-session-198 fakeDoc table byte-unchanged.
+ */
+export function collectFailureExcerpts(doc, limit = EXCERPT_LIMIT) {
+  const out = [];
+  const push = (entry) => {
+    if (out.length < limit) out.push(entry);
+  };
+  const visit = (suite, inheritFile) => {
+    const file = baseName(suite.file ?? inheritFile);
+    for (const spec of suite.specs || []) {
+      const specFile = baseName(spec.file ?? file);
+      for (const t of spec.tests || []) {
+        const results = t.results || [];
+        const bad =
+          t.status === 'unexpected' ||
+          t.status === 'flaky' ||
+          results.some((r) => r && ['failed', 'timedOut', 'interrupted'].includes(r.status));
+        if (!bad) continue;
+        // First attempt that carries any error text wins; retries repeat it.
+        let text = null;
+        for (const r of results) {
+          for (const e of (r && r.errors) || []) {
+            text = excerptLine(e && e.message);
+            if (text) break;
+          }
+          if (text) break;
+        }
+        if (text) push({ file: specFile, title: spec.title ?? '', text });
+      }
+      if (out.length >= limit) return;
+    }
+    for (const child of suite.suites || []) {
+      visit(child, file);
+      if (out.length >= limit) return;
+    }
+  };
+  for (const s of (doc && doc.suites) || []) visit(s, undefined);
+  return out;
+}
+
+/**
+ * Emit the excerpts as ::error annotations after a verdict line, sharing one
+ * `shown x/y` budget note so a capped set never masquerades as complete.
+ */
+function annotateExcerpts(line, doc) {
+  const all = collectFailureExcerpts(doc, Infinity);
+  const shown = collectFailureExcerpts(doc, EXCERPT_LIMIT);
+  for (const x of shown) {
+    line('error', `e2e failure :: ${x.file} :: ${x.title} :: ${x.text}`);
+  }
+  if (all.length > shown.length) {
+    line('error', `e2e failure excerpts capped at ${shown.length} of ${all.length} failed tests with error text`);
+  }
+}
+
+/**
  * The whole policy, dependency-free. deps:
  *   runPlaywright(args, extraEnv) -> { code, doc }   doc: parsed report or null
  *   seed()                        -> { ok, detail }
@@ -132,6 +225,12 @@ export function runFlakeNet(deps) {
   }
   if (r1.failed.length === 0) {
     line('error', `flake-net: playwright exited ${a1.code} with ZERO failed tests in the report (global/config/webServer crash) - not state, NOT retried`);
+    // session 198: the crash text lives at the report ROOT (doc.errors),
+    // not under any spec - surface it on the same anonymous channel.
+    for (const e of (a1.doc.errors || []).slice(0, 4)) {
+      const text = excerptLine(e && e.message);
+      if (text) line('error', `e2e crash :: ${text}`);
+    }
     return 1;
   }
 
@@ -139,6 +238,9 @@ export function runFlakeNet(deps) {
   const outside = files1.filter((f) => !guards.includes(f));
   if (outside.length > 0) {
     line('error', `flake-net: failure(s) outside the seed-absolute guard set (${outside.join(', ')}) - genuine failure, no re-seed (bounded policy)`);
+    // session 198: the anonymous evidence channel - file names alone could
+    // not root-cause the CI red pair; ship the per-test error excerpts.
+    annotateExcerpts(line, a1.doc);
     return 1;
   }
 
@@ -161,6 +263,9 @@ export function runFlakeNet(deps) {
   }
   const files2 = [...new Set(r2.failed.map((f) => f.file))].sort();
   line('error', `flake-net: RE-SEED RETRY STILL FAILED (${files2.join(', ') || 'no parseable retry failure'}) - GENUINE REGRESSION: a fresh seed did not fix it (retry exit ${a2.code})`);
+  // session 198: same channel for the retry arm - after the re-seed these
+  // are the failures a fresh database cannot explain away.
+  annotateExcerpts(line, a2.doc);
   return 1;
 }
 
