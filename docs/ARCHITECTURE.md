@@ -71,8 +71,11 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
 - **Delivery duration is DERIVED at read time, never stored** —
   `deliveryEta` on `GET /restaurants/:id` answers `observed` = median of the
   newest ≤20 eligible completed orders' `confirmedAt→completedAt` durations
-  (INTEGER seconds; a sample requires both stamps and a POSITIVE duration,
-  garbage rows are excluded from count AND median), and falls back to
+  (INTEGER seconds; a sample requires both stamps and a duration of at
+  LEAST ONE SECOND — sub-1s completions round to 0 via `EXTRACT(...)::int`
+  and would poison the median, so they are excluded from count AND median
+  like inverted/clock-skew rows; session 198, CI run 48781067712), and
+  falls back to
   `estimate` (`avgPrepMinutes`, never overwritten) below the 5-sample floor.
   `sampleCount` is the FULL eligible count, not the 20-row window. ONE
   batched aggregate query attaches it (`RestaurantsService.attachEta`); the

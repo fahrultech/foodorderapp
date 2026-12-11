@@ -27,6 +27,15 @@ import {
  * - File name sorts AFTER every seed-absolute and state-consuming spec
  *   (admin, owner-analytics, pay-order, zz-driver-portal): the two orders it
  *   completes only ever feed its own expectations.
+ * - Session 198 (the CI red pair, root-caused from run 48781067712's new
+ *   flake-net error excerpts): the sub-second ladder completions a fast CI
+ *   runner produces used to round to 0-second ETA samples — enough of them
+ *   flip the 20-row median to 0 and the honest `median <= 0` guard answers
+ *   `estimate` even with >=5 rows, breaking every observed-pill assert in
+ *   this file AND the else-branch shape check in zz-tracking-polish. The
+ *   fix is at the source (1s eligibility floor in DELIVERY_ETA_SQL) plus
+ *   paced completions here, so the two ladder orders are REAL samples on
+ *   any hardware.
  */
 
 async function detailReq(request: any, id: string) {
@@ -55,6 +64,15 @@ async function completeOrder(
       { headers: bearer(ownerToken) },
     );
     expect(moved.status(), await moved.text()).toBe(200);
+    // Session 198 (CI red-pair root cause): ETA eligibility now demands
+    // completedAt >= confirmedAt + 1s — sub-second completions round to
+    // ZERO via EXTRACT(...)::int and are excluded as clock noise, so an
+    // unpaced ladder would silently drop BOTH of this spec's orders from
+    // the sample pool on a fast runner (and previously poisoned the
+    // 20-row median toward 0 -> 'estimate'). One sleep right after the
+    // confirmed stamp is enough: completedAt lands >=1s after it, on any
+    // hardware. This is what makes the observed flip deterministic.
+    if (status === 'confirmed') await new Promise((r) => setTimeout(r, 1100));
   }
   return order;
 }

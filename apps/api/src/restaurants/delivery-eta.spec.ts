@@ -26,8 +26,15 @@ describe('buildDeliveryEta — pure ladder (session 113)', () => {
     expect(ETA_MIN_SAMPLES).toBe(5);
     expect(ETA_WINDOW).toBe(20);
     expect(DELIVERY_ETA_SQL).toContain(`rn <= ${ETA_WINDOW}`);
-    // The exclusion guards the ladder depends on (both stamps + positive duration).
-    expect(DELIVERY_ETA_SQL).toContain('o."completedAt" > o."confirmedAt"');
+    // The exclusion guards the ladder depends on (both stamps + a REAL
+    // duration). Session 198: the floor moved from merely-positive to
+    // >= 1 second after CI run 48781067712 proved sub-second ladder
+    // completions round to 0s via EXTRACT(...)::int and can make the
+    // 20-row median ZERO — an 'estimate' answer with samples >= 5,
+    // violating the module's own self-consistency invariant.
+    expect(DELIVERY_ETA_SQL).toContain(
+      `o."completedAt" >= o."confirmedAt" + interval '1 second'`,
+    );
     expect(DELIVERY_ETA_SQL).toContain("o.status = 'completed'");
   });
 

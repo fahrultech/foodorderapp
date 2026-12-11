@@ -10,8 +10,16 @@
  *
  * Rules encoded here (mirrored in ARCHITECTURE.md):
  * - A sample is an order with `status='completed'`, BOTH timestamps set,
- *   and `completedAt > confirmedAt` — garbage (inverted/clock-skew) rows
- *   are EXCLUDED from both the count and the median.
+ *   and `completedAt >= confirmedAt + 1 second` — garbage (inverted/clock-
+ *   skew) rows are EXCLUDED from both the count and the median. Since
+ *   session 198 the floor is ONE SECOND, not merely positive: `seconds`
+ *   arrives via `EXTRACT(EPOCH ...)::int`, so a sub-second completion
+ *   rounds to a ZERO-SECOND sample. Run 48781067712 proved that poisons
+ *   the window — a suite of fast API-ladder completions on a CI runner
+ *   made 5+ zero samples the median, and `median <= 0 -> estimate` then
+ *   answered `estimate` with `sampleCount >= 5`, breaking this module's
+ *   own self-consistency invariant. Sub-1s "deliveries" are automation/
+ *   clock noise, never a real duration — excluded like inverted pairs.
  * - `sampleCount` is the FULL eligible count (not windowed at 20): the UI
  *   tooltip says "based on the last 20" style honesty only when observed.
  * - The seed/curated `avgPrepMinutes` is never overwritten — the ETA is a
@@ -74,7 +82,7 @@ WITH eligible AS (
   WHERE o.status = 'completed'
     AND o."confirmedAt" IS NOT NULL
     AND o."completedAt" IS NOT NULL
-    AND o."completedAt" > o."confirmedAt"
+    AND o."completedAt" >= o."confirmedAt" + interval '1 second'
     AND o."restaurantId" = ANY($1::uuid[])
 )
 SELECT rid, MAX(samples) AS samples, percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds) AS median_seconds
