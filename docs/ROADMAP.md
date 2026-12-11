@@ -1821,7 +1821,7 @@ Ops / Perf / UX evergreen loops)
   live ETA/tracking polls whose seeds land differently on CI), or re-shape
   their assertions to window-free contracts. Do not "fix" by adding them to
   the guard set unless the failure proves seed-state-derived.
-- [ ] Ops: seam registry boot guards — Phase 24 #6 left two named follow-ups:
+- [x] Ops: seam registry boot guards — Phase 24 #6 left two named follow-ups:
   duplicate adapter ids SHADOW silently today (first match wins, session-194
   close note) — make `paymentGatewayProviders`/`selectPaymentGateway` fail
   the boot on an id collision with a message naming both classes; and log
@@ -1831,7 +1831,14 @@ Ops / Perf / UX evergreen loops)
   carries the id; unknown-id fail-fast message shape unchanged) + a live
   boot arm. Pure wiring + one logger call: envelope/rows/k6 counters must
   stay byte-identical (perf-check write arm as the gate, session-194
-  precedent).
+  precedent). (2026-12-11 14:24, session 196; `assertUniqueAdapterIds`
+  enforced at BOTH the registry-assembly factory (config-independent) and
+  the `selectPaymentGateway` head (Duplicate beats Unknown, direct callers
+  covered); one `payment_gateway_selected` line per clean boot carrying
+  provider + adapters, nothing on a failed boot; seam spec 11 -> 16 tests;
+  jest 130/2080 -> 130/2085, live smoke 25/25 across THREE boot arms
+  (default / unknown-fail-fast / ' MOCK ' normalization) on a fresh
+  38-migration DB, k6 write arm 29/205 EXACT baseline shape, web untouched)
 - [ ] Perf: `/orders/[id]` deferred-hydration audit — session 193 shipped
   the RateOrderCard split and named the remaining first-hydration-heavy
   static importers in ReceiptBody: PaymentPanel and OrderLiveFeed. Unlike
