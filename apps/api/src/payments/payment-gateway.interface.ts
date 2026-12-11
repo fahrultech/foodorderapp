@@ -19,6 +19,17 @@
 
 export const PAYMENT_GATEWAY = 'PAYMENT_GATEWAY' as const;
 
+/**
+ * Multi-provider token carrying EVERY registered adapter INSTANCE (the
+ * registry assembled by `paymentGatewayProviders` from
+ * `GATEWAY_ADAPTER_CLASSES`). The selection factory depends on THIS list,
+ * never on a concrete adapter — so `PAYMENT_GATEWAY` resolves to whichever
+ * adapter's `id` matches `PAYMENT_PROVIDER` (unknown id: fail-fast at boot).
+ * Nothing outside the module's wiring should inject this token; consumers
+ * take `PAYMENT_GATEWAY` and stay provider-agnostic.
+ */
+export const PAYMENT_GATEWAY_ADAPTERS = 'PAYMENT_GATEWAY_ADAPTERS' as const;
+
 export interface CreateIntentInput {
   /** Our row id — stable correlation key handed to the provider. */
   paymentId: string;
