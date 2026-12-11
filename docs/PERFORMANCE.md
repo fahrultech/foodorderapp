@@ -768,18 +768,35 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 158012 |
-| `/dashboard/analytics` | 141857 |
-| `/dashboard/kitchen` | 156279 |
-| `/driver` | 155195 |
-| `/admin` | 141228 |
-| `/` | 136383 |
-| `/restaurants/[id]` | 139457 |
-| `/cart` | 139922 |
-| `/checkout` | 143005 |
-| `/map` | 137624 |
-| `/orders/[id]` | 165185 |
-| `/orders/my` | 146555 |
+| `/dashboard` | 158025 |
+| `/dashboard/analytics` | 141870 |
+| `/dashboard/kitchen` | 156292 |
+| `/driver` | 155208 |
+| `/admin` | 141241 |
+| `/` | 136396 |
+| `/restaurants/[id]` | 139470 |
+| `/cart` | 139935 |
+| `/checkout` | 143018 |
+| `/map` | 137637 |
+| `/orders/[id]` | 165417 |
+| `/orders/my` | 146568 |
+
+Session-195 adoption (signed-in receipt claim rung): IN-PATH stash/pop A/B
+(CI-clean: .env.local moved aside, cold builds both arms) measured a UNIFORM
++13 B on all twelve rows PLUS +219 B page-local on `/orders/[id]` (total
++232 there). The uniform leg is the session-132/160 class arriving at the
+band top the A/B protocol exists to catch: four new Order-namespace keys x
+two locales + the `claimOrder` client method ride the shared chain, while
+zero new Tailwind combos were introduced (the card reuses the compiled
+amber container, the brand CTA classes and the `aria-disabled:cursor-wait`
+/ `aria-disabled:opacity-50` pair). The receipt-local leg is the
+client-gated claim card + the claim state machine in ReceiptBody — SSR DOM
+unmoved for every existing spec, so only the pinned receipt route grows.
+Adopted rows = prior budget + the exact measured per-row delta (+13, or
++232 for `/orders/[id]`), keeping every local margin byte-intact (all
+twelve hold their prior +9..+15 headroom against the NEW-tree build).
+A CI re-measure of a few bytes is one documented re-adopt cycle (session-190
+protocol).
 
 Session-193 adoption (Phase 24 #5 receipt-island code-split): `ReceiptBody`
 now lazy-loads RateOrderCard via `next/dynamic` at the App-Router default

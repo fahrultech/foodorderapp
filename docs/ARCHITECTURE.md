@@ -422,6 +422,25 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   register HTTP response is constant (session count never leaks), so the
   rung adds NO email-existence oracle; the adoption rides exactly the same
   normalized proof the read ladder's rung 3 already honors.
+- **Signed-in receipt CLAIM (`POST /orders/:id/claim`, Phase 25 #1, session
+  195)** — the register rung only helps accounts created AFTER the guest
+  order; an EXISTING account whose email matches an orphaned receipt adopts
+  it through this dedicated authenticated route, which runs the SAME
+  DI-free `orders/receipt-claim.ts` core verbatim (normalized proof, `userId
+  IS NULL` CAS, one `claim` audit row per moved order, the same `LIMIT` cap).
+  The route's `:id` is the ANCHOR: the claim first adopts every orphan under
+  the caller's normalized ACCOUNT email, and if the anchor id is not among
+  the moved rows (unknown, already owned by anyone INCLUDING the caller, or
+  an email mismatch) it throws INSIDE the transaction so the whole adoption
+  rolls back and writes NOTHING — a stale or wrong click cannot sweep. The
+  proof is the bearer's own account email, which is exactly the knowledge
+  that already unlocks those receipts via `?contactEmail=`, so the rung adds
+  NO new existence oracle. All three denial reasons answer the byte-identical
+  canonical 404; success answers a constant `{ claimed: n }` (n >= 1, the
+  anchor plus any same-email siblings swept in the same call). `users.email`
+  is immutable after register (the profile DTO allowlists name/phone/address
+  only), so the JWT email claim IS the account proof. NO status/stock/event
+  emit — ownership moves; the claiming viewer's own re-read serves the flip.
 - **Receipt offline resilience (session 137)** — every successful receipt
   view persists its row per-id in localStorage (`lib/order-cache`, capped
   10, shape-guarded, id-pinned on read; the browser copy is display-only

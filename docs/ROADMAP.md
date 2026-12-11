@@ -1768,7 +1768,7 @@ Perf / Ops evergreen loops)
 & form-lock verdict (opened 2026-12-11, Phase 24 exhausted; from the Product /
 Ops / Perf / UX evergreen loops)
 
-- [ ] Product: receipt claim for ALREADY-signed-in viewers — session 187
+- [x] Product: receipt claim for ALREADY-signed-in viewers — session 187
   landed the register-flow adoption and HID the claim card for signed-in
   viewers, and its close note named this follow-up: a logged-in customer
   whose ACCOUNT email matches the stored `contactEmail` of an unowned guest
@@ -1786,6 +1786,31 @@ Ops / Perf / UX evergreen loops)
   rule); e2e happy (adopt -> history + receipt re-read) + denial legs
   (foreign email, already owned, anonymous); swagger registration family
   check if a new op lands (the 4 pin-lists + counts).
+  ✅ 2026-12-11 session 195 (ANCHOR-DECIDES shape: `orders.service.claim`
+  runs the core VERBATIM in ONE transaction — the bearer's normalized
+  account email (immutable; the profile DTO allowlist proves it) adopts the
+  anchor plus every same-proof orphan (register-parity, LIMIT-200 cap,
+  `claim` audit per moved row, `userId IS NULL` CAS) — and throws INSIDE
+  the tx when the `:id` is not among the moved rows, so every denial
+  (unknown / already-owned by ANYONE / mismatch) rolls back to a
+  byte-identical canonical 404 with ZERO writes; success is the constant
+  `{claimed:n}`, 200. Premise ground-truth: "favorites parity" is vacuous
+  at both rungs by construction — `user_favorites` joins dishes, never
+  orders, and guests cannot favorite — session 187 shipped none, recorded
+  here so no one hunts for a missing half. Web: signed-in claim card
+  (button + in-handler busy guard riding aria-disabled/aria-busy,
+  role=alert denial arm, `router.refresh()` re-read; SSR DOM unmoved),
+  EN/ID grep-first clean (zero label collisions), 4 keys x2 locales;
+  `POST /orders/:id/claim` registered in all 4 swagger pin-lists +
+  ClaimOrderResponse pins + the uuid-pipe sweep. jest 129/2070 ->
+  130/2080 (+1 suite/+10 tests, tx-faithful HTTP spec incl. the
+  anchor-rollback leg); live smoke 33/33 on a fresh 38-migration DB
+  (bulk sweep claimed=2, audit FK joins the claimer, denial family
+  byte-identical, mixed-case fold, zero api-log ERRORs); e2e 212/212
+  green x2 consecutive fresh-seed; drift N/A (no entity/migration) but the
+  gate RAN anyway: zero real drift + clean dist boot proving the
+  service<->core import cycle; bundle A/B: UNIFORM +13 all twelve + +219
+  page-local `/orders/[id]`, all adopted, margins +4..+18 intact.)
 - [ ] Ops: seam registry boot guards — Phase 24 #6 left two named follow-ups:
   duplicate adapter ids SHADOW silently today (first match wins, session-194
   close note) — make `paymentGatewayProviders`/`selectPaymentGateway` fail
