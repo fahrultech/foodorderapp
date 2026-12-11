@@ -1741,13 +1741,83 @@ Perf / Ops evergreen loops)
   165185 locking the win as the new ceiling. Full e2e green x2 fresh-seed
   incl. the API-kill offline-restore ladder and every rate/cancel-reason
   pin; API delta 0, budget gate OK (+4..+18 margins).)
-- [ ] Ops: payment gateway seam — extract the mock gateway's intent/capture/
+- [x] Ops: payment gateway seam — extract the mock gateway's intent/capture/
   refund behavior behind ONE `PaymentGateway` interface selected by config
   (behavior-preserving: response envelopes, payment rows and the k6 write
   ladder must measure byte-identical; no external SDK), pinning the seam
   with unit specs + the existing http harnesses so a real adapter (Stripe/
   Xendit) lands as a new implementation, not a surgery. Closes the Phase 5
   seed item's first, verifiable slice.
+  ✅ 2026-12-11 session 194 (premise ground-truth: the interface + DI
+  selection shipped with Phase 5 core, but the registry was a hardcoded
+  `[mock]` array and NOTHING booted the real wiring — the "lands not as a
+  surgery" claim had no executable proof. The seam is now REGISTRY-shaped:
+  `GATEWAY_ADAPTER_CLASSES` is the one registration line,
+  `paymentGatewayProviders(adapters)` (pure) assembles the
+  `PAYMENT_GATEWAY_ADAPTERS` multi-token + the selection factory that names
+  NO adapter; a new spec boots the real provider graph with a SECOND adapter
+  (config-selected, registry-added, zero src/ references) and runs the FULL
+  money ladder + every failure arm on it. Behavior delta: NONE — service,
+  controllers, entities untouched. jest 128/2059 -> 129/2070 (+1 suite/+11);
+  live smoke 34/34 on a fresh 38-migration DB incl. the three boot-config
+  arms (default mock, ` MOCK ` tolerant, unknown -> fail-fast at boot naming
+  the registry); k6 write ladder GREEN 29/205 baseline shape + guest arm
+  GREEN — envelope/rows/counters unchanged; drift N/A, web untouched.)
+
+## Phase 25 — Claim depth for signed-in viewers, seam boot guards, hydration audit
+& form-lock verdict (opened 2026-12-11, Phase 24 exhausted; from the Product /
+Ops / Perf / UX evergreen loops)
+
+- [ ] Product: receipt claim for ALREADY-signed-in viewers — session 187
+  landed the register-flow adoption and HID the claim card for signed-in
+  viewers, and its close note named this follow-up: a logged-in customer
+  whose ACCOUNT email matches the stored `contactEmail` of an unowned guest
+  order can adopt it (`POST /orders/:id/claim`, authenticated). Reuse the
+  DI-free `orders/receipt-claim.ts` core verbatim (same CAS, same normalized
+  proof, one `claim` audit row); authority = the bearer's own email is the
+  proof (no new oracle: the caller can already unlock exactly those receipts
+  via `?contactEmail=` of their own address), already-owned/unknown/denied
+  all answer the canonical 404 family with a CONSTANT response shape,
+  favorites parity with the register rung. Cap per call, no migration
+  expected (the partial guest-email index exists). Web: the claim card
+  reappears for the signed-in email-match case (it hides today by design —
+  re-gate on the new rung, keep the mount-once no-focus-steal doctrine);
+  EN/ID copy via new keys (grep-first for label collisions, session-159
+  rule); e2e happy (adopt -> history + receipt re-read) + denial legs
+  (foreign email, already owned, anonymous); swagger registration family
+  check if a new op lands (the 4 pin-lists + counts).
+- [ ] Ops: seam registry boot guards — Phase 24 #6 left two named follow-ups:
+  duplicate adapter ids SHADOW silently today (first match wins, session-194
+  close note) — make `paymentGatewayProviders`/`selectPaymentGateway` fail
+  the boot on an id collision with a message naming both classes; and log
+  the SELECTED provider id at boot (one greppable structured line, so ops
+  can prove which adapter a deployment serves without a charge attempt).
+  Pin both with unit specs (collision -> throws; clean registry -> boot line
+  carries the id; unknown-id fail-fast message shape unchanged) + a live
+  boot arm. Pure wiring + one logger call: envelope/rows/k6 counters must
+  stay byte-identical (perf-check write arm as the gate, session-194
+  precedent).
+- [ ] Perf: `/orders/[id]` deferred-hydration audit — session 193 shipped
+  the RateOrderCard split and named the remaining first-hydration-heavy
+  static importers in ReceiptBody: PaymentPanel and OrderLiveFeed. Unlike
+  the rating card these render on ORDINARY receipts, so a split is a
+  DEFERRED-HYDRATION trade, not a first-paint removal: audit their hydration
+  cost (chunk sizes via the bundle-chain listing, the session-141
+  offline-restore network-trust rule, the pay CTA being the route's core
+  ACTION — starving it under a dead/slow chunk fetch is a UX regression the
+  ratchet must not buy), then ship the honest verdict: split only what
+  measurably wins the IN-PATH A/B AND keeps every receipt/offline/pay spec
+  green; a documented NO-SPLIT verdict closes the item.
+- [ ] UX: the MenuItemForm field-lock verdict — session 184/192 repeatedly
+  ruled MenuItemForm's remaining `disabled={busy}` INPUT locks the deliberate
+  NON-SITE of the busy-disabled sweep ("form locks, not activated-button
+  focus-stealers"), but the rule was never WRITTEN DOWN as a decision with
+  its reasoning. Land the verdict properly: one pass over the form's
+  busy-window behavior (does a mid-save field lock ever drop focus — the
+  session-168 signature — since inputs unlike buttons DO lose their value
+  editing when locked?), extend references/busy-disabled-sweep.md (skill) +
+  the ARCHITECTURE rule with the explicit KEEP-or-CONVERT decision and its
+  proof, converting only what measurement indicts.
 
 ## Completed
 

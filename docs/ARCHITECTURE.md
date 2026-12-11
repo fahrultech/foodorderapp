@@ -1420,7 +1420,12 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   the only adapter is `MockPaymentGateway` (deterministic `mock_pi_<paymentId>`
   refs, no network, `MOCK_PAY_GATEWAY_MODE=fail` forces declines so the
   failed-payment path is live-exercisable). Adding Stripe/Xendit = implement
-  the interface + register it in `PaymentsModule`; `PaymentsService` never
+  the interface + add the class to `GATEWAY_ADAPTER_CLASSES` — the ONE
+  registration line (`payments.module.ts`, Phase 24 seam); the DI factory
+  selects from the assembled `PAYMENT_GATEWAY_ADAPTERS` registry and never
+  names an adapter, and `payment-gateway-seam.spec.ts` executes exactly that
+  change shape with a second test adapter so a real one lands as a new
+  implementation, not a surgery. `PaymentsService` never
   touches provider code. **Amounts are never client input:** `POST /payments`
   takes an order id and snapshots `order.totalCents` (integer cents) onto the
   `payments` row; capture settles the SNAPSHOT. One row per ATTEMPT with a

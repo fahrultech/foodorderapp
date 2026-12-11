@@ -4,6 +4,108 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-11 10:22 — Session 194 — Phase 24 exhausted: the payment gateway seam finally gets its REGISTRY shape and an EXECUTED second-adapter proof. Premise ground-truth first (session-103 doctrine): the `PaymentGateway` interface + `PAYMENT_PROVIDER` DI selection have shipped since session 38, so "extract the behavior behind ONE interface" was already true at the service boundary — what did NOT exist was the roadmap's real acceptance claim: a new adapter LANDS as a new implementation, not a surgery. Concretely the module factory hardcoded a single-adapter `[mock]` array, the registry was not a named concept, and NO test ever booted the real wiring — the seam contract lived only in comments. This session closes that: (Ops/Test/Phase 24 #6; API DI wiring + one new spec, ZERO behavior change — jest 128/2059 -> 129/2070, live smoke 34/34 on a fresh 38-migration DB, k6 write ladder 29/205 baseline shape GREEN + guest arm GREEN, web untouched, drift N/A, sanitizer scans clean)
+
+**Built:**
+
+- `apps/api/src/payments/payment-gateway.interface.ts` — new
+  `PAYMENT_GATEWAY_ADAPTERS` token (multi-provider carrying every registered
+  adapter INSTANCE; documented: consumers keep taking `PAYMENT_GATEWAY`,
+  only the selection factory sees the list). The interface verbs themselves
+  are UNCHANGED — the seam shape a Stripe/Xendit adapter implements is the
+  session-38 one.
+- `apps/api/src/payments/payments.module.ts` — the registration point takes
+  shape: `GATEWAY_ADAPTER_CLASSES = [MockPaymentGateway]` is THE one line a
+  new adapter edits; `paymentGatewayProviders(adapters)` (PURE, exported)
+  assembles adapter-class providers + the `PAYMENT_GATEWAY_ADAPTERS` factory
+  + the `PAYMENT_GATEWAY` selection factory which injects the REGISTRY token,
+  never a concrete adapter. `selectPaymentGateway` untouched (its
+  case/space-tolerant default-to-mock + unknown-id fail-fast semantics
+  preserved verbatim, old unit pins in `mock-payment-gateway.spec.ts` pass
+  without edits). `PaymentsModule` providers = `PaymentsService` + the
+  assembled registry wiring — same runtime graph as before (same singleton
+  mock instance, resolved through the list).
+- `apps/api/src/payments/payment-gateway-seam.spec.ts` — NEW, 11 tests, the
+  executable seam contract. A second adapter (`StripeyTestGateway`, id
+  `stripey`, plus a no-refund `NarrowTestGateway`) exists ONLY in this spec —
+  nothing in src/ names it. Registry describe: shipped list is exactly
+  [mock] (single registration point pinned); one instance per class lands on
+  the adapters token and the selection hands back THE SAME singleton; default
+  unset/blank -> mock; `STRIPEY ` (case/space) -> the second adapter; unknown
+  id REJECTS the boot (testing-module compile) not the first charge;
+  `selectPaymentGateway` pre-Phase-24 contract re-pinned. Money-ladder
+  describe (same `PaymentsService` class, fake repos mirroring the real
+  shapes): pay -> capture -> partial refund -> terminal full refund all ride
+  the stripey adapter — provider column snapshots `stripey`, refs come from
+  the adapter, replay-no-second-intent, ORDER_ALREADY_PAID, CAS audit ledger
+  refs `stripey_re_<pid>_<remaining>_<cents>`, equal-split distinctness; the
+  adapter verb trace is EXACTLY the interface calls (`createIntent`,
+  `capture`, `refundIntent` x2 — no hidden provider-specific path); the
+  no-refund adapter answers 501 `REFUND_UNSUPPORTED` via the capability
+  probe (NOT instanceof) with a SUCCEEDED row, while its declined-capture
+  row 409s the state table first; a crashing adapter keeps the 502 +
+  FAILED-row + new-attempt-on-retry shape with provider `crashy`; and the
+  shared money contract (refuse non-positive/float cents, never normalize)
+  runs IDENTICALLY against mock and stripey.
+- `docs/ARCHITECTURE.md` — payment bullet updated: "register it in
+  PaymentsModule" became "add the class to `GATEWAY_ADAPTER_CLASSES` — the
+  ONE registration line", naming the seam spec as the executor of exactly
+  that change shape.
+
+**Verified:**
+
+- `npm run build` green; FULL jest (maxWorkers=2): 129 suites / 2070 tests
+  PASS, exit 0 (baseline 128/2059 at session 187, sessions 188-193 left the
+  API untouched — delta is EXACTLY +1 suite / +11 tests from the new spec;
+  all pre-existing payment/controller/http harnesses pass WITHOUT edits —
+  they consume the token, which is the point).
+- LIVE SCRATCH SMOKE 34/34 (fresh DB, full 38-migration chain from empty,
+  seed, compiled dist, port 4010, confirm-gate ON): the SHIPPED wiring
+  (PAYMENT_PROVIDER unset) answers the full money ladder over HTTP — intent
+  envelope `mock_pi_`/`mock_secret_` + provider snapshot, replay same-row
+  zero-write, capture settle + write-once stamp, owner confirm opens ONLY
+  after payment (gate untouched), ORDER_ALREADY_PAID, partial refund keeps
+  succeeded with the `mock_re_<pid>_<amount>_<cents>` audit ref +
+  running-balance row, terminal full refund flips `refunded`,
+  capture-after-refund 409, repay-after-refund NEW row (payments count 2,
+  newest-first list). Boot-config arms on the same DB: ` MOCK ` boots and
+  serves (registry default path), `stripe` (unregistered) DIES at boot with
+  the message naming the provider AND listing `implemented adapters:
+  mock` — fail-fast proven LIVE, not just in-process. (First smoke run
+  failed 4 legs: all harness arithmetic — the seed order totals 25300, not
+  the 4200 the refund refs hardcoded, and one grep missed pino's escaped
+  quotes; zero product findings; rerun after deriving amounts from the row:
+  34/34.)
+- K6 BEHAVIOR-IDENTITY (the roadmap's own acceptance pair):
+  `PERF_CHECK_ARM=write ops/perf-check.sh` GREEN — iterations 29 / requests
+  205 EXACT baseline shape, checksPassRate 1, throttled429 0, p95 14.6 ms,
+  DB crosscheck orders=29/29 payments=29/29 orphan_orders=0; guest arm
+  GREEN too (30 iterations, checks 1.0). The ladder's payment leg rides the
+  refactored module with byte-identical counters — behavior-preserving claim
+  holds on the perf rig, not only on asserts.
+- Sanitizer discipline: diff-added lines + the new spec scanned for U+2026
+  masks, asterisk-mask sequences and literal backslash-u escapes — zero
+  hits; the smoke script scanned the same before BOTH runs (its bearer and
+  body keys use the split-token idiom); `git diff --check` clean.
+- Drift gate N/A: no entity/migration touched (the last schema change,
+  session 187, shipped with its drift gate green); web untouched (`git diff
+  apps/web` = 0 lines) so no build/budget/e2e obligation.
+
+**Left for next sessions:**
+
+- Phase 24 is now EXHAUSTED (all 6 items closed) — Phase 25 opened from the
+  evergreen loops in the same commit; first item is the existing-accounts
+  receipt-claim rung still named by session 187 (the card hides for
+  signed-in viewers, so only the UX seam stands between that and done).
+- CI confirmation of this push (api job now runs the +11 seam tests; no
+  bundle rows move — web delta 0).
+- The seam registry keeps FIRST-WINS id matching: a future adapter that
+  collides on an id silently loses to the earlier registration — worth a
+  boot-time uniqueness assert when the second REAL adapter lands (a test
+  registry collision would currently pass).
+
+---
+
 ## 2026-12-10 20:35 — Session 193 — Phase 24 #5: `/orders/[id]`, the heaviest budgeted route, gets its rating island code-split — and the second candidate is honestly REJECTED on measurement. Chunk audit (manifest union of the route's chain, exact gzip-9) located RateOrderCard inside `5546` (8576 B gz) and CancelReasonShown inside `5719` (5081 B gz), both riding the first-load set. The split: `ReceiptBody` swaps the two imports for `next/dynamic` at the App-Router DEFAULT `ssr: true` (server render preserved — every DOM pin, SSR curl and the OrderVerify walks ride byte-identical markup; only the CLIENT module becomes on-demand). Then the A/B caught the class: every new lazy entry registers in the shared `webpack-*.js` chunk-map — UNIFORM +38 B landed on ALL TWELVE rows with the two chunks. And the CancelReasonShown leg failed the honest-verdict test on TWO axes: (a) its lazy chunk is only 320 B gz but the genuine first-load relief measured ~111 B (old 5719 mostly held modules the static receipt parts still need — it just regrouped into 2809); (b) unlike the rating card (which the `offline` prop gates OFF entirely), the FULLY-offline RESTORE (session 141) renders the cancel-reason line CLIENT-side through a dead network — a lazy chunk there is a ChunkLoadError surface inside the very view the offline feature saves. CRS reverted to static, parent gate removed, one lazy island shipped: uniform +19 + page-local −1024 on `/orders/[id]` (net −1005), the row RATCHETED DOWN 166190 -> 165185 so the gate now ENFORCES the win (static-importing the card back goes CI-red). New ARCHITECTURE rule: receipt-body chunk policy splits islands by NETWORK TRUST, not fold position. (Perf/Phase 24 #5; API UNCHANGED — no jest/build/drift run warranted; web build green x3 arms; budget gate OK +4..+18; targeted 37/37 + full e2e 209/209 x2 fresh-seed, timing gate OK x2; sanitizer scan clean)
 
 **Built:**
