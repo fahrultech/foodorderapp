@@ -1812,10 +1812,11 @@ Ops / Perf / UX evergreen loops)
   service<->core import cycle; bundle A/B: UNIFORM +13 all twelve + +219
   page-local `/orders/[id]`, all adopted, margins +4..+18 intact.)
 - [ ] Test: the CI E2E red pair — `zz-restaurant-eta` + `zz-tracking-polish`
-  failed identically on the last three master pushes (the 12-11 plan commit,
-  session 194's sha, and session 195's; flake-net: outside the seed-absolute
-  guard set, genuine-failure class, no re-seed retry), while both specs are
-  green in every local full-suite arm x2.
+  failed identically on three consecutive master pushes (the 12-11 plan
+  commit, session 194's sha, and session 195's first sha; flake-net: outside
+  the seed-absolute guard set, genuine-failure class, no re-seed retry),
+  while both specs are green in every local full-suite arm x2 — and BOTH
+  passed run 48721924381 outright. Runner-dependent flake, not gone.
   Root-cause the runner-specific window (boot-order timing? the specs ride
   live ETA/tracking polls whose seeds land differently on CI), or re-shape
   their assertions to window-free contracts. Do not "fix" by adding them to
