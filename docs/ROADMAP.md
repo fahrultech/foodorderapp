@@ -1811,7 +1811,7 @@ Ops / Perf / UX evergreen loops)
   gate RAN anyway: zero real drift + clean dist boot proving the
   service<->core import cycle; bundle A/B: UNIFORM +13 all twelve + +219
   page-local `/orders/[id]`, all adopted, margins +4..+18 intact.)
-- [ ] Test: the CI E2E red pair — `zz-restaurant-eta` + `zz-tracking-polish`
+- [x] Test: the CI E2E red pair — `zz-restaurant-eta` + `zz-tracking-polish`
   failed identically on three consecutive master pushes (the 12-11 plan
   commit, session 194's sha, and session 195's first sha; flake-net: outside
   the seed-absolute guard set, genuine-failure class, no re-seed retry),
@@ -1841,6 +1841,23 @@ Ops / Perf / UX evergreen loops)
   excerpt will name the class when the flake next lands. Full e2e 212/212
   green x2 fresh-seed via the LIVE modified runner, timing gate OK, pair
   standalone x3 fresh-seed 6/6.)
+  ✅ SAME-SESSION CLOSE via run 48781067712 — the new channel fired on
+  push 285 (E2E red again, other four jobs green) and the excerpts named
+  the mechanism outright: CI's fast status-ladders write sub-second
+  confirmed->completed pairs; `EXTRACT(...)::int` rounds them to ZERO-
+  second ETA samples; >=4 zeros median the 20-row window to 0; the
+  `median<=0 -> estimate` guard answers estimate WITH samples>=5 (11!) —
+  breaking the module's OWN documented "garbage excluded from count AND
+  median" rule. Runner speed silently decided eligibility; the slow dev
+  host never produced the poison rows. Fixed at the root (SQL eligibility
+  floor `completedAt >= confirmedAt + interval '1 second'` + ARCHITECTURE
+  + SQL pin) and at the producer (zz-restaurant-eta ladders paced +1.1s,
+  so the observed-flip keeps real teeth everywhere). jest 130/2085
+  delta-0; live smoke 12/12 incl. the exact 0.999/1.000s boundary,
+  inverted-pair guard, receipt observed|5|55, window count 23/median 90;
+  pair standalone x3 green; full suite 212/212 x2 more arms fresh-seed
+  (total 4) + timing gate OK. Tripwire stays: any future red self-reports
+  per-assert via the annotations.)
 - [x] Ops: seam registry boot guards — Phase 24 #6 left two named follow-ups:
   duplicate adapter ids SHADOW silently today (first match wins, session-194
   close note) — make `paymentGatewayProviders`/`selectPaymentGateway` fail
