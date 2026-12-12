@@ -1933,14 +1933,14 @@ Ops / Perf / UX evergreen loops)
 
 ## Phase 26 — Cancel-reason truth, backlog warning, budget slice 2 & portal hydration (opened 2026-12-12, Phase 25 exhausted; from the Product / Ops / Perf / UX evergreen loops)
 
-- [ ] Product: cancel-reason rollup — `cancelReasonCode`/`cancelReasonText`
+- [x] Product: cancel-reason rollup — `cancelReasonCode`/`cancelReasonText`
   ship PER ORDER (session 165 API + phase-21 customer-side display) but
   nobody can SEE patterns: aggregate cancelled orders by code over a window
   (OWNER rung scoped to the restaurant, ADMIN global), a compact card row
   on `/dashboard/analytics` + the `/admin` overview, ONE batched SQL
   aggregate (no N+1 — the eager-relation opt-out rule), typed swagger model
   + query-surface registry, honest empty (no cancels in window), EN/ID,
-  unit + live smoke + e2e.
+  unit + live smoke + e2e. (complete 2026-12-12, sessions 200 API + 201 web)
   - [x] API both rungs: shared DI-free `rollupCancelReasons` (ONE
     join-free GROUP BY over `cancelledAt >= now() - make_interval`,
     NULL-code honest bucket, count DESC then code ASC NULL-last-ties),
@@ -1952,9 +1952,17 @@ Ops / Perf / UX evergreen loops)
     entry; 132 suites / 2110 tests (+25), live smoke 44/44 on a fresh
     38-migration scratch DB incl. the query-logger ONE-statement +
     no-order_items proof (2026-12-12, session 200)
-  - [ ] Web: compact card row on `/dashboard/analytics` + the `/admin`
+  - [x] Web: compact card row on `/dashboard/analytics` + the `/admin`
         overview, EN/ID, e2e legs (bundle pre-fund A/B required —
-        message keys are never page-local)
+        message keys are never page-local) — shared static
+        `CancelRollupCard` (success-only renderer; loud per-page degrade
+        card), reusing the `CancelReason` vocabulary for code labels + 6
+        new Portal keys, honest empty from a successful zero-row read;
+        bundle IN-PATH A/B: UNIFORM +62 x12 rows + page-local +1,117
+        analytics/+1,119 admin adopted; e2e 215->216 green x2 fresh-seed
+        (admin payload cross-check, owner honest-empty + Seoul Street
+        bucket + restore leg, ID localized pins); API untouched
+        (2026-12-12, session 201)
 - [ ] Ops: `pending_backlog` alert rule — the stale-sweep cancels silently
   at `STALE_ORDER_MINUTES`, so an intake jam first surfaces as cancelled-
   order complaints: count `pending` orders older than an env floor set

@@ -768,18 +768,34 @@ down onto the baseline (session-159 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 157634 |
-| `/dashboard/analytics` | 141913 |
-| `/dashboard/kitchen` | 155940 |
-| `/driver` | 154950 |
-| `/admin` | 141284 |
-| `/` | 136439 |
-| `/restaurants/[id]` | 139513 |
-| `/cart` | 139978 |
-| `/checkout` | 143061 |
-| `/map` | 137680 |
-| `/orders/[id]` | 150759 |
-| `/orders/my` | 146525 |
+| `/dashboard` | 157696 |
+| `/dashboard/analytics` | 143030 |
+| `/dashboard/kitchen` | 156002 |
+| `/driver` | 155012 |
+| `/admin` | 142403 |
+| `/` | 136501 |
+| `/restaurants/[id]` | 139575 |
+| `/cart` | 140040 |
+| `/checkout` | 143123 |
+| `/map` | 137742 |
+| `/orders/[id]` | 150821 |
+| `/orders/my` | 146587 |
+
+Session-201 adoption (Phase 26 #1 web half — cancel-reason rollup cards):
+IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)
+measured a UNIFORM +62 B on all twelve rows PLUS page-local on top:
+`/dashboard/analytics` +1,117 total and `/admin` +1,119 total (the
+CancelRollupCard module folds into each page's own chunk; the admin leg
+measures +2 more — the two pages land the shared card in slightly
+different chunk groupings). The uniform leg is the session-132/172 class:
+six new Portal keys x two locales + the two lib/api client methods ride
+the shared chain; zero new Tailwind combos and zero new dynamic imports
+(the card is a plain static section, no second lazy entry — the
+session-193 chunk-map class does NOT apply). Adopted rows = prior budget +
+the exact measured per-row delta, keeping every local margin byte-intact
+(all twelve land in the established +4..+18 band against the new-tree
+build). A CI re-measure of a few bytes is one documented re-adopt cycle
+(session-190 protocol).
 
 Session-197 adoption (Phase 25 #3 deferred-hydration audit): `ReceiptBody`
 lazy-loads OrderLiveFeed (third lazy island; `ssr: true` default, the
