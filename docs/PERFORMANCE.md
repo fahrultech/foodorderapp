@@ -766,8 +766,18 @@ lineage is stable; those rows keep their headroom rather than being chased
 down onto the baseline (session-159 doctrine).
 
 <!-- BUNDLE-BASELINE-START -->
+<!-- PROBE (session 203, Phase 26 #3 slice 2): the five leading rows below
+carry DELIBERATE budget 1 to make the CI run RED on purpose — the failing
+`bundle-budget <route> measured=` check-run annotations are the anonymous
+CI-measurement channel (session-177 probe-and-adopt recipe); the follow-up
+commit adopts the exact numbers. -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
+| `/dashboard/menu` | 1 |
+| `/dashboard/reviews` | 1 |
+| `/account` | 1 |
+| `/addresses` | 1 |
+| `/favorites` | 1 |
 | `/dashboard` | 157696 |
 | `/dashboard/analytics` | 143030 |
 | `/dashboard/kitchen` | 156002 |
