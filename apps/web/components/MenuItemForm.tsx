@@ -16,6 +16,14 @@ import { useTranslations } from 'next-intl';
  * Availability is deliberately NOT an edit field — the API treats it as a
  * first-class route (PATCH /menu/items/:id/availability) and the list row
  * exposes the toggle; create mode offers a "start hidden" draft checkbox.
+ *
+ * Phase 25 #4 verdict (session 199): the busy-window FIELD locks stay
+ * NATIVELY disabled (KEEP) — the save payload is snapshotted at submit, so
+ * mid-flight edits could never reach the server and would silently vanish
+ * on success; an aria-disabled conversion would render that lie. Only the
+ * focus consequence of the freeze was indicted (Enter-in-field dropped
+ * focus to <body>, probe-measured): submit() now hands focus to the
+ * aria-disabled save button before the lock repaint.
  */
 interface FieldState {
   name: string;
@@ -72,6 +80,14 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const editing = item !== null;
   const formRef = useRef<HTMLFormElement>(null);
+  // Session 199 (Phase 25 #4 verdict): the busy-window focus hand-off target.
+  // The field locks stay NATIVELY disabled by measurement (see the submit()
+  // comment) — but that freeze, applied to the field the user was typing in
+  // when Enter fired the implicit submit, would dump focus to <body> (the
+  // session-168 signature, probe-proven on the old tree). Anchoring focus on
+  // the submit rung BEFORE the repaint keeps it inside the dialog: the
+  // button rides aria-disabled, so it holds focus across the whole window.
+  const saveRef = useRef<HTMLButtonElement>(null);
   // Phase 6 a11y — dialog focus choreography. The OPENER is captured during
   // render, before the DOM commit applies `autoFocus` (a mount effect would
   // see the name input as activeElement, not the button that opened us), and
@@ -136,6 +152,16 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
     }
 
     setBusy(true);
+    // Session 199 focus hand-off: Enter in a text field (implicit submit)
+    // leaves document.activeElement on THAT field; when the busy repaint
+    // natively disables it the browser drops focus to <body> — the exact
+    // session-168 killer, and probe-measured on the old tree. Move focus to
+    // the submit rung BEFORE setBusy's repaint lands: that button carries
+    // aria-disabled (never native), so it HOLDS focus for the whole window
+    // and the keyboard user stays anchored to the save action. This is a
+    // focus-anchor, not an unlock — the field freeze is left intact on
+    // purpose (see the KEEP verdict in ARCHITECTURE.md).
+    saveRef.current?.focus();
     const input: MenuItemInput = {
       name,
       priceCents,
@@ -386,7 +412,8 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
                     // uploadImage() guard already refuses re-entry (file
                     // missing / busy / uploading) so nothing can fire twice.
                     aria-disabled={!imageFile || busy || uploading || undefined}
-                    aria-busy={uploading}
+                    // Session 199: idle-absent form on this rung too.
+                    aria-busy={uploading || undefined}
                     className="rounded-lg bg-stone-800 px-3 py-2 text-xs font-bold text-white hover:bg-stone-900 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                   >
                     {uploading ? t('mfUploading') : t('mfUploadImage')}
@@ -436,9 +463,13 @@ export default function MenuItemForm({ item, categories, onSubmit, onUpload, onC
             {t('actionCancel')}
           </button>
           <button
+            ref={saveRef}
             type="submit"
             aria-disabled={busy || uploading || undefined}
-            aria-busy={busy || uploading}
+            // Session 199: `|| undefined` retires the attribute when idle —
+            // the app-wide absent-when-idle form (session-191 doctrine);
+            // the footer used to ship aria-busy="false" on the clean rung.
+            aria-busy={busy || uploading || undefined}
             className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-60"
           >
             {busy ? t('mfSaving') : editing ? t('mfSaveChanges') : t('mfAddDishSubmit')}

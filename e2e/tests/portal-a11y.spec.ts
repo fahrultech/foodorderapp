@@ -546,3 +546,175 @@ test('dish dialog: Save across a held PATCH keeps focus and stays open on reject
   await expect(dialog).toHaveCount(0);
   await expect(row.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
 });
+
+// ---------------------------------------------------------------------------
+// Session 199 — Phase 25 #4 VERDICT for the MenuItemForm busy-window FIELD
+// locks: KEEP native, measured not declared. A scratch probe on the old tree
+// indicted exactly one thing: Enter-in-field (implicit submit, the dialog's
+// own autoFocus target is the keyboard user's start) dropped mid-flight
+// focus to <body> when the lock repaint landed — the session-168 signature,
+// with the user stranded at body after a 400 release. The fix is a focus
+// HAND-OFF to the submit rung (session-184's aria-disabled button holds
+// focus across the window), NOT an unlock: converting the inputs would let
+// the user type into fields whose contents the in-flight request (payload
+// snapshotted at submit) will never carry, and success discards those edits
+// — the aria form renders a lie the native freeze honestly refuses. These
+// legs run RED against the stashed tree on the mid-flight focus + idle
+// aria-absence asserts (the old tree focused BODY and shipped
+// aria-busy="false" at idle). Held legs release 400s — nothing writes.
+// ---------------------------------------------------------------------------
+
+function patchCounter(page: Page, pathname: string): { n: number } {
+  const box = { n: 0 };
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH' && new URL(r.url()).pathname === pathname) box.n += 1;
+  });
+  return box;
+}
+
+test('dish dialog: Enter in a FIELD hands focus to the submit rung mid-window; the native field freeze is KEPT (held 400)', async ({
+  page,
+  request,
+}) => {
+  const fx = await warungFixture(request);
+  await signInUi(page, 'owner@foodorder.app', { goto: '/login?next=/dashboard/menu' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Menu manager' })).toBeVisible();
+  const switcher = page.locator('label:has-text("Restaurant") select');
+  await expect(switcher).toBeVisible({ timeout: 10_000 });
+  await switcher.selectOption({ label: 'Warung Nusantara' });
+  const row = page.getByTestId(`menu-row-${fx.menuItemId}`);
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+
+  const submit = dialog.locator('button[type="submit"]');
+  // Idle rung: NO aria attributes at all (the session-191 app-wide absent-
+  // when-idle form — this footer used to ship aria-busy="false" clean).
+  await expect(submit).not.toHaveAttribute('aria-disabled');
+  await expect(submit).not.toHaveAttribute('aria-busy');
+
+  const hold = holdRoute(page, (u) => u.pathname === `/api/menu/items/${fx.menuItemId}`);
+  const patches = patchCounter(page, `/api/menu/items/${fx.menuItemId}`);
+
+  // Implicit submission FROM the name field — the indicted path.
+  await dialog.locator('#mi-name').focus();
+  await page.keyboard.press('Enter');
+
+  // MID-FLIGHT: focus rides the submit rung (old tree: activeElement was
+  // BODY), and the fields stay NATIVELY disabled — the KEEP verdict as an
+  // executable pin, so a future "finish the sweep" conversion trips here.
+  await expect(submit).toHaveAttribute('aria-busy', 'true');
+  await expect(submit).toBeFocused();
+  await expect(dialog.locator('#mi-name')).toBeDisabled();
+  await expect(dialog.locator('#mi-price')).toBeDisabled();
+  await expect(dialog.locator('#mi-desc')).toBeDisabled();
+
+  // A re-Enter mid-flight reaches the handler (keyboard legs never hit
+  // Playwright's actionability gate, session-191 (a)) and the submit()
+  // guard refuses — still exactly one request.
+  await page.keyboard.press('Enter');
+  expect(patches.n, 'the in-flight guard must refuse the second Enter').toBe(1);
+
+  // The Tab trap shrinks to the aria-disabled BUTTON RUNGS mid-flight (the
+  // locked fields are not tab stops; in edit mode the trio is Upload image
+  // / Cancel / Save) — and the keyboard place never leaves the dialog:
+  // forward Tab wraps to the first rung, Shift+Tab wraps back to the last.
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Upload image' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(submit).toBeFocused();
+
+  // Release the rejection: dialog stays open, error shown, the SAME submit
+  // node still focused (old tree: stranded at body), fields re-enabled and
+  // the draft byte-intact — ready for an honest retry or edit.
+  hold.release(400, { error: { code: 'VALIDATION_FAILED', message: 's199-held-400' } });
+  await expect(dialog.getByText('s199-held-400')).toBeVisible();
+  await expect(submit).toBeFocused();
+  await expect(submit).not.toHaveAttribute('aria-busy');
+  await expect(dialog.locator('#mi-name')).toBeEnabled();
+  await expect(dialog.locator('#mi-name')).toHaveValue('Nasi Goreng Spesial');
+
+  // Idle Escape dismisses again (the busy Escape block was window-only),
+  // and the opener contract rides the unmount effect.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
+});
+
+test('dish dialog ID: the field-lock focus anchor is locale-free across the held PATCH', async ({
+  page,
+  request,
+}) => {
+  const fx = await warungFixture(request);
+  await signInUi(page, 'owner@foodorder.app', { goto: '/login?next=/dashboard/menu' });
+  await page
+    .context()
+    .addCookies([
+      { name: 'locale', value: 'id', url: process.env.E2E_WEB_URL || 'http://localhost:3000' },
+    ]);
+  await page.goto('/dashboard/menu');
+  // The switcher is the page's ONLY label-wrapped select (restaurant scope)
+  // — locale-free structural anchor.
+  const switcher = page.locator('label select');
+  await expect(switcher).toBeVisible({ timeout: 10_000 });
+  await switcher.selectOption({ label: 'Warung Nusantara' });
+  const row = page.getByTestId(`menu-row-${fx.menuItemId}`);
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await row.getByRole('button', { name: 'Ubah', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+
+  const submit = dialog.locator('button[type="submit"]');
+  const hold = holdRoute(page, (u) => u.pathname === `/api/menu/items/${fx.menuItemId}`);
+  await dialog.locator('#mi-name').focus();
+  await page.keyboard.press('Enter');
+  // Text anchoring is BANNED mid-flight (the label swaps to the localized
+  // busy copy) — the aria anchor is what survives, EN or ID.
+  await expect(submit).toHaveAttribute('aria-busy', 'true');
+  await expect(submit).toBeFocused();
+  await expect(dialog.locator('#mi-name')).toBeDisabled();
+  hold.release(400, { error: { code: 'VALIDATION_FAILED', message: 's199-id-held-400' } });
+  await expect(dialog.getByText('s199-id-held-400')).toBeVisible();
+  await expect(submit).toBeFocused();
+});
+
+test('dish dialog: Enter in a field completes the save and hands focus back to the opener (live 200, throwaway dish)', async ({
+  page,
+  request,
+}) => {
+  const ownerToken = await loginToken(request, 'owner@foodorder.app');
+  const fx = await warungFixture(request);
+  const created = await request.post(`${API}/restaurants/${fx.restaurantId}/menu`, {
+    headers: bearer(ownerToken),
+    data: { name: 'S199 Probe Dish', priceCents: 1200 },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const dishId = ((await created.json()) as { id: string }).id;
+  try {
+    await signInUi(page, 'owner@foodorder.app', { goto: '/login?next=/dashboard/menu' });
+    const switcher = page.locator('label:has-text("Restaurant") select');
+    await expect(switcher).toBeVisible({ timeout: 10_000 });
+    await switcher.selectOption({ label: 'Warung Nusantara' });
+    const row = page.getByTestId(`menu-row-${dishId}`);
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    // Type, then Enter IN THE FIELD — the success half of the indicted
+    // path (no hold): the real PATCH lands, the dialog unmounts.
+    await dialog.locator('#mi-name').fill('S199 Probe Dish v2');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    // Focus hands back to the OPENER (session-168 contract rides the
+    // unmount effect) and the refetched row shows the committed name.
+    await expect(row.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
+    await expect(row).toContainText('S199 Probe Dish v2');
+  } finally {
+    const del = await request.delete(`${API}/menu/items/${dishId}`, {
+      headers: bearer(ownerToken),
+    });
+    expect(del.status(), await del.text()).toBe(200);
+  }
+});
