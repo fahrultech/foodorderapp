@@ -85,7 +85,29 @@ jobs:
       - name: Unit tests
         run: |
           export DATABASE_URL="postgresql://${CI_DB_USER}@${CI_DB_HOST}:${CI_DB_PORT}/${CI_DB_NAME}"
-          npm test -- --ci
+          # Session 203 evidence channel (session-198 doctrine): job logs
+          # need repo admin (403 anonymously) but check-run annotations do
+          # not. On a red run, mirror the FAILING SUITES, the first failed
+          # test lines and the tallies into error annotations so a runner-
+          # only failure can be attributed without operator access.
+          set +e
+          # NO_COLOR so the FAIL/✕ greps below match plain text even if the
+          # runner environment forces color codes on.
+          env NO_COLOR=1 FORCE_COLOR=0 npm test -- --ci 2>&1 | tee /tmp/jest.log
+          ec=${PIPESTATUS[0]}
+          set -e
+          if [ "$ec" -ne 0 ]; then
+            grep -E '^FAIL ' /tmp/jest.log | head -10 | while IFS= read -r ln; do
+              echo "::error title=jest-red-suite::${ln}"
+            done
+            grep -E '●|✕|Exceeded timeout' /tmp/jest.log | grep -v 'Console' | head -14 | while IFS= read -r ln; do
+              echo "::error title=jest-red-test::${ln:0:200}"
+            done
+            grep -E '^(Tests|Test Suites):' /tmp/jest.log | while IFS= read -r ln; do
+              echo "::error title=jest-tally::${ln}"
+            done
+          fi
+          exit "$ec"
 
   web:
     name: Web — production build
