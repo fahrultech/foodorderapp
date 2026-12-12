@@ -1963,7 +1963,7 @@ Ops / Perf / UX evergreen loops)
         (admin payload cross-check, owner honest-empty + Seoul Street
         bucket + restore leg, ID localized pins); API untouched
         (2026-12-12, session 201)
-- [ ] Ops: `pending_backlog` alert rule — the stale-sweep cancels silently
+- [x] Ops: `pending_backlog` alert rule — the stale-sweep cancels silently
   at `STALE_ORDER_MINUTES`, so an intake jam first surfaces as cancelled-
   order complaints: count `pending` orders older than an env floor set
   BELOW the sweep horizon (early warning while rescue is still possible),
@@ -1971,6 +1971,19 @@ Ops / Perf / UX evergreen loops)
   (session 129's shape; the session-164 seven-site inventory for new
   knobs), riding fold + persisted verdicts + alert-scan exit codes; unit
   matrix + live smoke firing the rule ALONE (session-123 arms recipe).
+  (2026-12-12, session 202; landed as the TENTH rule — integrity_findings
+  took slot 9 in session 164. `countStalePending` = the sweep-twin predicate
+  (whole-table, no batch cap); knobs `ALERT_PENDING_AGE_MINUTES` (20,
+  positive-int policy, BELOW the 45min horizon by design) +
+  `ALERT_PENDING_BACKLOG_MAX` (3, STRICTLY-above, tightened-0 legal);
+  `PendingBacklogObserver` rides pull route + verdict tick + history
+  live-verdict (fold line honest not-evaluated), scan exit codes inherited
+  with zero script changes; jest 132/2110 -> 133/2125 (+1 suite/+15, the
+  one full-run red a proven-green contention timeout); live smoke 29/29
+  on a fresh 38-migration scratch DB incl. the strict-boundary at-ceiling
+  arm, ALONE-firing pin, both exclusion gates, the persisted-row fire and
+  the REAL alert-scan 1 -> drain -> 0 round trip; API-only — web renders
+  rule ids raw, zero bundle obligation.)
 - [ ] Perf: bundle-budget coverage slice 2 — session 177 budgeted the five
   portal surfaces, but `/dashboard/menu`, `/dashboard/reviews`, `/account`,
   `/addresses`, `/favorites`, `/login` and `/register` still ship chunks to

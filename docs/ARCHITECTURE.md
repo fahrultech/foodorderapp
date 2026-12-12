@@ -1062,7 +1062,7 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   serves it verbatim and the periodic fold line inherits it with zero
   extra wiring.
   On top of the snapshots sits the DI-free alert engine
-  `ops/alerts.ts` (session 86): nine rules — `error_budget` (5xx rate vs
+  `ops/alerts.ts` (session 86): ten rules — `error_budget` (5xx rate vs
   the 99.5% availability SLO, gated by a minimum sample), `p95_latency`
   (histogram estimate vs ceiling), `route_key_overflow` (cardinality-cap
   folding, a warning), `snapshot_stale` (session 109: fires while the
@@ -1121,21 +1121,35 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   ceiling silences that class. An UNREADABLE whole scan and the synchronous
   fold line report honest not-evaluated. Rides the ADMIN pull, every
   `alert_verdicts` tick row and the alert-scan exit-1 class with zero
-  script changes) — evaluated from
+  script changes) and `pending_backlog` (Phase 26 session 202: the
+  stale-sweep cancels abandoned `pending` orders SILENTLY at
+  `STALE_ORDER_MINUTES`, so an intake jam first surfaces as cancelled-order
+  complaints — after the machine gave up. The rule counts pending orders
+  older than `ALERT_PENDING_AGE_MINUTES` (default 20, deliberately BELOW the
+  45min sweep horizon so the page lands while the orders are still rescuable)
+  and fires STRICTLY above `ALERT_PENDING_BACKLOG_MAX` (default 3 — the
+  walk-away trickle is noise, a cluster is a jam). The count runs
+  `countStalePending`, the alert twin of the sweep's OWN candidate predicate,
+  through a caller-supplied `PendingBacklogObserver.input()` (rules 4/6/9
+  doctrine a fourth time; unreadable counts report honest not-evaluated).
+  WARNING severity: nothing has failed yet — but every order the sweep then
+  cancels is a customer the store could still have served) — evaluated from
   env-resolved thresholds (`ALERT_5XX_RATE_PCT_MAX` / `ALERT_P95_MS_MAX` /
   `ALERT_RATE_LIMIT_PCT_MAX` /
   `ALERT_MIN_REQUESTS` / `ALERT_SNAPSHOT_STALE_AFTER_SEC` /
   `ALERT_RESTOCK_BACKLOG_MAX` / `ALERT_EMAIL_MIN_ATTEMPTS` /
   `ALERT_EMAIL_FAILURE_PCT_MAX` / `ALERT_CACHE_EVICTIONS_MAX` /
-  `ALERT_INTEGRITY_MAX`,
+  `ALERT_INTEGRITY_MAX` / `ALERT_PENDING_AGE_MINUTES` /
+  `ALERT_PENDING_BACKLOG_MAX`,
   read once at boot; garbage falls back, never crash-boots). ONE engine,
   three consumers that can never disagree: ADMIN pull route
   `GET /admin/alerts` (full report; the staleness rule reads
   `MetricsPersistenceService.freshnessInput()` and the backlog rule reads
   `RestockBacklogObserver.input()` and — since session 164 — the
-  `IntegrityFindingsObserver.input()` (same caller-supplied-observation
+  `IntegrityFindingsObserver.input()` and — since Phase 26 — the
+  `PendingBacklogObserver.input()` (same caller-supplied-observation
   doctrine, DI-free engine) there — the synchronous
-  fold line has no DB handle and honestly reports ALL THREE DB-observation
+  fold line has no DB handle and honestly reports ALL FOUR DB-observation
   rules as not-evaluated, never as a false ok — while the snapshot-derived
   `email_delivery_failure` (session 134) and `cache_saturation` (session 139)
   rules DO evaluate on the fold line), the compact `{status, firing}`
