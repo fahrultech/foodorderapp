@@ -86,6 +86,17 @@ function buildApp(svcOverrides: Partial<Record<keyof OrdersService, jest.Mock>> 
       status: OrderStatus.CONFIRMED,
     })),
     assertStreamAccess: jest.fn(async () => ({ id: REST_ID })),
+    // Phase 26 #1: the rollup helper's arithmetic is unit-pinned in
+    // cancel-reason-rollup.spec.ts; this harness proves guards + pipe +
+    // passthrough over real HTTP.
+    cancelReasonsForRestaurant: jest.fn(async () => ({
+      windowDays: 30,
+      cancelledTotal: 2,
+      items: [
+        { code: 'out_of_stock', count: 1, lastCancelledAt: '2026-12-11T09:00:00.000Z' },
+        { code: null, count: 1, lastCancelledAt: '2026-12-10T08:00:00.000Z' },
+      ],
+    })),
     ...svcOverrides,
   } as unknown as OrdersService;
 
@@ -125,6 +136,7 @@ async function boot(svcOverrides?: Partial<Record<keyof OrdersService, jest.Mock
 type MockSvc = {
   findForRestaurant: jest.Mock;
   analyticsForRestaurant: jest.Mock;
+  cancelReasonsForRestaurant: jest.Mock;
   setStatusForRestaurant: jest.Mock;
   assertStreamAccess: jest.Mock;
 };
@@ -401,5 +413,96 @@ describe('PATCH /restaurants/:id/orders/:orderId/status — status move guards +
     const res = await httpReq(app, 'PATCH', `/api/restaurants/${REST_ID}/orders/${ORDER_ID}/status?status=confirmed`, { token: ownerToken });
     expect(res.status).toBe(HttpStatus.NOT_FOUND);
     expect(res.json.error.code).toBe('NOT_FOUND');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/restaurants/:id/orders/cancel-reasons — Phase 26 #1 owner rung
+// ---------------------------------------------------------------------------
+describe('GET /restaurants/:id/orders/cancel-reasons — owner rollup', () => {
+  let app: INestApplication;
+  let svc: MockSvc;
+  let ownerToken: string;
+  let adminToken: string;
+  let custToken: string;
+
+  beforeAll(async () => {
+    const result = await boot();
+    app = result.app;
+    svc = result.svc as unknown as MockSvc;
+    ownerToken = result.ownerToken;
+    adminToken = result.adminToken;
+    custToken = result.custToken;
+  });
+  afterAll(() => app.close());
+  beforeEach(() => svc.cancelReasonsForRestaurant.mockClear());
+
+  const BASE = `/api/restaurants/${REST_ID}/orders/cancel-reasons`;
+
+  it('OWNER receives the rollup; ownership + actor + parsed query reach the service', async () => {
+    const res = await httpReq(app, 'GET', `${BASE}?days=7`, { token: ownerToken });
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.json).toMatchObject({ windowDays: 30, cancelledTotal: 2 });
+    expect(res.json.items.map((i: any) => i.code)).toEqual(['out_of_stock', null]);
+    expect(svc.cancelReasonsForRestaurant).toHaveBeenCalledTimes(1);
+    const [id, actor, query] = svc.cancelReasonsForRestaurant.mock.calls[0];
+    expect(id).toBe(REST_ID);
+    expect(actor).toEqual({ sub: OWNER_ID, role: UserRole.OWNER });
+    expect(query).toEqual({ days: 7 });
+  });
+
+  it('ADMIN bypasses the OWNER role guard (admins see every restaurant)', async () => {
+    const res = await httpReq(app, 'GET', BASE, { token: adminToken });
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(svc.cancelReasonsForRestaurant.mock.calls[0][1]).toEqual({
+      sub: ADMIN_ID,
+      role: UserRole.ADMIN,
+    });
+  });
+
+  it('rejects anonymous and customer callers before the service', async () => {
+    expect((await httpReq(app, 'GET', BASE)).status).toBe(HttpStatus.UNAUTHORIZED);
+    expect(
+      (await httpReq(app, 'GET', BASE, { token: custToken })).status,
+    ).toBe(HttpStatus.FORBIDDEN);
+    expect(svc.cancelReasonsForRestaurant).not.toHaveBeenCalled();
+  });
+
+  it('malformed restaurant id answers a pipe 400 before the service', async () => {
+    const res = await httpReq(app, 'GET', '/api/restaurants/not-a-uuid/orders/cancel-reasons', {
+      token: ownerToken,
+    });
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.json.error.code).toBe('BAD_REQUEST');
+    expect(svc.cancelReasonsForRestaurant).not.toHaveBeenCalled();
+  });
+
+  it('wire-validates days: junk/fraction/out-of-range 400; blank AND 0 mean default', async () => {
+    for (const bad of ['abc', '2.5', '999', '-3']) {
+      const res = await httpReq(app, 'GET', `${BASE}?days=${bad}`, { token: ownerToken });
+      expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+      expect(res.json.error.code).toBe('BAD_REQUEST');
+    }
+    expect(svc.cancelReasonsForRestaurant).not.toHaveBeenCalled();
+    for (const unset of ['', '0']) {
+      const res = await httpReq(app, 'GET', `${BASE}?days=${unset}`, { token: ownerToken });
+      expect(res.status).toBe(HttpStatus.OK);
+      expect(svc.cancelReasonsForRestaurant.mock.calls.at(-1)![2]).toEqual({});
+    }
+  });
+
+  it('service NotFound/Forbidden surface through the standard envelope', async () => {
+    svc.cancelReasonsForRestaurant.mockRejectedValueOnce(
+      new AppException(404, 'NOT_FOUND', 'Restaurant not found'),
+    );
+    const gone = await httpReq(app, 'GET', BASE, { token: ownerToken });
+    expect(gone.status).toBe(HttpStatus.NOT_FOUND);
+    expect(gone.json.error.code).toBe('NOT_FOUND');
+    svc.cancelReasonsForRestaurant.mockRejectedValueOnce(
+      new AppException(403, 'FORBIDDEN', 'You do not own this restaurant'),
+    );
+    const foreign = await httpReq(app, 'GET', BASE, { token: ownerToken });
+    expect(foreign.status).toBe(HttpStatus.FORBIDDEN);
+    expect(foreign.json.error.code).toBe('FORBIDDEN');
   });
 });

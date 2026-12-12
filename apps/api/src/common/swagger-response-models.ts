@@ -1033,6 +1033,62 @@ export class OwnerAnalyticsResponse {
 }
 
 /**
+ * Cancel-reason rollup (roadmap Phase 26 #1) — shared shape behind the
+ * owner rung GET /restaurants/:id/orders/cancel-reasons and the ADMIN rung
+ * GET /admin/cancel-reasons. ONE batched GROUP BY; the NULL-code bucket is
+ * the honest "no reason recorded" class and always sorts last.
+ * Item class is defined BEFORE its consumer: the type thunk resolves at
+ * decoration time (session 119 ReferenceError class).
+ */
+export class CancelReasonRollupItemResponse {
+  @ApiProperty({
+    enum: OrderCancelReason,
+    enumName: 'OrderCancelReason',
+    nullable: true,
+    description:
+      'Controlled cancel-reason code (the same vocabulary the cancel writes record). NULL = cancelled without a recorded reason (bare cancel or pre-feature row).',
+  })
+  code: OrderCancelReason | null;
+
+  @ApiProperty({ type: 'integer', minimum: 1, description: 'Cancelled orders with this code inside the window.' })
+  count: number;
+
+  @ApiProperty({
+    type: 'string',
+    format: 'date-time',
+    nullable: true,
+    description:
+      'Newest cancel of this code inside the window. Non-null on live reads (the window predicate itself excludes rows with no cancel timestamp); nullable in the type because the rollup helper never fabricates an instant it did not receive.',
+  })
+  lastCancelledAt: string | null;
+}
+
+export class CancelReasonRollupResponse {
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    maximum: 365,
+    description: 'The RESOLVED rollback window in days (what the server actually applied).',
+  })
+  windowDays: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description:
+      'Cancelled orders in the window. Equals the SUM of items[].count — the NULL-code bucket is included, so nothing hides.',
+  })
+  cancelledTotal: number;
+
+  @ApiProperty({
+    type: () => [CancelReasonRollupItemResponse],
+    description:
+      'Codes ordered by count DESC, then code ASC (the unknown NULL bucket last among ties). Empty array when nothing was cancelled inside the window (honest empty).',
+  })
+  items: CancelReasonRollupItemResponse[];
+}
+
+/**
  * Driver daily summary (GET /driver/summary) — TODAY's server-local window,
  * scoped strictly to the JWT subject. Money stays integer cents (owner-digest
  * rules: COMPLETED only, SUM(totalCents)).

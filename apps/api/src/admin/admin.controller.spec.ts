@@ -27,6 +27,17 @@ import { INTEGRITY_INVARIANTS, runIntegrityAudit } from '../ops/integrity';
 
 const JWT_TEST = 'admin-controller-http-test-key';
 
+// Phase 26 #1: canned platform cancel-reason rollup for the route legs.
+const CANCEL_ROLLUP_FIXTURE = {
+  windowDays: 30,
+  cancelledTotal: 4,
+  items: [
+    { code: 'out_of_stock', count: 2, lastCancelledAt: '2026-12-11T09:00:00.000Z' },
+    { code: 'customer_request', count: 1, lastCancelledAt: '2026-12-10T12:00:00.000Z' },
+    { code: 'stale_timeout', count: 1, lastCancelledAt: '2026-12-09T12:00:00.000Z' },
+  ],
+};
+
 // Registry boot anchor for the durability fixtures (session 89).
 const BOOT_ISO = '2026-11-12T02:00:00.000Z';
 const BOOT_MS = Date.parse(BOOT_ISO);
@@ -77,6 +88,10 @@ describe('AdminController HTTP', () => {
   const alerts = jest.fn();
   // Phase 20 (session 163): GET /admin/integrity supplier fake.
   const audit = jest.fn();
+  // Phase 26 #1: GET /admin/cancel-reasons supplier fake (the rollup
+  // arithmetic is unit-pinned in orders/cancel-reason-rollup.spec.ts;
+  // this harness proves guards + pipe validation + passthrough).
+  const cancelReasonRollup = jest.fn();
   // Fake snapshot STORE — the real MetricsPersistenceService runs over it,
   // so the route's durability/window fields are the PRODUCTION arithmetic.
   const repo = {
@@ -99,7 +114,7 @@ describe('AdminController HTTP', () => {
       imports: [JwtModule.register({ secret: JWT_TEST })],
       controllers: [AdminController],
       providers: [
-        { provide: AdminService, useValue: { overview } },
+        { provide: AdminService, useValue: { overview, cancelReasonRollup } },
         { provide: IntegrityService, useValue: { audit } },
         {
           provide: RequestMetricsService,
@@ -152,6 +167,10 @@ describe('AdminController HTTP', () => {
     // Default: EMPTY verdict series (no persisted rows) — history tests
     // override per case.
     verdictRepo.find.mockResolvedValue([]);
+    // Phase 26 #1 default: a shaped rollup so passthrough legs assert on
+    // production response bytes (the helper's own arithmetic is unit-pinned
+    // in orders/cancel-reason-rollup.spec.ts).
+    cancelReasonRollup.mockResolvedValue(CANCEL_ROLLUP_FIXTURE);
   });
 
   const token = (role: UserRole) =>
@@ -802,5 +821,49 @@ describe('AdminController HTTP', () => {
     expect(broken.status).toBe('broken');
     expect(Object.keys(broken).sort()).toEqual(Object.keys(INTEGRITY_FIXTURE).sort());
     expect(INTEGRITY_FIXTURE.status).toBe('violations');
+  });
+
+  // --- GET /admin/cancel-reasons (Phase 26 #1: platform rollup rung) ---
+
+  it('rejects anonymous + non-admin callers of /admin/cancel-reasons before the service', async () => {
+    const anon = await get(undefined, '/api/admin/cancel-reasons');
+    expect(anon.status).toBe(401);
+    expect(anon.body.error.code).toBe('UNAUTHORIZED');
+    const owner = await get(`Bearer ${token(UserRole.OWNER)}`, '/api/admin/cancel-reasons');
+    expect(owner.status).toBe(403);
+    expect(owner.body.error.code).toBe('FORBIDDEN');
+    const customer = await get(`Bearer ${token(UserRole.CUSTOMER)}`, '/api/admin/cancel-reasons');
+    expect(customer.status).toBe(403);
+    expect(cancelReasonRollup).not.toHaveBeenCalled();
+  });
+
+  it('answers the rollup to ADMIN and forwards the parsed DTO days', async () => {
+    const res = await get(`Bearer ${token(UserRole.ADMIN)}`, '/api/admin/cancel-reasons?days=7');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(CANCEL_ROLLUP_FIXTURE);
+    expect(cancelReasonRollup).toHaveBeenCalledTimes(1);
+    expect(cancelReasonRollup.mock.calls[0][0]).toEqual({ days: 7 });
+  });
+
+  it('blank or absent days forwards an ABSENT key (the service resolver owns the default)', async () => {
+    const res = await get(`Bearer ${token(UserRole.ADMIN)}`, '/api/admin/cancel-reasons');
+    expect(res.status).toBe(200);
+    expect(cancelReasonRollup.mock.calls[0][0]).toEqual({});
+    const blank = await get(`Bearer ${token(UserRole.ADMIN)}`, '/api/admin/cancel-reasons?days=');
+    expect(blank.status).toBe(200);
+    expect(cancelReasonRollup.mock.calls[1][0]).toEqual({});
+    // Explicit 0 (both wire shapes) collapses to the same unset key.
+    const zero = await get(`Bearer ${token(UserRole.ADMIN)}`, '/api/admin/cancel-reasons?days=0');
+    expect(zero.status).toBe(200);
+    expect(cancelReasonRollup.mock.calls[2][0]).toEqual({});
+  });
+
+  it('rejects junk, fractional and out-of-range days with a pipe 400 before the service', async () => {
+    for (const bad of ['abc', '2.5', '999', '-3', '1e9']) {
+      const res = await get(`Bearer ${token(UserRole.ADMIN)}`, `/api/admin/cancel-reasons?days=${bad}`);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('BAD_REQUEST');
+    }
+    expect(cancelReasonRollup).not.toHaveBeenCalled();
   });
 });

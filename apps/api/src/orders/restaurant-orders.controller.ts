@@ -20,6 +20,7 @@ import {
 } from '@nestjs/swagger';
 import {
   ApiError,
+  CancelReasonRollupResponse,
   OrderResponse,
   OwnerAnalyticsResponse,
   OwnerInboxResponse,
@@ -33,6 +34,7 @@ import {
 import { ListMyOrdersDto } from './dto/list-my-orders.dto';
 import { SetOrderStatusDto } from './dto/set-order-status.dto';
 import { CancelReasonDto } from './dto/cancel-reason.dto';
+import { CancelReasonWindowDto } from './dto/cancel-reason-window.dto';
 import { AssignDriverDto } from './dto/assign-driver.dto';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { SseJwtAuthGuard } from '../common/sse-jwt-auth.guard';
@@ -78,6 +80,33 @@ export class RestaurantOrdersController {
     @CurrentUser() user: any,
   ) {
     return this.service.analyticsForRestaurant(id, { sub: user.sub, role: user.role });
+  }
+
+  @Get('cancel-reasons')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.OWNER)
+  @ApiBearerAuth()
+  @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
+  @ApiOperation({
+    summary: 'Owner cancel-reason rollup: cancelled orders grouped by reason code',
+    description:
+      'OWNER required (admins bypass). ONE batched GROUP BY over this restaurant\'s CANCELLED orders whose cancelledAt falls inside the window (default 30 days, 1..365). NULL code = a cancel with no recorded reason, kept as its own honest bucket; items order by count DESC, code ASC (NULL last among ties). Rows without cancelledAt can never be windowed and are excluded.',
+  })
+  @ApiOkResponse({ type: CancelReasonRollupResponse })
+  @ApiError(400, 'Malformed (non-UUID) restaurant id, or days not an integer in 1..365.')
+  @ApiError(401, 'Missing/invalid/expired access token.')
+  @ApiError(403, 'Valid token but role is not OWNER, or the restaurant belongs to another owner (admins bypass).')
+  @ApiError(404, 'Unknown restaurant id.')
+  cancelReasons(
+    @UuidParam('id') id: string,
+    @CurrentUser() user: any,
+    @Query() query: CancelReasonWindowDto,
+  ) {
+    return this.service.cancelReasonsForRestaurant(
+      id,
+      { sub: user.sub, role: user.role },
+      query,
+    );
   }
 
   @Get()

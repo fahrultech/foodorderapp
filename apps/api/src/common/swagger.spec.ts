@@ -233,6 +233,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/orders/{id}/status', 'patch'],
       ['/restaurants/{id}/orders', 'get'],
       ['/restaurants/{id}/orders/analytics', 'get'],
+      ['/restaurants/{id}/orders/cancel-reasons', 'get'],
       ['/restaurants/{id}/orders/{orderId}/status', 'patch'],
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch'],
       ['/restaurants/{id}/orders/stream', 'get'],
@@ -260,6 +261,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/metrics/trend', 'get'],
       ['/admin/alerts', 'get'],
       ['/admin/alerts/history', 'get'],
+      ['/admin/cancel-reasons', 'get'],
       ['/admin/integrity', 'get'],
       ['/admin/promos', 'get'],
       ['/admin/promos', 'post'],
@@ -298,6 +300,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/orders/{id}/claim', 'post'],
       ['/restaurants/{id}/orders', 'get'],
       ['/restaurants/{id}/orders/analytics', 'get'],
+      ['/restaurants/{id}/orders/cancel-reasons', 'get'],
       ['/restaurants/{id}/orders/stream', 'get'],
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch'],
       ['/driver/orders', 'get'],
@@ -320,6 +323,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/metrics/trend', 'get'],
       ['/admin/alerts', 'get'],
       ['/admin/alerts/history', 'get'],
+      ['/admin/cancel-reasons', 'get'],
       ['/admin/integrity', 'get'],
       ['/admin/promos', 'get'],
       ['/admin/promos', 'post'],
@@ -475,6 +479,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/orders/{id}/status', 'patch', 200, 'ref:OrderResponse'],
       ['/restaurants/{id}/orders', 'get', 200, 'ref:OwnerInboxResponse'],
       ['/restaurants/{id}/orders/analytics', 'get', 200, 'ref:OwnerAnalyticsResponse'],
+      ['/restaurants/{id}/orders/cancel-reasons', 'get', 200, 'ref:CancelReasonRollupResponse'],
       ['/restaurants/{id}/orders/{orderId}/status', 'patch', 200, 'ref:OrderResponse'],
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch', 200, 'ref:OrderResponse'],
       ['/restaurants/{id}/orders/stream', 'get', 200, 'sse'],
@@ -502,6 +507,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/metrics/trend', 'get', 200, 'ref:AdminMetricsTrendResponse'],
       ['/admin/alerts', 'get', 200, 'ref:AdminAlertsReportResponse'],
       ['/admin/alerts/history', 'get', 200, 'ref:AdminAlertsHistoryResponse'],
+      ['/admin/cancel-reasons', 'get', 200, 'ref:CancelReasonRollupResponse'],
       ['/admin/integrity', 'get', 200, 'ref:AdminIntegrityReportResponse'],
       ['/admin/promos', 'get', 200, 'ref:AdminPromoListResponse'],
       ['/admin/promos', 'post', 201, 'ref:AdminPromoResponse'],
@@ -509,7 +515,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}/usages', 'get', 200, 'ref:PromoUsageListResponse'],
       ['/search', 'get', 200, 'ref:SearchResultsResponse'],
     ];
-    expect(SUCCESS.length).toBe(88);
+    expect(SUCCESS.length).toBe(90);
     for (const [path, method, code, kind] of SUCCESS) {
       const res = doc.paths[P(path)]?.[method]?.responses?.[String(code)];
       if (!res) throw new Error(`${method} ${path}: no ${code} response documented`);
@@ -582,6 +588,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/orders/{id}/status', 'patch', [400, 401, 403, 404]],
       ['/restaurants/{id}/orders', 'get', [400, 401, 403, 404]],
       ['/restaurants/{id}/orders/analytics', 'get', [400, 401, 403, 404]],
+      ['/restaurants/{id}/orders/cancel-reasons', 'get', [400, 401, 403, 404]],
       ['/restaurants/{id}/orders/{orderId}/status', 'patch', [400, 401, 403, 404]],
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch', [400, 401, 403, 404]],
       ['/restaurants/{id}/orders/stream', 'get', [400, 401, 403, 404]],
@@ -608,6 +615,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/metrics/trend', 'get', [401, 403]],
       ['/admin/alerts', 'get', [401, 403]],
       ['/admin/alerts/history', 'get', [400, 401, 403]],
+      ['/admin/cancel-reasons', 'get', [400, 401, 403]],
       ['/admin/integrity', 'get', [401, 403]],
       ['/admin/promos', 'get', [401, 403]],
       ['/admin/promos', 'post', [400, 401, 403, 409]],
@@ -767,6 +775,46 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       maximum: 23,
     });
     expect(props('OwnerAnalyticsHourResponse').completedOrderCount.type).toBe('integer');
+    // Cancel-reason rollup (Phase 26 #1): the shared rollup model both
+    // rungs document, with the honest NULL bucket.
+    expect(required('CancelReasonRollupResponse').sort()).toEqual(
+      ['cancelledTotal', 'items', 'windowDays'].sort(),
+    );
+    expect(props('CancelReasonRollupResponse').windowDays).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+      maximum: 365,
+    });
+    expect(props('CancelReasonRollupResponse').cancelledTotal.type).toBe('integer');
+    expect(props('CancelReasonRollupResponse').items).toMatchObject({
+      type: 'array',
+      items: { $ref: '#/components/schemas/CancelReasonRollupItemResponse' },
+    });
+    expect(props('CancelReasonRollupItemResponse').code.nullable).toBe(true);
+    // enum + enumName emits the allOf $ref shape (session 119 note): the
+    // component is the SAME OrderCancelReason the write DTOs and the DB
+    // CHECK share — pin the full domain explicitly against this model too.
+    expect(refOf(props('CancelReasonRollupItemResponse').code)).toBe(
+      '#/components/schemas/OrderCancelReason',
+    );
+    expect([...(schemas['OrderCancelReason'] as any).enum]).toEqual([
+      'customer_request',
+      'out_of_stock',
+      'restaurant_closed',
+      'payment_failed',
+      'delivery_issue',
+      'suspected_fraud',
+      'stale_timeout',
+      'other',
+    ]);
+    expect(props('CancelReasonRollupItemResponse').count).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+    });
+    expect(props('CancelReasonRollupItemResponse').lastCancelledAt).toMatchObject({
+      type: 'string',
+      format: 'date-time',
+    });
     // enum + isArray emits an INLINE enum array (values, not a $ref — fine
     // as long as they match the shared OrderStatus component exactly):
     expect(props('NextStatusesResponse').next.type).toBe('array');

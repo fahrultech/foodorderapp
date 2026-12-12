@@ -236,6 +236,40 @@ const REGISTRY: Record<string, RegistryEntry> = {
       { kind: 'dto-validated', file: 'orders/dto/list-my-orders.dto.ts', className: 'ListMyOrdersDto' },
     ],
   },
+  // Cancel-reason rollup (Phase 26 #1): DTO owns the loud 400, the shared
+  // DI-free helper owns the closed-range clamp for direct callers and the
+  // join-free QB aggregate (the eager-items rule can never be violated by
+  // a QueryBuilder, so the file shape itself is the evidence).
+  'RestaurantOrdersController.cancelReasons': {
+    params: [{ literal: null, dto: 'CancelReasonWindowDto' }],
+    disposition: 'CancelReasonWindowDto completeness + shared closed-range resolver, ONE join-free GROUP BY',
+    checks: [
+      { kind: 'dto-validated', file: 'orders/dto/cancel-reason-window.dto.ts', className: 'CancelReasonWindowDto' },
+      {
+        kind: 'count',
+        file: 'orders/cancel-reason-rollup.ts',
+        regex: 'clampToIntRange\\(\\s*blankToUndefined\\(raw\\),\\s*MIN_CANCEL_ROLLUP_DAYS,\\s*MAX_CANCEL_ROLLUP_DAYS,\\s*DEFAULT_CANCEL_ROLLUP_DAYS,?\\s*\\)',
+        times: 1,
+        why: 'days lands on a closed int range before any query (direct callers too)',
+      },
+      {
+        kind: 'must',
+        file: 'orders/cancel-reason-rollup.ts',
+        regexes: [
+          ['createQueryBuilder\\(', 'aggregate runs through a QB — never rides the eager items join'],
+          ['getRawMany', 'raw aggregate rows, no entity hydration'],
+          ['groupBy\\(', 'one batched GROUP BY, no N+1'],
+        ],
+      },
+      {
+        kind: 'forbid',
+        file: 'orders/cancel-reason-rollup.ts',
+        regexes: [
+          ['\\.find\\(|\\.count\\(|loadEagerRelations', 'no per-row reads hide behind the rollup'],
+        ],
+      },
+    ],
+  },
   'DriverOrdersController.list': {
     params: [{ literal: null, dto: 'ListMyOrdersDto' }],
     disposition: 'same ListMyOrdersDto + orders.service clamp (findForDriver)',
@@ -453,6 +487,24 @@ const REGISTRY: Record<string, RegistryEntry> = {
         kind: 'must',
         file: 'common/metrics/alert-verdicts.service.ts',
         regexes: [['blankToUndefined\\(query\\.windowSec\\)', 'empty wire means DEFAULT, never 0']],
+      },
+    ],
+  },
+
+  // ADMIN platform cancel-reason rollup (Phase 26 #1) — same DTO and the
+  // same shared DI-free resolver as the owner rung, so one clamp site
+  // serves both routes (the count check above proves no second copy).
+  'AdminController.cancelReasons': {
+    params: [{ literal: null, dto: 'CancelReasonWindowDto' }],
+    disposition: 'CancelReasonWindowDto completeness + shared closed-range resolver (rollupCancelReasons, unscoped)',
+    checks: [
+      { kind: 'dto-validated', file: 'orders/dto/cancel-reason-window.dto.ts', className: 'CancelReasonWindowDto' },
+      {
+        kind: 'must',
+        file: 'admin/admin.service.ts',
+        regexes: [
+          ['rollupCancelReasons\\(this\\.orders,\\s*\\{\\s*days:\\s*resolveCancelRollupDays\\(query\\.days\\),?\\s*\\}\\)', 'platform rung reuses the shared aggregate with no restaurant scope'],
+        ],
       },
     ],
   },

@@ -1,5 +1,11 @@
 import { randomInt } from 'node:crypto';
 import {
+  CancelReasonRollup,
+  resolveCancelRollupDays,
+  rollupCancelReasons,
+} from './cancel-reason-rollup';
+import { CancelReasonWindowDto } from './dto/cancel-reason-window.dto';
+import {
   BadRequestException,
   ForbiddenException,
   HttpStatus,
@@ -1135,6 +1141,25 @@ export class OrdersService {
       peakHourUtc,
       hourly,
     };
+  }
+
+  /**
+   * Cancel-reason rollup for the owner rung (Phase 26 #1): same ownership
+   * gate as the inbox/analytics pair (unknown -> 404, foreign -> 403,
+   * admins bypass), then ONE batched GROUP BY behind the whole response.
+   * The window is resolved through the shared DI-free resolver, so the
+   * route and any direct caller can never diverge on clamping.
+   */
+  async cancelReasonsForRestaurant(
+    restaurantId: string,
+    actor: { sub: string; role: UserRole },
+    query: CancelReasonWindowDto = {},
+  ): Promise<CancelReasonRollup> {
+    await this.getOwnedRestaurant(restaurantId, actor);
+    return rollupCancelReasons(this.orders, {
+      days: resolveCancelRollupDays(query.days),
+      restaurantId,
+    });
   }
 
   /**

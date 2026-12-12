@@ -2,6 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Order, OrderStatus } from '../orders/order.entity';
+import {
+  CancelReasonRollup,
+  resolveCancelRollupDays,
+  rollupCancelReasons,
+} from '../orders/cancel-reason-rollup';
+import { CancelReasonWindowDto } from '../orders/dto/cancel-reason-window.dto';
 import { Restaurant } from '../restaurants/restaurant.entity';
 import { User, UserRole } from '../users/user.entity';
 import { toSafeUser } from '../common/safe-user';
@@ -120,6 +126,17 @@ export class AdminService {
         cancelReasonText: order.cancelReasonText ?? null,
       })),
     };
+  }
+
+  /**
+   * Platform-wide cancel-reason rollup (Phase 26 #1, ADMIN rung): the
+   * shared DI-free batched GROUP BY over ALL restaurants, window resolved
+   * through the same closed-range resolver the owner rung uses.
+   */
+  async cancelReasonRollup(query: CancelReasonWindowDto = {}): Promise<CancelReasonRollup> {
+    return rollupCancelReasons(this.orders, {
+      days: resolveCancelRollupDays(query.days),
+    });
   }
 
   /**

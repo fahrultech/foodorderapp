@@ -14,6 +14,8 @@ import { AdminMetricsSnapshotResponse, AdminMetricsTrendResponse } from './admin
 import { AdminAlertsReportResponse, AdminAlertsHistoryResponse } from './admin-alerts.response';
 import { AlertsHistoryQueryDto } from './dto/alerts-history-query.dto';
 import { AdminOverviewResponse } from './admin.response';
+import { CancelReasonRollupResponse } from '../common/swagger-response-models';
+import { CancelReasonWindowDto } from '../orders/dto/cancel-reason-window.dto';
 import { AdminIntegrityReportResponse } from './admin-integrity.response';
 import { AdminService } from './admin.service';
 import { IntegrityService } from './integrity.service';
@@ -103,6 +105,23 @@ export class AdminController {
   @ApiError(403, 'Valid token but role is not ADMIN.')
   async metricsTrend() {
     return this.persistence.p95TrendView(this.metrics.alertThresholds.p95MsMax);
+  }
+
+  @Get('cancel-reasons')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Platform cancel-reason rollup (windowed)',
+    description:
+      'Phase 26 #1: ONE batched GROUP BY over ALL CANCELLED orders whose cancelledAt falls inside the window (default 30 days, 1..365), across every restaurant. The same shape and ordering contract as the owner rung GET /restaurants/:id/orders/cancel-reasons; NULL code = no reason recorded, kept as its own honest bucket. Read-only. ADMIN only.',
+  })
+  @ApiOkResponse({ type: CancelReasonRollupResponse })
+  @ApiError(400, 'days not an integer in 1..365.')
+  @ApiError(401, 'Missing/invalid/expired access token.')
+  @ApiError(403, 'Valid token but role is not ADMIN.')
+  async cancelReasons(@Query() query: CancelReasonWindowDto) {
+    return this.service.cancelReasonRollup(query);
   }
 
   @Get('alerts')
