@@ -1941,6 +1941,20 @@ Ops / Perf / UX evergreen loops)
   aggregate (no N+1 — the eager-relation opt-out rule), typed swagger model
   + query-surface registry, honest empty (no cancels in window), EN/ID,
   unit + live smoke + e2e.
+  - [x] API both rungs: shared DI-free `rollupCancelReasons` (ONE
+    join-free GROUP BY over `cancelledAt >= now() - make_interval`,
+    NULL-code honest bucket, count DESC then code ASC NULL-last-ties),
+    `GET /restaurants/:id/orders/cancel-reasons` (OWNER, admin bypass,
+    shared ownership gate) + `GET /admin/cancel-reasons` (ADMIN),
+    `CancelReasonWindowDto` closed range 1..365 default 30, typed
+    `CancelReasonRollupResponse` registered in all four swagger lists +
+    component pins, both sites in the query-surface registry, uuid-sweep
+    entry; 132 suites / 2110 tests (+25), live smoke 44/44 on a fresh
+    38-migration scratch DB incl. the query-logger ONE-statement +
+    no-order_items proof (2026-12-12, session 200)
+  - [ ] Web: compact card row on `/dashboard/analytics` + the `/admin`
+        overview, EN/ID, e2e legs (bundle pre-fund A/B required —
+        message keys are never page-local)
 - [ ] Ops: `pending_backlog` alert rule — the stale-sweep cancels silently
   at `STALE_ORDER_MINUTES`, so an intake jam first surfaces as cancelled-
   order complaints: count `pending` orders older than an env floor set
