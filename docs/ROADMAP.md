@@ -1984,13 +1984,25 @@ Ops / Perf / UX evergreen loops)
   arm, ALONE-firing pin, both exclusion gates, the persisted-row fire and
   the REAL alert-scan 1 -> drain -> 0 round trip; API-only — web renders
   rule ids raw, zero bundle obligation.)
-- [ ] Perf: bundle-budget coverage slice 2 — session 177 budgeted the five
+- [x] Perf: bundle-budget coverage slice 2 — session 177 budgeted the five
   portal surfaces, but `/dashboard/menu`, `/dashboard/reviews`, `/account`,
   `/addresses`, `/favorites`, `/login` and `/register` still ship chunks to
   no watchdog. Repeat the probe-and-adopt recipe: deliberate-budget-1 CI
   probe as the live enforcement proof, read the `bundle-budget <route>
   measured=` check-run annotations anonymously (rows you need measured
   FIRST — the annotation list caps near ~10), adopt exact CI numbers.
+  (2026-12-12, session 203; landed as TWO probe cycles — run 48971926691
+  measured the five dashboard/account rows, run 48973600219 measured
+  `/login`+`/register` AND re-confirmed the five adoptions at +0..+2.
+  Band-top adoption vs a CI-clean local build: menu 143,882 / reviews
+  141,769 / account 140,428 / addresses 140,473 / favorites 139,703 /
+  login 138,884 / register 139,570. Both red runs failed EXACTLY the
+  probe rows = enforcement proof; final local gate 19/19 within budget,
+  selftests green, zero app source touched. Bonus: the api job now mirrors
+  a red jest run's first failing blocks + FAIL lines + tallies into
+  anonymous check-run annotations — the channel that named the
+  pre-existing 3-run CI red as receipt-statement-budget.http.spec,
+  attribution carried to the next session.)
 - [ ] UX: portal socket-stack hydration verdict — session 197's named
   leftover: the three portal pages still import the engine.io/socket.io
   chunks (`9829` + `2132`) statically because each portal's live feed IS its

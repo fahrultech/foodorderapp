@@ -741,10 +741,13 @@ Route set = the core storefront funnel (home, restaurant detail, cart,
 checkout, map, receipt, order history) PLUS the portal/admin surfaces
 (`/dashboard`, `/dashboard/analytics`, `/dashboard/kitchen`, `/driver`,
 `/admin`) - portal coverage added by session 177 via the probe-and-adopt
-CI cycle above. The remaining app routes (login/register/favorites/
-account/addresses/offline) stay unbudgeted (their split decisions:
-sessions 90/114). Note the kitchen board ships at `/dashboard/kitchen`
-(the roadmap's shorthand `/kitchen` is not a route).
+CI cycle above - PLUS the owner board/menu/reviews and customer account
+surfaces (`/dashboard/menu`, `/dashboard/reviews`, `/account`,
+`/addresses`, `/favorites`, `/login`, `/register`) - slice 2 added by
+session 203 via the same cycle. `/offline` is the only route that stays
+unbudgeted (the SW shell has no app chunk to watch; split decisions of
+the rest: sessions 90/114). Note the kitchen board ships at
+`/dashboard/kitchen` (the roadmap's shorthand `/kitchen` is not a route).
 
 Session-177 adoption (portal coverage — Phase 22 item 2): the five portal
 rows below are CI-MEASURED numbers from probe run 47491904386 (web job
@@ -765,27 +768,35 @@ committed (padding-adopted) budgets - a free cross-check that this build
 lineage is stable; those rows keep their headroom rather than being chased
 down onto the baseline (session-159 doctrine).
 
+Session-203 adoption (slice 2 — Phase 26 item 3): the seven new rows are
+CI-MEASURED via two deliberate-red probe runs. Probe A (run 48971926691,
+web job 150624472537) led the table with `/dashboard/menu`,
+`/dashboard/reviews`, `/account`, `/addresses`, `/favorites` at budget 1;
+probe B (run 48973600219, web job 150629786133) did the same for `/login`
+and `/register`. Band-top adoption (max of the runner leg vs the
+CI-clean local build, .env.local aside, cold): menu 143,882 (local-led
+by 2), reviews 141,769, account 140,428, addresses 140,473 (local-led
+by 1), favorites 139,703, login 138,884, register 139,570 (all exact or
+CI-led). Probe B's run re-measured the five already-adopted rows as a
+free stability check: margins +0..+2, byte-stable across the two runs.
+Both red runs also prove the gate ENFORCES the new rows, not just
+measures them (the session-177 doctrine).
+
 <!-- BUNDLE-BASELINE-START -->
-<!-- PROBE (session 203, Phase 26 #3 slice 2): the TWO leading rows below
-carry DELIBERATE budget 1 to make the CI run RED on purpose — the failing
-`bundle-budget <route> measured=` check-run annotations are the anonymous
-CI-measurement channel (session-177 probe-and-adopt recipe); the follow-up
-commit adopts their exact numbers (the five slice-2 rows after them are
-already adopted from probe run A's CI measurements, band-top vs local). -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/login` | 1 |
-| `/register` | 1 |
-| `/dashboard/menu` | 143882 |
-| `/dashboard/reviews` | 141769 |
-| `/account` | 140428 |
-| `/addresses` | 140473 |
-| `/favorites` | 139703 |
 | `/dashboard` | 157696 |
 | `/dashboard/analytics` | 143030 |
 | `/dashboard/kitchen` | 156002 |
+| `/dashboard/menu` | 143882 |
+| `/dashboard/reviews` | 141769 |
 | `/driver` | 155012 |
 | `/admin` | 142403 |
+| `/account` | 140428 |
+| `/addresses` | 140473 |
+| `/favorites` | 139703 |
+| `/login` | 138884 |
+| `/register` | 139570 |
 | `/` | 136501 |
 | `/restaurants/[id]` | 139575 |
 | `/cart` | 140040 |
