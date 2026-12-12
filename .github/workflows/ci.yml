@@ -97,11 +97,13 @@ jobs:
           ec=${PIPESTATUS[0]}
           set -e
           if [ "$ec" -ne 0 ]; then
-            grep -E '^FAIL ' /tmp/jest.log | head -10 | while IFS= read -r ln; do
-              echo "::error title=jest-red-suite::${ln}"
+            # Error annotations cap near 10 per job — lead with the FIRST
+            # failing blocks (name + assertion diff), then suite names.
+            awk '/●/{n++} n>=1 && n<=2' /tmp/jest.log | grep -E '●|Expected|Received|Exceeded timeout' | head -8 | while IFS= read -r ln; do
+              echo "::error title=jest-detail::${ln:0:180}"
             done
-            grep -E '●|✕|Exceeded timeout' /tmp/jest.log | grep -v 'Console' | head -14 | while IFS= read -r ln; do
-              echo "::error title=jest-red-test::${ln:0:200}"
+            grep -E '^FAIL ' /tmp/jest.log | head -2 | while IFS= read -r ln; do
+              echo "::error title=jest-red-suite::${ln}"
             done
             grep -E '^(Tests|Test Suites):' /tmp/jest.log | while IFS= read -r ln; do
               echo "::error title=jest-tally::${ln}"
