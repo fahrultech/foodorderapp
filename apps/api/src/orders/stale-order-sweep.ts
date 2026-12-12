@@ -1,5 +1,6 @@
-import { LessThan, Repository } from 'typeorm';
+import { EntityManager, LessThan, Repository } from 'typeorm';
 import { Order, OrderCancelReason, OrderStatus } from './order.entity';
+import { rowsOfQueryResult } from './stock-restock';
 
 /**
  * Auto-cancel stale *pending* orders (roadmap Phase 5 — "Scheduled cron:
@@ -124,4 +125,31 @@ export async function runStaleOrderSweep(
     capped: candidates.length === limit && limit > 0,
     orders: cancelled,
   };
+}
+
+/**
+ * Count the pending orders the sweep WOULD cancel at this instant, capped
+ * only by the age floor itself (no batch cap — a backlog larger than
+ * STALE_ORDER_BATCH must still be seen whole). The alert twin of the
+ * candidate predicate above: `status = pending AND createdAt < cutoff`,
+ * same enum literal, same naive-local timestamp column compared against a
+ * JS cutoff (identical wire mechanics to LessThan(cutoff) — session 156's
+ * wall-clock truth applies to BOTH paths the same way, so the alert number
+ * and the sweep's drain set cannot disagree). One indexed statement (the
+ * session-32 status + createdAt indexes); the `pending_backlog` alert rule
+ * (Phase 26) reads it through `PendingBacklogObserver`.
+ */
+export async function countStalePending(
+  manager: Pick<EntityManager, 'query'>,
+  cutoff: Date,
+): Promise<number> {
+  // em.query SELECT shape is normalized through the shared tuple guard
+  // (session 71: this driver hands DML-with-RETURNING as [rows, rowCount]).
+  const rows = rowsOfQueryResult(
+    await manager.query(
+      `SELECT count(*)::int AS n FROM "orders" WHERE "status" = $1 AND "createdAt" < $2`,
+      [OrderStatus.PENDING, cutoff],
+    ),
+  );
+  return Number(rows[0]?.n ?? 0);
 }

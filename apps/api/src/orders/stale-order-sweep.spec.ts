@@ -1,5 +1,6 @@
 import { Order, OrderCancelReason, OrderStatus } from './order.entity';
 import {
+  countStalePending,
   DEFAULT_STALE_ORDER_BATCH,
   DEFAULT_STALE_ORDER_MINUTES,
   resolveStaleSweepConfig,
@@ -247,5 +248,32 @@ describe('resolveStaleSweepConfig — env parsing', () => {
     });
     expect(report.staleMinutes).toBe(10);
     expect(report.cancelled).toBe(1);
+  });
+});
+
+describe('countStalePending — alert twin of the sweep predicate (Phase 26)', () => {
+  const cutoff = new Date('2026-10-27T11:00:00.000Z');
+
+  it('binds [pending, cutoff] to the candidate WHERE and reads the count', async () => {
+    const query = jest.fn(async () => [[{ n: 7 }], 1]);
+    const n = await countStalePending({ query } as any, cutoff);
+    expect(n).toBe(7);
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toMatch(/FROM "orders"/);
+    expect(sql).toMatch(/"status" = \$1/);
+    expect(sql).toMatch(/"createdAt" < \$2/);
+    expect(params).toEqual([OrderStatus.PENDING, cutoff]);
+    // count(*)::int -> Number, never a bigint string reaching the rule.
+    expect(typeof n).toBe('number');
+  });
+
+  it('handles the plain-rows shape too (SELECT may return rows directly)', async () => {
+    expect(await countStalePending({ query: async () => [{ n: 3 }] } as any, cutoff)).toBe(3);
+    expect(await countStalePending({ query: async () => [[{ n: 0 }], 0] } as any, cutoff)).toBe(0);
+  });
+
+  it('empty/garbage result reads as 0, never NaN into the alert', async () => {
+    expect(await countStalePending({ query: async () => [] } as any, cutoff)).toBe(0);
+    expect(await countStalePending({ query: async () => [[]] } as any, cutoff)).toBe(0);
   });
 });

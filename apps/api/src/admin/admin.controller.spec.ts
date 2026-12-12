@@ -21,6 +21,7 @@ import { AlertVerdictRow } from '../common/metrics/alert-verdict.entity';
 import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
 import { IntegrityFindingsObserver } from '../common/metrics/integrity-findings.observer';
+import { PendingBacklogObserver } from '../common/metrics/pending-backlog.observer';
 import { RequestMetricsRegistry } from '../common/metrics/request-metrics';
 import { DEFAULT_ALERT_THRESHOLDS, evaluateAlerts } from '../ops/alerts';
 import { INTEGRITY_INVARIANTS, runIntegrityAudit } from '../ops/integrity';
@@ -49,6 +50,9 @@ const RESTOCK_BACKLOG_FIXTURE = { backlog: 0, graceMinutes: 10 };
 // Phase 20 (session 164): the fake integrity observation — the clean-seed shape
 // IntegrityFindingsObserver.input() derives from the shared scanner.
 const INTEGRITY_FINDINGS_FIXTURE = { violations: 0, brokenProbes: 0, probeCount: 10 };
+// Phase 26 (session 202): the fake pending-backlog observation — a quiet
+// count at the default age floor. The route call pin below proves it rides.
+const PENDING_BACKLOG_FIXTURE = { backlog: 0, ageMinutes: 20 };
 
 // Phase 20 (session 163): the fake IntegrityService's canned report — one
 // violation on the FIRST invariant, everything else readable and clean.
@@ -135,6 +139,9 @@ describe('AdminController HTTP', () => {
         // Phase 20 fake: the route's integrity observation (clean scan —
         // the call-shape pin below proves the route PASSES it through).
         { provide: IntegrityFindingsObserver, useValue: { input: async () => INTEGRITY_FINDINGS_FIXTURE } },
+        // Phase 26 fake: the route's pending-backlog observation (quiet
+        // count — the alerts() call pin below proves the route PASSES it).
+        { provide: PendingBacklogObserver, useValue: { input: async () => PENDING_BACKLOG_FIXTURE } },
         MetricsPersistenceService,
         AlertVerdictsService,
         JwtAuthGuard,
@@ -548,6 +555,8 @@ describe('AdminController HTTP', () => {
       emailFailurePctMax: 50,
       cacheEvictionsMax: 500,
       integrityMaxViolations: 0,
+      pendingAgeMinutes: 20,
+      pendingBacklogMax: 3,
     },
     rules: [
       {
@@ -626,6 +635,15 @@ describe('AdminController HTTP', () => {
         threshold: 0,
         detail: '0 cross-table violations within the 0 ceiling (10 probes clean)',
       },
+      // Phase 26 (session 202) added the TENTH rule + the two pending knobs.
+      {
+        id: 'pending_backlog',
+        firing: false,
+        severity: 'warning',
+        observed: 0,
+        threshold: 3,
+        detail: '0 pending order(s) older than 20min within the 3-row ceiling',
+      },
     ],
   };
 
@@ -671,6 +689,8 @@ describe('AdminController HTTP', () => {
       RESTOCK_BACKLOG_FIXTURE,
       // Phase 20 (session 164): the integrity observation rides the route.
       INTEGRITY_FINDINGS_FIXTURE,
+      // Phase 26 (session 202): the pending-backlog observation rides too.
+      PENDING_BACKLOG_FIXTURE,
     );
   });
 

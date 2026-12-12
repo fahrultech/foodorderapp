@@ -24,6 +24,7 @@ import { MetricsPersistenceService } from '../common/metrics/metrics-persistence
 import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
 import { IntegrityFindingsObserver } from '../common/metrics/integrity-findings.observer';
+import { PendingBacklogObserver } from '../common/metrics/pending-backlog.observer';
 
 @Controller('admin')
 @ApiTags('admin')
@@ -35,6 +36,7 @@ export class AdminController {
     private readonly verdicts: AlertVerdictsService,
     private readonly restockBacklog: RestockBacklogObserver,
     private readonly integrityFindings: IntegrityFindingsObserver,
+    private readonly pendingBacklog: PendingBacklogObserver,
     private readonly integrityAudit: IntegrityService,
   ) {}
 
@@ -148,10 +150,16 @@ export class AdminController {
       'cross-table audit rides the verdict — readable violations past ALERT_INTEGRITY_MAX ' +
       '(default 0 = any confirmed violation, error severity) fire, and a report with BROKEN ' +
       'probes fires the warning veto class because a broken detector never reads clean; ' +
-      'evaluated from the same runIntegrityAudit the nightly cron runs). ' +
+      'evaluated from the same runIntegrityAudit the nightly cron runs) and pending_backlog ' +
+      '(Phase 26: pending orders older than ALERT_PENDING_AGE_MINUTES (default 20, set BELOW ' +
+      'the STALE_ORDER_MINUTES sweep horizon so the page lands while the orders are still ' +
+      'rescuable), counted over the sweep-own candidate predicate, fire STRICTLY above ' +
+      'ALERT_PENDING_BACKLOG_MAX (default 3 — a walk-away trickle is noise, a cluster is an ' +
+      'intake jam); warning severity, evaluated from the same candidate count the stale sweep ' +
+      'would drain). ' +
       'Cumulative-since-boot ' +
       'totals inherited from GET /admin/metrics; the periodic `request_metrics` fold line ' +
-      'carries the same verdict compactly (without the three DB-backed observations). ' +
+      'carries the same verdict compactly (without the four DB-backed observations). ' +
       'ADMIN only.',
   })
   @ApiOkResponse({ type: AdminAlertsReportResponse })
@@ -162,6 +170,7 @@ export class AdminController {
       await this.persistence.freshnessInput(),
       await this.restockBacklog.input(),
       await this.integrityFindings.input(),
+      await this.pendingBacklog.input(),
     );
   }
 

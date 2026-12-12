@@ -290,6 +290,21 @@ export class EnvVars {
   @IsString()
   ALERT_INTEGRITY_MAX?: string;
 
+  // pending_backlog knobs (Phase 26, session 202): ALERT_PENDING_AGE_MINUTES
+  // is the age floor (minutes) for the early-warning count — pending orders
+  // older than it count toward the backlog; default 20 sits BELOW the
+  // STALE_ORDER_MINUTES sweep horizon so the page lands while orders are
+  // still rescuable. ALERT_PENDING_BACKLOG_MAX is the rows ceiling (default
+  // 3, fires STRICTLY above; 0 legal = "any aged pending alerts"). Both are
+  // parsed in src/ops/alerts.ts (garbage falls back, never crash-boots).
+  @IsOptional()
+  @IsString()
+  ALERT_PENDING_AGE_MINUTES?: string;
+
+  @IsOptional()
+  @IsString()
+  ALERT_PENDING_BACKLOG_MAX?: string;
+
   // ── Rate limiting (all optional) ─────────────────────────────────────────
   @IsOptional()
   @IsString()

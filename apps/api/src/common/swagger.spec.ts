@@ -59,6 +59,7 @@ import { MetricsPersistenceService } from '../common/metrics/metrics-persistence
 import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
 import { IntegrityFindingsObserver } from '../common/metrics/integrity-findings.observer';
+import { PendingBacklogObserver } from '../common/metrics/pending-backlog.observer';
 import { SearchController } from '../search/search.controller';
 import { SearchService } from '../search/search.service';
 
@@ -129,6 +130,9 @@ const mockedProviders = [
   // Phase 20 (session 164): the alerts route's integrity observation
   // supplier — same fake-provider style; this spec never runs a scan.
   { provide: IntegrityFindingsObserver, useValue: { input: async () => ({ violations: 0, brokenProbes: 0, probeCount: 10 }) } },
+  // Phase 26 (session 202): the alerts route's pending-backlog observation
+  // supplier — same fake-provider style; this spec never runs a count.
+  { provide: PendingBacklogObserver, useValue: { input: async () => ({ backlog: 0, ageMinutes: 20 }) } },
   { provide: AlertVerdictsService, useValue: empty() },
   { provide: SearchService, useValue: empty() },
   { provide: DataSource, useValue: { query: async () => [] } },

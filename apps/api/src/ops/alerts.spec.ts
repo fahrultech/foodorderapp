@@ -64,6 +64,8 @@ describe('resolveAlertThresholds', () => {
       emailFailurePctMax: 50,
       cacheEvictionsMax: 0,
       integrityMaxViolations: 0,
+      pendingAgeMinutes: 20,
+      pendingBacklogMax: 3,
     });
     expect(resolveAlertThresholds({ ALERT_5XX_RATE_PCT_MAX: '-0.1' }).fiveXxRatePctMax).toBe(0.5);
   });
@@ -160,7 +162,7 @@ describe('evaluateAlerts — error_budget', () => {
 
   it('zero threshold + min 1: a lone 5xx out of one request is a verdict', () => {
     const snap = registrySnapshot(many('GET /api/x', 1, 500, 10));
-    const report = evaluateAlerts(snap, { fiveXxRatePctMax: 0, p95MsMax: 100000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0 });
+    const report = evaluateAlerts(snap, { fiveXxRatePctMax: 0, p95MsMax: 100000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 3 });
     expect(rule(report, 'error_budget')).toMatchObject({ firing: true, observed: 100 });
   });
 
@@ -244,7 +246,7 @@ describe('evaluateAlerts — snapshot_stale (session 109)', () => {
 
   it('no observation (the synchronous fold-line consumer): rule present, NOT firing, honest detail', () => {
     const report = evaluateAlerts(snap(999999));
-    expect(report.rules).toHaveLength(9);
+    expect(report.rules).toHaveLength(10);
     const s = rule(report, 'snapshot_stale');
     expect(s).toMatchObject({ firing: false, severity: 'warning', observed: null });
     expect(s.detail).toMatch(/not evaluated/);
@@ -347,7 +349,7 @@ describe('evaluateAlerts — rate_limit_pressure (session 123)', () => {
 
   it('rule is present FIFTH with default ceiling 5% and warning severity', () => {
     const report = evaluateAlerts(registrySnapshot(() => undefined));
-    expect(report.rules).toHaveLength(9);
+    expect(report.rules).toHaveLength(10);
     expect(report.rules[4].id).toBe('rate_limit_pressure');
     expect(report.rules[4]).toMatchObject({ firing: false, severity: 'warning', threshold: 5 });
   });
@@ -418,7 +420,7 @@ describe('evaluateAlerts — restock_repair_backlog (Phase 14)', () => {
 
   it('rule is present SIXTH with default ceiling 0 and warning severity', () => {
     const report = evaluateAlerts(snap());
-    expect(report.rules).toHaveLength(9);
+    expect(report.rules).toHaveLength(10);
     expect(report.rules[5].id).toBe('restock_repair_backlog');
     expect(report.rules[5]).toMatchObject({ firing: false, severity: 'warning', threshold: 0 });
   });
@@ -515,7 +517,7 @@ describe('evaluateAlerts — email_delivery_failure (session 134)', () => {
 
   it('rule is present SEVENTH with error severity and the default knobs', () => {
     const report = evaluateAlerts(mailSnap(() => undefined));
-    expect(report.rules).toHaveLength(9); // session 139 added the EIGHTH rule
+    expect(report.rules).toHaveLength(10); // Phase 26 appended pending_backlog (10th)
     expect(report.rules[6].id).toBe('email_delivery_failure');
     expect(report.rules[6]).toMatchObject({ firing: false, severity: 'error', threshold: 50 });
   });
@@ -642,7 +644,7 @@ describe('evaluateAlerts — cache_saturation (session 139)', () => {
 
   it('rule is present EIGHTH with default ceiling = store capacity and warning severity', () => {
     const report = evaluateAlerts(cacheSnap(() => undefined));
-    expect(report.rules).toHaveLength(9);
+    expect(report.rules).toHaveLength(10);
     expect(report.rules[7].id).toBe('cache_saturation');
     expect(report.rules[7]).toMatchObject({
       firing: false,
@@ -734,17 +736,17 @@ describe('evaluateAlerts — combinations', () => {
     for (const p of ['/a', '/b', '/c', '/d']) reg.record(`GET ${p}`, 500, 3000);
     // min sample 1: this is a tiny synthetic registry, the budget rule is
     // otherwise (correctly) gated for n=4.
-    const report = evaluateAlerts(reg.snapshot(), { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0 });
+    const report = evaluateAlerts(reg.snapshot(), { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 3 });
     expect(report.status).toBe('alerting');
     expect(report.firingRules).toEqual(['error_budget', 'p95_latency', 'route_key_overflow']);
-    expect(report.rules).toHaveLength(9);
+    expect(report.rules).toHaveLength(10);
     expect(summarizeAlerts(report)).toEqual({
       status: 'alerting',
       firing: ['error_budget', 'p95_latency', 'route_key_overflow'],
     });
   });
 
-  it('all NINE rules can fire and the list stays in rule order', () => {
+  it('all TEN rules can fire and the list stays in rule order', () => {
     const reg = new RequestMetricsRegistry(3);
     for (const p of ['/a', '/b', '/c', '/d']) reg.record(`GET ${p}`, 500, 3000);
     // One guard-marked 429 (folds into `other` past the cap — the throttle
@@ -758,12 +760,15 @@ describe('evaluateAlerts — combinations', () => {
     reg.recordCache('evictions');
     // A confirmed violation count above the tightened ceiling (0) lights
     // the session-164 integrity rule too (supplied via the 5th arg).
+    // Phase 26: one aged-pending order above the tightened ceiling (0,
+    // 6th arg) completes the ladder — EVERY rule lit, in declaration order.
     const report = evaluateAlerts(
       { ...reg.snapshot(), uptimeSec: 999999 },
-      { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 1, emailFailurePctMax: 0, cacheEvictionsMax: 0, integrityMaxViolations: 0 },
+      { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 1, emailFailurePctMax: 0, cacheEvictionsMax: 0, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 0 },
       { enabled: true, intervalSec: 300, lastCapturedAtMs: null },
       { backlog: 1, graceMinutes: 10 },
       { violations: 3, brokenProbes: 0, probeCount: 10 },
+      { backlog: 1, ageMinutes: 20 },
     );
     expect(report.firingRules).toEqual([
       'error_budget',
@@ -775,6 +780,7 @@ describe('evaluateAlerts — combinations', () => {
       'email_delivery_failure',
       'cache_saturation',
       'integrity_findings',
+      'pending_backlog',
     ]);
   });
 
@@ -903,5 +909,100 @@ describe('evaluateAlerts — integrity_findings (session 164)', () => {
     expect(resolveAlertThresholds({ ALERT_INTEGRITY_MAX: '-1' }).integrityMaxViolations).toBe(0);
     expect(resolveAlertThresholds({ ALERT_INTEGRITY_MAX: '' }).integrityMaxViolations).toBe(0);
     expect(resolveAlertThresholds({}).integrityMaxViolations).toBe(0);
+  });
+});
+
+describe('evaluateAlerts — pending_backlog (Phase 26, session 202)', () => {
+  const snap = () => registrySnapshot(() => undefined);
+  const withPending = (pending: Parameters<typeof evaluateAlerts>[5] | undefined) =>
+    evaluateAlerts(snap(), DEFAULT_ALERT_THRESHOLDS, null, null, null, pending);
+
+  it('rule is present TENTH: quiet backlog within the 3-row default ceiling reports ok', () => {
+    const report = withPending({ backlog: 3, ageMinutes: 20 });
+    expect(report.rules[9].id).toBe('pending_backlog');
+    const r = rule(report, 'pending_backlog');
+    expect(r).toMatchObject({
+      firing: false,
+      severity: 'warning',
+      observed: 3,
+      threshold: 3,
+    });
+    expect(r.detail).toContain('3 pending order(s) older than 20min within the 3-row ceiling');
+    expect(report.status).toBe('ok');
+  });
+
+  it('fold line (no observation supplied): honest not-evaluated, never a false fire', () => {
+    const r = rule(evaluateAlerts(snap()), 'pending_backlog');
+    expect(r).toMatchObject({ firing: false, observed: null });
+    expect(r.detail).toMatch(/no pending-backlog observation supplied — rule not evaluated/);
+  });
+
+  it('unreadable count (storeError or null backlog): honest UNREADABLE, never a fabricated zero', () => {
+    for (const input of [
+      { backlog: null, ageMinutes: 20, storeError: true },
+      { backlog: null, ageMinutes: 20 },
+    ]) {
+      const r = rule(withPending(input), 'pending_backlog');
+      expect(r).toMatchObject({ firing: false, observed: null, threshold: 3 });
+      expect(r.detail).toMatch(/pending backlog UNREADABLE \(count failed\) — rule not evaluated \(age floor 20min\)/);
+    }
+  });
+
+  it('exactly AT the ceiling stays quiet; one unit over fires with the jam wording', () => {
+    expect(rule(withPending({ backlog: 3, ageMinutes: 20 }), 'pending_backlog').firing).toBe(false);
+    const report = withPending({ backlog: 4, ageMinutes: 20 });
+    const r = rule(report, 'pending_backlog');
+    expect(r).toMatchObject({ firing: true, severity: 'warning', observed: 4, threshold: 3 });
+    expect(report.status).toBe('alerting');
+    expect(report.firingRules).toEqual(['pending_backlog']);
+    expect(r.detail).toMatch(/4 pending order\(s\) older than 20min await the 3-row ceiling — intake is jammed/);
+    expect(r.detail).toContain('STALE_ORDER_MINUTES');
+  });
+
+  it('tightened 0 ceiling: the SAME snapshot flips to firing (chain-proof policy)', () => {
+    const report = evaluateAlerts(
+      snap(),
+      { ...DEFAULT_ALERT_THRESHOLDS, pendingBacklogMax: 0 },
+      null,
+      null,
+      null,
+      { backlog: 1, ageMinutes: 20 },
+    );
+    expect(rule(report, 'pending_backlog').firing).toBe(true);
+    // 0 aged orders still sits within a 0 ceiling — the count gate is STRICT.
+    expect(
+      rule(
+        evaluateAlerts(snap(), { ...DEFAULT_ALERT_THRESHOLDS, pendingBacklogMax: 0 }, null, null, null, {
+          backlog: 0,
+          ageMinutes: 20,
+        }),
+        'pending_backlog',
+      ).firing,
+    ).toBe(false);
+  });
+
+  it('detail echoes the RESOLVED age floor from the observation (operator number, not a constant)', () => {
+    const r = rule(withPending({ backlog: 0, ageMinutes: 7 }), 'pending_backlog');
+    expect(r.detail).toContain('older than 7min');
+  });
+
+  it('ALERT_PENDING_AGE_MINUTES parsing: positive ints pass, 0/fractional/garbage/negative collapse to 20', () => {
+    expect(resolveAlertThresholds({ ALERT_PENDING_AGE_MINUTES: '30' }).pendingAgeMinutes).toBe(30);
+    expect(resolveAlertThresholds({ ALERT_PENDING_AGE_MINUTES: '10.9' }).pendingAgeMinutes).toBe(10);
+    expect(resolveAlertThresholds({ ALERT_PENDING_AGE_MINUTES: '0' }).pendingAgeMinutes).toBe(20);
+    expect(resolveAlertThresholds({ ALERT_PENDING_AGE_MINUTES: '-5' }).pendingAgeMinutes).toBe(20);
+    expect(resolveAlertThresholds({ ALERT_PENDING_AGE_MINUTES: 'half' }).pendingAgeMinutes).toBe(20);
+    expect(resolveAlertThresholds({ ALERT_PENDING_AGE_MINUTES: '' }).pendingAgeMinutes).toBe(20);
+    expect(resolveAlertThresholds({}).pendingAgeMinutes).toBe(20);
+  });
+
+  it('ALERT_PENDING_BACKLOG_MAX parsing: integers pass, 2.9 floors, garbage/negative/blank fall back to 3, 0 is LEGAL', () => {
+    expect(resolveAlertThresholds({ ALERT_PENDING_BACKLOG_MAX: '7' }).pendingBacklogMax).toBe(7);
+    expect(resolveAlertThresholds({ ALERT_PENDING_BACKLOG_MAX: '2.9' }).pendingBacklogMax).toBe(2);
+    expect(resolveAlertThresholds({ ALERT_PENDING_BACKLOG_MAX: '0' }).pendingBacklogMax).toBe(0);
+    expect(resolveAlertThresholds({ ALERT_PENDING_BACKLOG_MAX: 'half' }).pendingBacklogMax).toBe(3);
+    expect(resolveAlertThresholds({ ALERT_PENDING_BACKLOG_MAX: '-1' }).pendingBacklogMax).toBe(3);
+    expect(resolveAlertThresholds({ ALERT_PENDING_BACKLOG_MAX: '' }).pendingBacklogMax).toBe(3);
+    expect(resolveAlertThresholds({}).pendingBacklogMax).toBe(3);
   });
 });

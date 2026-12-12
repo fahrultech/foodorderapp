@@ -87,6 +87,25 @@ export class AlertThresholdsResponse {
       'detector never reads clean. Integer semantics (rows, not percent).',
   })
   integrityMaxViolations: number;
+  @ApiProperty({
+    type: 'integer',
+    description:
+      'pending_backlog age floor in minutes (Phase 26 session 202, ALERT_PENDING_AGE_MINUTES, ' +
+      'default 20 — deliberately BELOW the STALE_ORDER_MINUTES=45 sweep horizon so the early ' +
+      'warning lands while orders are still rescuable). Only pending orders OLDER than this ' +
+      'count toward the backlog; unset/garbage/negative/0 fall back to the default (0 would ' +
+      'name every in-flight checkout — a typo, not a policy).',
+  })
+  pendingAgeMinutes: number;
+  @ApiProperty({
+    type: 'integer',
+    description:
+      'pending_backlog ceiling in rows (Phase 26 session 202, ALERT_PENDING_BACKLOG_MAX, ' +
+      'default 3). Pending orders older than pendingAgeMinutes fire the rule (warning ' +
+      'severity) when the count STRICTLY exceeds this value; 0 is a legal tightened ceiling ' +
+      'meaning "any aged pending order alerts". Integer semantics (rows, not percent).',
+  })
+  pendingBacklogMax: number;
 }
 
 export class AlertRuleResultResponse {
@@ -102,6 +121,7 @@ export class AlertRuleResultResponse {
       'email_delivery_failure',
       'cache_saturation',
       'integrity_findings',
+      'pending_backlog',
     ],
   })
   id: string;

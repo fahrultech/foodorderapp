@@ -24,6 +24,12 @@
  * route and the persisted-verdict tick pass `RestockBacklogInput` and the
  * synchronous fold line reports an honest "not evaluated".
  *
+ * The 10th rule (Phase 26) rides that same doctrine a third time: its
+ * observation is a DB count of `pending` orders older than
+ * ALERT_PENDING_AGE_MINUTES, so the ADMIN pull route, the persisted-verdict
+ * tick and the history live-verdict pass `PendingBacklogInput` and the
+ * synchronous fold line reports an honest "not evaluated".
+ *
  * Rules (all thresholds operator-tunable via env, defaults below):
  *   - error_budget: 5xx share of requests vs the 99.5% availability SLO →
  *     a budget of 0.5% server errors. Only evaluated once the sample reaches
@@ -111,6 +117,20 @@
  *     UNREADABLE whole scan (observer throw) and the synchronous fold
  *     line report honest NOT-evaluated verdicts — never a false fire,
  *     never a fabricated zero.
+ *   - pending_backlog (Phase 26, session 202): the stale-sweep (session 35)
+ *     silently cancels abandoned `pending` orders at STALE_ORDER_MINUTES, so
+ *     an intake jam — owners not working the inbox — first surfaces as
+ *     cancelled-order complaints, after the machine already gave up on the
+ *     customers. The rule counts pending orders OLDER than
+ *     ALERT_PENDING_AGE_MINUTES (default 20 — deliberately BELOW the 45min
+ *     sweep horizon, so the page lands while the orders are still rescuable)
+ *     and fires when that count STRICTLY exceeds ALERT_PENDING_BACKLOG_MAX
+ *     (default 3 — a stray abandoned checkout is normal noise; a cluster of
+ *     them is a jam). Caller-supplied DB observation like rules 4/6/9; the
+ *     count mirrors the sweep's candidate predicate exactly. WARNING
+ *     severity: nothing has failed yet — the sweep will still drain the
+ *     backlog — but every order it cancels is a customer the store could
+ *     still have served.
  *
  * Cumulative-since-boot caveat inherited from the registry (session 85):
  * an early 5xx burst keeps the budget rule lit until traffic dilutes it.
@@ -135,7 +155,8 @@ export type AlertRuleId =
   | 'restock_repair_backlog'
   | 'email_delivery_failure'
   | 'cache_saturation'
-  | 'integrity_findings';
+  | 'integrity_findings'
+  | 'pending_backlog';
 export type AlertSeverity = 'error' | 'warning';
 export type AlertStatus = 'ok' | 'alerting';
 
@@ -205,6 +226,27 @@ export interface IntegrityFindingsInput {
   scanError?: string;
 }
 
+/**
+ * The intake-jam observation the `pending_backlog` rule needs
+ * (Phase 26, session 202). Supplied by the caller exactly like the
+ * snapshot_stale, restock_repair_backlog and integrity_findings inputs:
+ * the ADMIN pull route, the persisted-verdict tick and the history
+ * live-verdict pass `PendingBacklogObserver.input()`, which counts the
+ * sweep's OWN candidate predicate (`countStalePending`) with the
+ * alert-side age floor — so an order the early-warning page names is an
+ * order the 45min sweep will genuinely cancel minutes later; the
+ * synchronous fold line has no DB handle and omits it.
+ */
+export interface PendingBacklogInput {
+  /** Aged-pending order count over the whole table (no batch cap);
+   *  null when the count read failed — never a fabricated zero. */
+  backlog: number | null;
+  /** Age floor the count used, minutes (mirrors ALERT_PENDING_AGE_MINUTES). */
+  ageMinutes: number;
+  /** The count read FAILED — reported as "unreadable", never as a zero. */
+  storeError?: boolean;
+}
+
 export interface AlertThresholds {
   /** Percent (0-100). Rule fires when the 5xx rate STRICTLY exceeds it. */
   fiveXxRatePctMax: number;
@@ -269,6 +311,31 @@ export interface AlertThresholds {
    * it (same doctrine as the scanner's exit ladder).
    */
   integrityMaxViolations: number;
+  /**
+   * Age floor in minutes for the `pending_backlog` rule (Phase 26,
+   * session 202): only `pending` orders OLDER than this count toward the
+   * backlog. Deliberately set BELOW the stale-sweep horizon
+   * (STALE_ORDER_MINUTES, default 45) — the whole point is an early warning
+   * while the orders are still rescuable by a human, not a post-mortem after
+   * the sweep already cancelled them. Parsed by the positive-int policy
+   * (unset/garbage/negative/0 fall back to the default): a zero floor would
+   * count every in-flight checkout the instant it lands, indistinguishable
+   * from a typo, so 0 is NOT a legal age here. Tune with
+   * ALERT_PENDING_AGE_MINUTES.
+   */
+  pendingAgeMinutes: number;
+  /**
+   * Maximum aged-pending orders the `pending_backlog` rule tolerates before
+   * firing (Phase 26, session 202). Default 3 — guest checkouts that go
+   * nowhere are a normal trickle the sweep drains silently, so a lone aged
+   * order is noise; a small cluster older than the age floor means intake is
+   * jammed (an owner not working the inbox, or a broken notification path)
+   * while those orders can still be saved. Fires STRICTLY above; integer
+   * semantics (rows, not percent); 0 is a legal tightened ceiling meaning
+   * "any aged pending order alerts" (proving the chain / zero-tolerance
+   * fleets). Tune with ALERT_PENDING_BACKLOG_MAX.
+   */
+  pendingBacklogMax: number;
 }
 
 export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
@@ -318,6 +385,13 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
   // band to tolerate like the mail/pct rules; 5 is a legal loosened
   // ceiling for fleets mid-repair. Tune with ALERT_INTEGRITY_MAX.
   integrityMaxViolations: 0,
+  // Pending backlog (Phase 26): age floor 20min sits BELOW the 45min stale
+  // sweep so the page lands while orders are rescuable, and ceiling 3 folds
+  // the normal walk-away trickle (which the sweep drains silently) into
+  // noise; tighten to 0 to prove the chain, widen for high-volume fleets.
+  // Tune with ALERT_PENDING_AGE_MINUTES / ALERT_PENDING_BACKLOG_MAX.
+  pendingAgeMinutes: 20,
+  pendingBacklogMax: 3,
 };
 
 export interface AlertRuleResult {
@@ -327,7 +401,8 @@ export interface AlertRuleResult {
   /**
    * The number the verdict rests on: 5xx rate in percent / p95 ms estimate /
    * distinct route keys / snapshot age in seconds / 429 share in percent /
-   * email failure share in percent / cache-store eviction count.
+   * email failure share in percent / cache-store eviction count /
+   * cross-table violation count / aged-pending order count.
    * Null when not evaluable (no samples yet, the sample is below
    * `minRequests`, or the rule is exempt/not supplied).
    */
@@ -432,6 +507,19 @@ export function resolveAlertThresholds(
     integrityMaxViolations: Math.floor(
       thresholdNumber(env.ALERT_INTEGRITY_MAX, DEFAULT_ALERT_THRESHOLDS.integrityMaxViolations, 0),
     ),
+    // Pending backlog (Phase 26): the age floor uses the positive-int policy
+    // (0/garbage/negative collapse to the default — a zero floor would name
+    // every order mid-checkout, the same call as ALERT_MIN_REQUESTS); the
+    // rows ceiling uses the floor-0 policy like the restock/cache/integrity
+    // rows ceilings (garbage/negative/blank fall back to 3, 0 is a legal
+    // tightened ceiling).
+    pendingAgeMinutes: positiveIntThreshold(
+      env.ALERT_PENDING_AGE_MINUTES,
+      DEFAULT_ALERT_THRESHOLDS.pendingAgeMinutes,
+    ),
+    pendingBacklogMax: Math.floor(
+      thresholdNumber(env.ALERT_PENDING_BACKLOG_MAX, DEFAULT_ALERT_THRESHOLDS.pendingBacklogMax, 0),
+    ),
   };
 }
 
@@ -442,6 +530,7 @@ export function evaluateAlerts(
   freshness?: SnapshotFreshnessInput | null,
   restock?: RestockBacklogInput | null,
   integrity?: IntegrityFindingsInput | null,
+  pending?: PendingBacklogInput | null,
 ): AlertReport {
   const { totals } = snapshot;
 
@@ -701,6 +790,33 @@ export function evaluateAlerts(
     }
   }
 
+  // ── rule 10: pending intake backlog (Phase 26, session 202) ────────────
+  // Abandoned `pending` orders the stale-sweep will silently cancel at
+  // STALE_ORDER_MINUTES. The age floor is set BELOW that horizon so a jam
+  // pages while the customers are still rescuable. Same caller-supplied-
+  // observation doctrine as rules 4/6/9: the fold line has no DB handle and
+  // an unreadable count is an honest NOT-evaluated — never a false fire,
+  // never a fabricated zero.
+  let pbFiring = false;
+  let pbObserved: number | null = null;
+  let pbDetail: string;
+  if (!pending) {
+    pbDetail = 'no pending-backlog observation supplied — rule not evaluated';
+  } else if (pending.storeError || pending.backlog === null) {
+    pbDetail =
+      `pending backlog UNREADABLE (count failed) — rule not evaluated ` +
+      `(age floor ${pending.ageMinutes}min)`;
+  } else {
+    pbObserved = pending.backlog;
+    pbFiring = pending.backlog > thresholds.pendingBacklogMax;
+    pbDetail = pbFiring
+      ? `${pending.backlog} pending order(s) older than ${pending.ageMinutes}min await the ` +
+        `${thresholds.pendingBacklogMax}-row ceiling — intake is jammed: the stale sweep will ` +
+        `cancel them at STALE_ORDER_MINUTES unless someone works the inbox first`
+      : `${pending.backlog} pending order(s) older than ${pending.ageMinutes}min within the ` +
+        `${thresholds.pendingBacklogMax}-row ceiling`;
+  }
+
   const rules: AlertRuleResult[] = [
     {
       id: 'error_budget',
@@ -773,6 +889,14 @@ export function evaluateAlerts(
       observed: ifObserved,
       threshold: thresholds.integrityMaxViolations,
       detail: ifDetail,
+    },
+    {
+      id: 'pending_backlog',
+      firing: pbFiring,
+      severity: 'warning',
+      observed: pbObserved,
+      threshold: thresholds.pendingBacklogMax,
+      detail: pbDetail,
     },
   ];
 
