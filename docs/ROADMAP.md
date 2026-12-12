@@ -1899,7 +1899,7 @@ Ops / Perf / UX evergreen loops)
   −43), `/orders/[id]` RATCHETED DOWN 165417 -> 150759, all twelve local
   margins +4..+18; e2e 212/212 green x2 fresh-seed + live SSR probe: pill
   server-rendered, lazy chunks preload-only, offline shell zero lazy refs)
-- [ ] UX: the MenuItemForm field-lock verdict — session 184/192 repeatedly
+- [x] UX: the MenuItemForm field-lock verdict — session 184/192 repeatedly
   ruled MenuItemForm's remaining `disabled={busy}` INPUT locks the deliberate
   NON-SITE of the busy-disabled sweep ("form locks, not activated-button
   focus-stealers"), but the rule was never WRITTEN DOWN as a decision with
@@ -1909,6 +1909,61 @@ Ops / Perf / UX evergreen loops)
   editing when locked?), extend references/busy-disabled-sweep.md (skill) +
   the ARCHITECTURE rule with the explicit KEEP-or-CONVERT decision and its
   proof, converting only what measurement indicts.
+  (2026-12-12, session 199; VERDICT = KEEP the native field locks + convert
+  ONLY the focus consequence. Old-tree probe indicted the dialog's own
+  keyboard flow: `autoFocus` name field + Enter = implicit submit, the busy
+  repaint natively disables the FOCUSED field, mid-flight `activeElement`
+  BODY (submit `focused:false`), still body after the 400 release — the
+  session-168 signature on an INPUT. The freeze itself was EXONERATED by
+  the same probe (draft survives, typing refused, trap drops locked
+  fields): the payload is snapshotted at submit, so an aria-disabled field
+  would invite mid-flight edits the request can never carry, discarded at
+  success — native `disabled` is the honest UI. Fix shape = hand-off, not
+  unlock: `submit()` focuses the aria-disabled save rung BEFORE the lock
+  repaint; two idle `aria-busy="false"` footer residuals retired to the
+  app-wide absent-when-idle form. 3 new portal-a11y legs (KEEP pinned as
+  mid-flight `toBeDisabled`; RED-first proven on the anchor + idle-absence
+  legs; live-200 opener-return passes the old tree too — honest regression
+  guard, never an indictment); full e2e 212→215 green x2 consecutive
+  fresh-seed + timing gate OK; web build x3 arms; bundle IN-PATH A/B
+  byte-identical ALL TWELVE rows (single importer on unbudgeted
+  /dashboard/menu, zero shared-chain entries — table-safe by construction,
+  measured); API delta 0; ARCHITECTURE gained the Busy-window control-states
+  bullet; Phase 25 CLOSED, Phase 26 opened.)
+
+## Phase 26 — Cancel-reason truth, backlog warning, budget slice 2 & portal hydration (opened 2026-12-12, Phase 25 exhausted; from the Product / Ops / Perf / UX evergreen loops)
+
+- [ ] Product: cancel-reason rollup — `cancelReasonCode`/`cancelReasonText`
+  ship PER ORDER (session 165 API + phase-21 customer-side display) but
+  nobody can SEE patterns: aggregate cancelled orders by code over a window
+  (OWNER rung scoped to the restaurant, ADMIN global), a compact card row
+  on `/dashboard/analytics` + the `/admin` overview, ONE batched SQL
+  aggregate (no N+1 — the eager-relation opt-out rule), typed swagger model
+  + query-surface registry, honest empty (no cancels in window), EN/ID,
+  unit + live smoke + e2e.
+- [ ] Ops: `pending_backlog` alert rule — the stale-sweep cancels silently
+  at `STALE_ORDER_MINUTES`, so an intake jam first surfaces as cancelled-
+  order complaints: count `pending` orders older than an env floor set
+  BELOW the sweep horizon (early warning while rescue is still possible),
+  rule 9 in `ops/alerts.ts` over a caller-supplied DB observation
+  (session 129's shape; the session-164 seven-site inventory for new
+  knobs), riding fold + persisted verdicts + alert-scan exit codes; unit
+  matrix + live smoke firing the rule ALONE (session-123 arms recipe).
+- [ ] Perf: bundle-budget coverage slice 2 — session 177 budgeted the five
+  portal surfaces, but `/dashboard/menu`, `/dashboard/reviews`, `/account`,
+  `/addresses`, `/favorites`, `/login` and `/register` still ship chunks to
+  no watchdog. Repeat the probe-and-adopt recipe: deliberate-budget-1 CI
+  probe as the live enforcement proof, read the `bundle-budget <route>
+  measured=` check-run annotations anonymously (rows you need measured
+  FIRST — the annotation list caps near ~10), adopt exact CI numbers.
+- [ ] UX: portal socket-stack hydration verdict — session 197's named
+  leftover: the three portal pages still import the engine.io/socket.io
+  chunks (`9829` + `2132`) statically because each portal's live feed IS its
+  core function (the action-core rule predicts KEEP), but the decision was
+  never measured per page. One A/B arm per portal (lazy island split),
+  chunk deltas + a feed-less initial-paint check against the network-trust
+  rule, then land the KEEP-or-CONVERT verdict with the numbers next to the
+  ARCHITECTURE receipt-body chunk-policy bullet.
 
 ## Completed
 

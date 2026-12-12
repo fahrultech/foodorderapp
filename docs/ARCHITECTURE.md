@@ -786,6 +786,23 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   it is pinned by real Tab-walks with exact computed-style equality in
   `e2e/tests/focus-skip-a11y.spec.ts` (sessions 117 + 120).
 
+- **Busy-window control states** — the activated-button focus-killer class
+  (sessions 168/184/189/190/191/192) converts BUTTONS that go busy mid-flight
+  to `aria-disabled` + `aria-busy` (a natively `disabled` button dumps focus
+  to `<body>` the instant Enter fires — the session-168 signature), with an
+  in-handler guard as the real refusal. FORM-CONTROL field locks are the
+  deliberate NON-SITE and stay NATIVELY `disabled` (Phase 25 #4 verdict,
+  session 199, `MenuItemForm`): a save's payload is snapshotted at submit, so
+  mid-flight edits can never reach the server and success discards them —
+  an `aria-disabled` (still-editable) field renders a lie the native freeze
+  honestly refuses. The one indicted consequence — a focused FIELD gaining
+  `disabled` drops focus to `<body>` — is closed by a HAND-OFF, not an
+  unlock: `submit()` focuses the aria-disabled save button before the lock
+  repaint, so the keyboard place rides the submit rung across the window and
+  the rejection re-enable returns to the same node with the draft intact.
+  Pinned (RED against the pre-fix tree on the mid-flight focus + idle
+  aria-absence legs) in `e2e/tests/portal-a11y.spec.ts`.
+
 - **Owner menu manager** — web `/dashboard/menu` does full dish CRUD on the
   existing owner routes (`POST /restaurants/:id/menu`, `PATCH /menu/items/:id`,
   `PATCH /menu/items/:id/availability`, `DELETE /menu/items/:id`, all
