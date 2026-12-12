@@ -191,6 +191,12 @@ test('analytics: summary cards and hourly table render in Indonesian', async ({ 
   await expect(page.getByTestId('analytics-busiest-hour')).toContainText('Jam tersibuk');
   await expect(page.getByRole('heading', { level: 2, name: 'Permintaan per jam' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Jam UTC' })).toBeVisible();
+  // Cancel-reason rollup card (Phase 26 #1): the default selection is Seoul
+  // Street, so the seeded out_of_stock bucket renders its localized label
+  // and the ID body string carries the numeric window verbatim (no ICU
+  // plural leg in Indonesian — session-102 param doctrine respected).
+  await expect(page.getByTestId('cancel-rollup-row')).toContainText('Stok habis');
+  await expect(page.getByTestId('cancel-rollup-summary')).toContainText('1 pesanan dibatalkan dalam 30 hari terakhir');
 });
 
 test('order history: tabs, rows and pagination render in Indonesian', async ({ page }) => {

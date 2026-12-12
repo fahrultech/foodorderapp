@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from 'react';
 import PortalTabs from '@/components/PortalTabs';
 import { useAuth } from '@/lib/auth';
 import { api, formatPrice } from '@/lib/api';
-import type { Restaurant, RestaurantAnalytics, RestaurantMetricsSnapshot, PayoutLedger } from '@/lib/api';
+import type { Restaurant, RestaurantAnalytics, RestaurantMetricsSnapshot, PayoutLedger, CancelReasonRollup } from '@/lib/api';
+import CancelRollupCard from '@/components/CancelRollupCard';
 import { authedCall } from '@/lib/authed-call';
 import { useTranslations } from 'next-intl';
 
@@ -50,6 +51,8 @@ export default function AnalyticsPage() {
   const [traffic, setTraffic] = useState<RestaurantMetricsSnapshot | null>(null);
   const [payouts, setPayouts] = useState<PayoutLedger | null>(null);
   const [payoutsError, setPayoutsError] = useState<string | null>(null);
+  const [cancelRollup, setCancelRollup] = useState<CancelReasonRollup | null>(null);
+  const [cancelRollupError, setCancelRollupError] = useState<string | null>(null);
   const [trafficError, setTrafficError] = useState<string | null>(null);
   const [trafficLoading, setTrafficLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -165,6 +168,37 @@ export default function AnalyticsPage() {
         setPayouts(res.data);
       } else if (res.kind === 'error') {
         setPayoutsError(res.message);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, isOwnerish, selectedId, reloadKey, getAccessToken, logout]);
+
+  // Cancel-reason rollup (Phase 26 #1): a FOURTH independent fetch, mirroring
+  // the payout-ledger pattern — a failed read degrades only its own card and
+  // never blanks revenue, hourly, payouts or traffic (session-85 rule). The
+  // server owns the window (default 30 days) and the ordering contract; the
+  // client sends no params on purpose.
+  useEffect(() => {
+    if (status !== 'signedIn' || !isOwnerish || !selectedId) {
+      setCancelRollup(null);
+      setCancelRollupError(null);
+      return;
+    }
+    let alive = true;
+    setCancelRollup(null);
+    setCancelRollupError(null);
+    void (async () => {
+      const res = await authedCall(getAccessToken, logout, (token) =>
+        api.getRestaurantCancelReasons(token, selectedId),
+      );
+      if (!alive) return;
+      if (res.ok) {
+        setCancelRollup(res.data);
+      } else if (res.kind === 'error') {
+        setCancelRollupError(res.message);
       }
     })();
     return () => {
@@ -385,6 +419,22 @@ export default function AnalyticsPage() {
         >
           <p className="font-bold">{t('payoutsLoadError')}</p>
           <p className="mt-1 text-sm">{payoutsError}</p>
+        </div>
+      )}
+
+      {/* Cancel-reason card (Phase 26 #1): success renders the rollup (its
+          empty rows = the honest "no cancels in window"); a failed read
+          renders ITS OWN loud card — never an empty table pretending there
+          were no cancels (session-85/91 degradation doctrine). */}
+      {selectedId && cancelRollup && <CancelRollupCard rollup={cancelRollup} />}
+      {selectedId && cancelRollupError && (
+        <div
+          role="alert"
+          className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-800"
+          data-testid="cancel-rollup-load-error"
+        >
+          <p className="font-bold">{t('cancelRollupLoadError')}</p>
+          <p className="mt-1 text-sm">{cancelRollupError}</p>
         </div>
       )}
 

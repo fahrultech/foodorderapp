@@ -38,6 +38,49 @@ test('cancelled orders expose their recorded cancel reason', async ({ page }) =>
   await expect(reason).toHaveAttribute('title', 'Sold out of the gochujang rice cakes - closed early.');
 });
 
+/**
+ * Cancel-reason rollup card (roadmap Phase 26 #1, web half): the admin page
+ * consumes GET /admin/cancel-reasons (server default 30-day window). On a
+ * fresh seed exactly one cancelled order exists — FO-SEED6's out_of_stock
+ * cancel stamped ~10 minutes ago — and the only spec that cancels orders
+ * (zz-cancel-reason) sorts after this file, so the absolute pins are fair
+ * per the once-per-seed suite contract. The DOM is cross-checked against
+ * the payload the page itself received (session-85 admin-traffic recipe),
+ * so the row-shape pins stay honest even if an earlier spec grows state.
+ */
+test('admin cancel-reason rollup card shows the seeded pattern', async ({ page }) => {
+  await signInUi(page, 'admin@foodorder.app', { goto: '/login' });
+  const [response] = await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/admin/cancel-reasons') && res.status() === 200),
+    page.goto('/admin'),
+  ]);
+  const payload = await response.json();
+  expect(payload.windowDays).toBe(30);
+  expect(payload.cancelledTotal).toBe(1);
+  expect(payload.items).toHaveLength(1);
+  expect(payload.items[0].code).toBe('out_of_stock');
+  expect(payload.items[0].count).toBe(1);
+  expect(typeof payload.items[0].lastCancelledAt).toBe('string');
+
+  const card = page.getByTestId('cancel-rollup-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('heading', { level: 2, name: 'Cancellation patterns' })).toBeVisible();
+  await expect(card.getByTestId('cancel-rollup-summary')).toContainText('1 cancelled order');
+  await expect(card.getByTestId('cancel-rollup-row')).toHaveCount(1);
+  await expect(card.getByTestId('cancel-rollup-row')).toContainText('Out of stock');
+  await expect(card.getByTestId('cancel-rollup-count')).toHaveText('1');
+  await expect(card.getByTestId('cancel-rollup-empty')).toHaveCount(0);
+  await expect(page.getByTestId('cancel-rollup-load-error')).toHaveCount(0);
+  // The last-cancel cell is the server instant rendered by the browser's
+  // own Intl formatter (same engine as the page — deterministic, locale-
+  // and timezone-honest).
+  const expected = await page.evaluate(
+    (iso) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)),
+    payload.items[0].lastCancelledAt,
+  );
+  await expect(card.getByTestId('cancel-rollup-row')).toContainText(expected);
+});
+
 test('non-admin accounts do not get an admin navigation entry', async ({ page }) => {
   await signInUi(page, 'owner@foodorder.app', { goto: '/login' });
 

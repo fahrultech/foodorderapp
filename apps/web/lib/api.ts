@@ -443,6 +443,28 @@ export interface PayoutLedger {
   total: number;
 }
 
+/**
+ * Cancel-reason rollup (roadmap Phase 26 #1, API half shipped session 200):
+ * one row of the ONE batched GROUP BY over cancelled orders in a bounded
+ * window. `code` NULL = a bare cancel recorded no reason — it stays its own
+ * honest bucket (the server pins SUM(items[].count) === cancelledTotal).
+ * Rows arrive server-ordered (count DESC, code ASC with NULL last among
+ * ties) — the client never re-sorts.
+ */
+export interface CancelReasonRollupItem {
+  code: CancelReasonCode | null;
+  count: number;
+  /** Newest cancel of this code inside the window (ISO instant), or null. */
+  lastCancelledAt: string | null;
+}
+
+export interface CancelReasonRollup {
+  /** The RESOLVED window in days (what the server actually applied). */
+  windowDays: number;
+  cancelledTotal: number;
+  items: CancelReasonRollupItem[];
+}
+
 export interface RestaurantAnalytics {
   grossRevenueCents: number;
   completedOrderCount: number;
@@ -1081,6 +1103,19 @@ export const api = {
       headers: bearer(accessToken),
     });
   },
+  /**
+   * Platform-wide cancel-reason rollup (Phase 26 #1): the same shape and
+   * ordering contract as the owner rung, across every restaurant.
+   * `days` 1..365 (server default 30). ADMIN only; read-only.
+   */
+  adminCancelReasons: (accessToken: string, params: { days?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.days) qs.set('days', String(params.days));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<CancelReasonRollup>(`/admin/cancel-reasons${suffix}`, {
+      headers: bearer(accessToken),
+    });
+  },
 
   // --- owner portal ---
   /** Restaurants owned by the signed-in owner (GET /restaurants/mine). */
@@ -1130,6 +1165,25 @@ export const api = {
     request<PayoutLedger>(`/restaurants/${restaurantId}/payouts`, {
       headers: bearer(accessToken),
     }),
+  /**
+   * Cancel-reason rollup for an owned restaurant (Phase 26 #1): ONE batched
+   * GROUP BY over cancelled orders whose cancelledAt falls inside `days`
+   * (1..365, server default 30). OWNER required (admins bypass; foreign ->
+   * 403, unknown -> 404 — the shared inbox/analytics ownership gate).
+   */
+  getRestaurantCancelReasons: (
+    accessToken: string,
+    restaurantId: string,
+    params: { days?: number } = {},
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.days) qs.set('days', String(params.days));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<CancelReasonRollup>(
+      `/restaurants/${restaurantId}/orders/cancel-reasons${suffix}`,
+      { headers: bearer(accessToken) },
+    );
+  },
   /**
    * Owner status action — PATCH /restaurants/:rid/orders/:oid/status?status=.
    * Server enforces: JWT + owner role + the restaurant belongs to the caller

@@ -82,6 +82,39 @@ test('owner can inspect analytics, upload a menu image, and run the kitchen boar
   await expect(breakdown.getByRole('columnheader', { name: 'UTC hour' })).toBeVisible();
   await expect(breakdown.getByRole('columnheader', { name: 'Completed orders' })).toBeVisible();
 
+  // Cancel-reason rollup (roadmap Phase 26 #1, web half): the card rode the
+  // SAME restaurant switch that produced the $73.00 pins above, so Warung
+  // answers the HONEST EMPTY state (the only seeded cancel, FO-SEED6, lives
+  // under Seoul Street). zz-cancel-reason is the sole spec that cancels and
+  // sorts after this file — the once-per-seed absolute pins are fair.
+  const rollupCard = page.getByTestId('cancel-rollup-card');
+  await expect(rollupCard.getByTestId('cancel-rollup-summary')).toContainText('0 cancelled orders');
+  await expect(rollupCard.getByTestId('cancel-rollup-empty')).toBeVisible();
+  await expect(rollupCard.getByTestId('cancel-rollup-row')).toHaveCount(0);
+  await expect(page.getByTestId('cancel-rollup-load-error')).toHaveCount(0);
+
+  // Switching restaurants refetches the rollup scoped to the selection —
+  // Seoul Street shows exactly the seeded out_of_stock bucket, count 1.
+  const [seoulRollup] = await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/orders/cancel-reasons') && res.status() === 200),
+    switcher.selectOption({ label: 'Seoul Street' }),
+  ]);
+  const seoulPayload = await seoulRollup.json();
+  expect(seoulPayload.windowDays).toBe(30);
+  expect(seoulPayload.cancelledTotal).toBe(1);
+  expect(seoulPayload.items).toHaveLength(1);
+  expect(seoulPayload.items[0]).toMatchObject({ code: 'out_of_stock', count: 1 });
+  await expect(rollupCard.getByTestId('cancel-rollup-row')).toHaveCount(1);
+  await expect(rollupCard.getByTestId('cancel-rollup-row')).toContainText('Out of stock');
+  await expect(rollupCard.getByTestId('cancel-rollup-count')).toHaveText('1');
+  await expect(rollupCard.getByTestId('cancel-rollup-summary')).toContainText('1 cancelled order');
+  await expect(rollupCard.getByTestId('cancel-rollup-empty')).toHaveCount(0);
+
+  // Restore the Warung selection so the later menu/kitchen legs in this test
+  // run against the same restaurant context they were written for.
+  await switcher.selectOption({ label: 'Warung Nusantara' });
+  await expect(rollupCard.getByTestId('cancel-rollup-empty')).toBeVisible();
+
   let presignBody: any;
   let uploadedBody: Buffer | null = null;
   let patchedBody: any;

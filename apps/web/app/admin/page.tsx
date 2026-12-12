@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/lib/auth';
 import { authedCall } from '@/lib/authed-call';
-import { AdminOverview, AlertsHistory, api, formatPrice, MetricsSnapshot } from '@/lib/api';
+import { AdminOverview, AlertsHistory, api, formatPrice, MetricsSnapshot, CancelReasonRollup } from '@/lib/api';
 import StatusBadge from '@/components/StatusBadge';
+import CancelRollupCard from '@/components/CancelRollupCard';
 
 // Bundle trim (Phase 8): the traffic panel is NOT part of the /admin route
 // payload anymore. The dynamic import only starts when the component is
@@ -94,6 +95,8 @@ export default function AdminPage() {
   const [metricsError, setMetricsError] = useState<string | null>(null);
   const [alertsHistory, setAlertsHistory] = useState<AlertsHistory | null>(null);
   const [alertsHistoryError, setAlertsHistoryError] = useState<string | null>(null);
+  const [cancelReasons, setCancelReasons] = useState<CancelReasonRollup | null>(null);
+  const [cancelReasonsError, setCancelReasonsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -110,15 +113,18 @@ export default function AdminPage() {
     setError(null);
     setMetricsError(null);
     setAlertsHistoryError(null);
+    setCancelReasonsError(null);
     void (async () => {
-      // Overview failure keeps the existing banner semantics; a metrics-only
-      // or history-only failure never blanks the tables — it degrades just
-      // that section. The history read NEVER writes server-side (session-112
-      // observer-exempt), so polling cannot shift the series under the view.
-      const [overviewResult, metricsResult, historyResult] = await Promise.all([
+      // Overview failure keeps the existing banner semantics; a metrics-only,
+      // history-only or rollup-only failure never blanks the tables — it
+      // degrades just that section. The history read NEVER writes
+      // server-side (session-112 observer-exempt), so polling cannot shift
+      // the series under the view; the cancel rollup is read-only the same way.
+      const [overviewResult, metricsResult, historyResult, reasonsResult] = await Promise.all([
         authedCall(getAccessToken, logout, (token) => api.adminOverview(token)),
         authedCall(getAccessToken, logout, (token) => api.adminMetrics(token)),
         authedCall(getAccessToken, logout, (token) => api.adminAlertsHistory(token)),
+        authedCall(getAccessToken, logout, (token) => api.adminCancelReasons(token)),
       ]);
       if (!alive) return;
       if (overviewResult.ok) setData(overviewResult.data);
@@ -127,6 +133,8 @@ export default function AdminPage() {
       else if (metricsResult.kind === 'error') setMetricsError(metricsResult.message);
       if (historyResult.ok) setAlertsHistory(historyResult.data);
       else if (historyResult.kind === 'error') setAlertsHistoryError(historyResult.message);
+      if (reasonsResult.ok) setCancelReasons(reasonsResult.data);
+      else if (reasonsResult.kind === 'error') setCancelReasonsError(reasonsResult.message);
       setLoading(false);
     })();
     return () => {
@@ -243,6 +251,16 @@ export default function AdminPage() {
               </div>
             ) : null}
           </div>
+
+          {/* Cancel-reason rollup (Phase 26 #1): platform-wide patterns from
+              the admin rung; degrades independently like metrics/history. */}
+          {cancelReasons && <CancelRollupCard rollup={cancelReasons} />}
+          {cancelReasonsError && (
+            <div role="alert" className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-800" data-testid="cancel-rollup-load-error">
+              <p className="font-bold">{t('cancelRollupLoadError')}</p>
+              <p className="mt-1 text-sm">{cancelReasonsError}</p>
+            </div>
+          )}
 
           <section className="mt-10">
             <h2 className="text-xl font-black text-stone-900">{t('recentUsers')}</h2>
