@@ -8,7 +8,8 @@ import { useAuth } from '@/lib/auth';
 import { api, formatPrice, type DriverOrdersPage, type DriverSummary, type Order, type OrderStatus } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
 import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS, pollIsStaleVsAction } from '@/lib/live-sync';
-import { useOrderFeed } from '@/lib/use-order-feed';
+import dynamic from 'next/dynamic';
+import LazyFeedBoundary from '@/components/LazyFeedBoundary';
 import { feedTransport } from '@/lib/ws-feed';
 import { PortalLoadFailed, PortalOffline } from '@/components/PortalOffline';
 
@@ -44,6 +45,10 @@ function formatTime(iso: string): string {
     timeStyle: 'short',
   }).format(new Date(iso));
 }
+
+// Lazy WS feed island (session 204) — see app/dashboard/page.tsx for the
+// split contract; the hook lives in components/PortalWsIsland.tsx.
+const WsIsland = dynamic(() => import('@/components/PortalWsIsland'));
 
 export default function DriverPage() {
   const { status, user, getAccessToken, logout } = useAuth();
@@ -181,12 +186,9 @@ export default function DriverPage() {
     () => ({ onReady: requestSync, onEvent: requestSync }),
     [requestSync],
   );
-  const { wsUp } = useOrderFeed({
-    enabled: status === 'signedIn' && !!isDriver && live,
-    driver: true,
-    getAccessToken,
-    handlers: feedHandlers,
-  });
+  // Session 204: the WS feed hook rides a lazy island (WsIsland in the JSX
+  // below); this page only keeps the relayed wsUp for the polling gate.
+  const [wsUp, setWsUp] = useState(false);
 
   useEffect(() => {
     if (status !== 'signedIn' || !isDriver || !live) return;
@@ -265,6 +267,15 @@ export default function DriverPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
+      <LazyFeedBoundary>
+        <WsIsland
+          enabled={status === 'signedIn' && !!isDriver && live}
+          driver
+          getAccessToken={getAccessToken}
+          handlers={feedHandlers}
+          onWsUp={setWsUp}
+        />
+      </LazyFeedBoundary>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold">{tc('driverTitle')}</h1>

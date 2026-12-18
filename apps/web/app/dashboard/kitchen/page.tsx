@@ -10,7 +10,8 @@ import { api } from '@/lib/api';
 import type { Order, OrderStatus, Restaurant, RestaurantOrdersPage } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
 import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS, pollIsStaleVsAction } from '@/lib/live-sync';
-import { useOrderFeed } from '@/lib/use-order-feed';
+import dynamic from 'next/dynamic';
+import LazyFeedBoundary from '@/components/LazyFeedBoundary';
 import { feedTransport } from '@/lib/ws-feed';
 
 const ACTIVE_STATUSES = ['confirmed', 'preparing', 'delivering'] as const;
@@ -82,6 +83,10 @@ function formatTime(iso: string): string {
 function itemSummary(order: Order): string[] {
   return (order.items ?? []).map((item) => `${item.quantity} × ${item.name}`);
 }
+
+// Lazy WS feed island (session 204) — see app/dashboard/page.tsx for the
+// split contract; the hook lives in components/PortalWsIsland.tsx.
+const WsIsland = dynamic(() => import('@/components/PortalWsIsland'));
 
 export default function KitchenDisplayPage() {
   const { status, user, getAccessToken, logout } = useAuth();
@@ -225,12 +230,9 @@ export default function KitchenDisplayPage() {
     () => ({ onReady: requestSync, onEvent: requestSync }),
     [requestSync],
   );
-  const { wsUp } = useOrderFeed({
-    enabled: status === 'signedIn' && !!isOwnerish && !!selectedId && live,
-    restaurantId: selectedId,
-    getAccessToken,
-    handlers: feedHandlers,
-  });
+  // Session 204: the WS feed hook rides a lazy island (WsIsland in the JSX
+  // below); this page only keeps the relayed wsUp for the polling gate.
+  const [wsUp, setWsUp] = useState(false);
 
   useEffect(() => {
     if (status !== 'signedIn' || !isOwnerish || !selectedId || !live) return;
@@ -367,6 +369,15 @@ export default function KitchenDisplayPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
+      <LazyFeedBoundary>
+        <WsIsland
+          enabled={status === 'signedIn' && !!isOwnerish && !!selectedId && live}
+          restaurantId={selectedId}
+          getAccessToken={getAccessToken}
+          handlers={feedHandlers}
+          onWsUp={setWsUp}
+        />
+      </LazyFeedBoundary>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold">{tc('kitchenTitle')}</h1>

@@ -23,7 +23,8 @@ import {
   shouldPoll,
 } from '@/lib/live-sync';
 import { feedTransport, shouldOpenSse } from '@/lib/ws-feed';
-import { useOrderFeed } from '@/lib/use-order-feed';
+import dynamic from 'next/dynamic';
+import LazyFeedBoundary from '@/components/LazyFeedBoundary';
 
 /**
  * Owner portal (Phase 2): orders inbox for the signed-in owner's restaurants,
@@ -128,6 +129,12 @@ function lineSummary(order: Order): string {
   if (lines.length === 0) return '—';
   return lines.map((l) => `${l.quantity} × ${l.name}`).join(', ');
 }
+
+// Lazy WS feed island (session 204): the engine.io/socket.io stack leaves
+// First Load JS for this route; components/PortalWsIsland.tsx owns the split
+// contract, LazyFeedBoundary absorbs a failed chunk fetch (wsUp just stays
+// false and the SSE/polling ladder serves the feed).
+const WsIsland = dynamic(() => import('@/components/PortalWsIsland'));
 
 export default function DashboardPage() {
   const { status, user, getAccessToken, logout } = useAuth();
@@ -354,14 +361,11 @@ export default function DashboardPage() {
   // Both feed callbacks are the same wake-up: a verified subscribe flushes
   // anything that changed while we were down, an order event requests a
   // debounced silent sync. Data truth stays exclusively in fetchInbox/GETs.
+  // Session 204: the hook itself rides a lazy island (WsIsland in the JSX
+  // below); this page only keeps the relayed wsUp state.
   const feedWake = useCallback(() => requestSyncRef.current(), []);
   const feedHandlers = useMemo(() => ({ onReady: feedWake, onEvent: feedWake }), [feedWake]);
-  const { wsUp } = useOrderFeed({
-    enabled: status === 'signedIn' && !!isOwnerish && !!selectedId && live,
-    restaurantId: selectedId,
-    getAccessToken,
-    handlers: feedHandlers,
-  });
+  const [wsUp, setWsUp] = useState(false);
   // "Push channel up" for the polling gate + the Live pill: WS first, SSE as
   // its fallback — while either is connected the 10s interval idles.
   const pushUp = wsUp || sseUp;
@@ -690,6 +694,15 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      <LazyFeedBoundary>
+        <WsIsland
+          enabled={status === 'signedIn' && !!isOwnerish && !!selectedId && live}
+          restaurantId={selectedId}
+          getAccessToken={getAccessToken}
+          handlers={feedHandlers}
+          onWsUp={setWsUp}
+        />
+      </LazyFeedBoundary>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold">{t('dashboardTitle')}</h1>
