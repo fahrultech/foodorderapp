@@ -2022,8 +2022,8 @@ Ops / Perf / UX evergreen loops)
   gate x2; API untouched.)
 
 ## Phase 27 — Card window picker, knob-pair sanity, island-boundary parity
-& feed-flip depth (opened 2026-12-18, Phase 26 exhausted; from the Product /
-Ops / UX / Test-coverage evergreen loops)
+& feed-flip depth ✅ complete 2026-12-18 (opened 2026-12-18, Phase 26
+exhausted; from the Product / Ops / UX / Test-coverage evergreen loops)
 
 - [x] Product: cancel-reason card window picker — session 201 shipped the
   `days` query closed-range wired client-side but UI-unused (both pages take
@@ -2093,11 +2093,70 @@ Ops / UX / Test-coverage evergreen loops)
   included); A/B SHARED-REGROUP in the favourable direction: five rows shed
   −86..−423, the three wrapping pages +117..+124, eleven d=0; 19/19 budget
   gate margins +0..+15; full suite 227/227 x2 fresh seeds; API untouched.)
-- [ ] Test coverage: feed-degradation arms for kitchen + driver — the
+- [x] Test coverage: feed-degradation arms for kitchen + driver — the
   session-37 sabotage recipe (WebSocket constructor killed) exists only for
   the dashboard; kitchen/driver pin steady-state 'ws' alone. Add one pill
   flip leg per portal (ws -> poll on sabotage, poll -> ws on island
   re-arm) mirroring live-feed's dashboard arm, zero new fixtures.
+  (2026-12-18, session 209; `e2e/tests/zz-feed-degradation.spec.ts` ships
+  both flip legs on ONE shared body — flag-gated PROXY sabotage (engine.io
+  6.6.7 captures the WS constructor at lazy-chunk MODULE scope, so the plain
+  live-feed replacement could never support a re-arm; the Proxy the module
+  keeps delegates per construction once the flag flips) + the
+  `__feedWsAttempts >= 2` witness that separates sabotage-poll from
+  idle-poll + repair -> 'paused' -> 'ws' through the island's own Live
+  gate; the dependency's BaseWS try/catch turns every blocked construct
+  into 'connect_error' -> the hook's backoff (source-verified), so only the
+  socket is poisoned, never the island. Zero new fixtures: both legs are
+  read-only (two UI logins, no orders/users); suite 227->229 green x2
+  fresh seeds (6.5 m each; fixture-timing gate on the canonical json run)
+  and 2/2 on the exact shipped bytes. e2e-only: web bundle delta ZERO, no
+  A/B or table edit; API untouched.)
+
+## Phase 28 — Static guard-gate, analytics runtime leg, ladder symmetry,
+kitchen lane aging & inbox statement truth (opened 2026-12-18, Phase 27
+exhausted; from the Ops / Test / Product / Perf evergreen loops)
+
+- [ ] Ops: static CI gate for unguarded `dynamic()` sites — session 208's
+  named leftover: the island-boundary rule is currently pinned behaviorally
+  + by convention only. Add an ops script + `node --test` case (the
+  boot-env-contract.test.mjs precedent, wired on the CI ops-selftests line)
+  that fails on ANY `= dynamic(` declaration whose render site lacks a
+  `LazyFeedBoundary` wrap (page-declared dynamics checked in-file;
+  component-internal dynamics checked at the component), with a proven
+  NEGATIVE control (one deliberately unwrapped declaration turns it red)
+  and the dead-gate shape (zero dynamic sites found also fails).
+- [ ] E2E: runtime chunk-abort leg for the owner analytics TrafficPanel —
+  session 208's leftover: `/dashboard/analytics` has the ratchet and a
+  shared-component proof but no own runtime abort leg; rides the
+  feed-chunks.ts context-abort rig + the admin leg's static-card anchor
+  pattern, read-only, zero new fixtures.
+- [ ] Test: dashboard climb-back re-arm leg — the session-37 SSE arm proves
+  the FALL landing but not ladder recovery; mirror the session-209
+  flag-gated-Proxy recipe for the dashboard (sabotage -> 'sse', repair +
+  Live-toggle re-arm -> 'ws'), honoring the dashboard's own toggle
+  semantics (`shouldOpenSse` closes EventSource when paused).
+- [ ] Product: kitchen lane aging badge — the board shows WHAT is in each
+  lane but not HOW LONG it has been there; the owner can currently only
+  infer urgency from lane counts. Add a minutes-in-lane badge per card
+  (the status stamps ALREADY ride the wire — session 209 curl-verified
+  `confirmedAt`/`preparingAt`/`deliveringAt` in the un-narrowed
+  `GET /restaurants/:id/orders` rows, so the API delta is ZERO and the web
+  row type just widens). Pin the clock source honestly (stamp-vs-`updatedAt`
+  choice + a backdated psql fixture leg — remember the wire-time-domain
+  naive-local-wall-clock trap); grep e2e-pinned strings BEFORE naming the
+  badge copy (session-159 class), EN/ID keys, page-local bundle A/B.
+- [ ] Perf: statement truth for the inbox/kitchen poll loop — audit
+  statements/request of `GET /restaurants/:id/orders` (the 10s-interval
+  loop every portal rides) with the query-logger window recipe
+  (sessions-79/151: `ALTER DATABASE` as the OS postgres user, BEFORE boot,
+  RUN-UNIQUE markers); the eager `items` ride IS load-bearing here (lane
+  cards render line rows — session-169 precedent), so the audit targets:
+  the grouped-count arm avoids eager, the relation batch is EXACTLY one
+  IN-statement, and pagination carries no extra round trips. A NO-CHANGE
+  verdict with the numbers is an acceptable outcome (session-150
+  doctrine); any fix follows the session-144/146/169 idioms with unit-pin
+  + live-smoke proof, never on sight.
 
 ## Completed
 
