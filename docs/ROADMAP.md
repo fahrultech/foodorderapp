@@ -2003,7 +2003,7 @@ Ops / Perf / UX evergreen loops)
   anonymous check-run annotations — the channel that named the
   pre-existing 3-run CI red as receipt-statement-budget.http.spec,
   attribution carried to the next session.)
-- [ ] UX: portal socket-stack hydration verdict — session 197's named
+- [x] UX: portal socket-stack hydration verdict — session 197's named
   leftover: the three portal pages still import the engine.io/socket.io
   chunks (`9829` + `2132`) statically because each portal's live feed IS its
   core function (the action-core rule predicts KEEP), but the decision was
@@ -2011,6 +2011,42 @@ Ops / Perf / UX evergreen loops)
   chunk deltas + a feed-less initial-paint check against the network-trust
   rule, then land the KEEP-or-CONVERT verdict with the numbers next to the
   ARCHITECTURE receipt-body chunk-policy bullet.
+  (2026-12-18, session 204; verdict CONVERT x3 — the premise failed
+  measurement: the feed hook is pure wake-up, every action and data fetch
+  rides the static page chunk. Single-portal arms -12,199/-12,232/-12,201
+  at uniform +19; shipped combined shape -11,767/-11,811/-11,895 at
+  uniform +16 (one shared lazy group); all 19 budget rows re-adopted.
+  Feed-less paint is now an executable pin (`zz-portal-feed-split.spec.ts`,
+  context.route chunk abort — page.route is SW-blind) doubling as the
+  silent-revert ratchet; full e2e 216->219 green x2 fresh-seed + timing
+  gate x2; API untouched.)
+
+## Phase 27 — Card window picker, knob-pair sanity, island-boundary parity
+& feed-flip depth (opened 2026-12-18, Phase 26 exhausted; from the Product /
+Ops / UX / Test-coverage evergreen loops)
+
+- [ ] Product: cancel-reason card window picker — session 201 shipped the
+  `days` query closed-range wired client-side but UI-unused (both pages take
+  the server default 30). A 7/30/90 segmented control on the shared
+  CancelRollupCard (both rungs), EN/ID keys, payload cross-check per the
+  session-85 recipe; page-local bundle A/B (no new shared classes — pure
+  component state, no new messages-catalog churn beyond the picker labels).
+- [ ] Ops: boot-time sanity WARN for the pending-backlog knob pair —
+  session 202's named leftover: an operator lowering STALE_ORDER_MINUTES
+  below ALERT_PENDING_AGE_MINUTES silently inverts the early warning into a
+  post-mortem (the sweep cancels before the rule can page). One loud startup
+  WARN line + boot spec; ARCHITECTURE knob bullet gains the invariant.
+- [ ] UX: island-boundary parity for the receipt — session 204 left the
+  session-197 OrderLiveFeed island unguarded: a ChunkLoadError there still
+  falls to the App Router default screen (narrower window than the portals
+  — the offline arm gates it OFF — but the same class). Wrap the live-receipt
+  arm in LazyFeedBoundary, add the chunk-abort paint leg to the receipt
+  family, ARCHITECTURE note the unified rule.
+- [ ] Test coverage: feed-degradation arms for kitchen + driver — the
+  session-37 sabotage recipe (WebSocket constructor killed) exists only for
+  the dashboard; kitchen/driver pin steady-state 'ws' alone. Add one pill
+  flip leg per portal (ws -> poll on sabotage, poll -> ws on island
+  re-arm) mirroring live-feed's dashboard arm, zero new fixtures.
 
 ## Completed
 

@@ -768,6 +768,24 @@ committed (padding-adopted) budgets - a free cross-check that this build
 lineage is stable; those rows keep their headroom rather than being chased
 down onto the baseline (session-159 doctrine).
 
+Session-204 adoption (portal feed islands — UX verdict item): all three
+portal pages moved their Socket.IO feed hook into ONE shared lazy island
+(`apps/web/components/PortalWsIsland.tsx` behind `next/dynamic`, with
+`LazyFeedBoundary` absorbing a failed chunk fetch). IN-PATH A/B on
+CI-clean cold builds: the single-portal arms measured `/dashboard`
+-12,199, `/dashboard/kitchen` -12,232 and `/driver` -12,201 with a UNIFORM
++19 B runtime-map tax on the other 18 rows; the shipped combined shape
+measures -11,767 / -11,811 / -11,895 with UNIFORM +16 — the three portals
+share ONE lazy chunk group, so the arms' taxes collapse into a single
+runtime-map entry, while the island+boundary wrapper costs back ~0.4 kB of
+page-chunk per portal route. The table adopts prior CI numbers plus the
+COMBINED-arm measured deltas per row. Honesty ledger (session-197 rule):
+an island fetches a 15,597 B gz group at mount (9829 12,683 + 6632 2,000 +
+5349 914 — the same group the receipt island shares), so the win is the
+CRITICAL PATH, not total bytes. Lowering the portal rows ratchets: a
+change that static-imports the socket stack back into any portal page now
+CI-reds `/dashboard`, `/dashboard/kitchen` or `/driver`.
+
 Session-203 adoption (slice 2 — Phase 26 item 3): the seven new rows are
 CI-MEASURED via two deliberate-red probe runs. Probe A (run 48971926691,
 web job 150624472537) led the table with `/dashboard/menu`,
@@ -785,25 +803,25 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 157696 |
-| `/dashboard/analytics` | 143030 |
-| `/dashboard/kitchen` | 156002 |
-| `/dashboard/menu` | 143882 |
-| `/dashboard/reviews` | 141769 |
-| `/driver` | 155012 |
-| `/admin` | 142403 |
-| `/account` | 140428 |
-| `/addresses` | 140473 |
-| `/favorites` | 139703 |
-| `/login` | 138884 |
-| `/register` | 139570 |
-| `/` | 136501 |
-| `/restaurants/[id]` | 139575 |
-| `/cart` | 140040 |
-| `/checkout` | 143123 |
-| `/map` | 137742 |
-| `/orders/[id]` | 150821 |
-| `/orders/my` | 146587 |
+| `/dashboard` | 145929 |
+| `/dashboard/analytics` | 143046 |
+| `/dashboard/kitchen` | 144191 |
+| `/dashboard/menu` | 143898 |
+| `/dashboard/reviews` | 141785 |
+| `/driver` | 143117 |
+| `/admin` | 142419 |
+| `/account` | 140444 |
+| `/addresses` | 140489 |
+| `/favorites` | 139719 |
+| `/login` | 138900 |
+| `/register` | 139585 |
+| `/` | 136517 |
+| `/restaurants/[id]` | 139591 |
+| `/cart` | 140041 |
+| `/checkout` | 143124 |
+| `/map` | 137758 |
+| `/orders/[id]` | 150837 |
+| `/orders/my` | 146585 |
 
 Session-201 adoption (Phase 26 #1 web half — cancel-reason rollup cards):
 IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)

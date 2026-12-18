@@ -495,6 +495,29 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   first-load shed 14,658 B gz (the socket.io stack left the receipt chain;
   lazy islands that always render still FETCH their chunk, the win is the
   critical path, not the total bytes).
+- **Portal feed islands (session 204)** — the same two axes, now measured per
+  portal surface, which RETIRES the unmeasured "the live feed is the portal's
+  core function, so KEEP" premise: the owner dashboard, kitchen display and
+  driver board were the last static holders of the engine.io/socket.io stack
+  (lazy group 15,597 B gz: `9829` 12,683 + `6632` 2,000 + `5349` 914).
+  IN-PATH A/B on CI-clean cold builds split each portal's `useOrderFeed` into
+  the shared lazy island `components/PortalWsIsland.tsx`, failure-absorbed by
+  `components/LazyFeedBoundary.tsx`: single-portal arms shed 12,199/12,232/
+  12,201 B gz per route at a uniform +19 B runtime-map tax; the shipped
+  combined shape sheds 11,767/11,811/11,895 at uniform +16 (one shared lazy
+  group = one runtime-map entry; the wrapper costs back ~0.4 kB per page
+  chunk). Verdict: CONVERT all three. ACTION-CORE does not bind — the hook is
+  documented pure wake-up: every data fetch, every lane card and every status
+  action live in the statically-loaded page chunks, so an island that has not
+  loaded yet is exactly the designed WS-down state (SSE on the dashboard,
+  polling everywhere), not a starved user action. NETWORK TRUST does not bind
+  either — the offline shell restores `/`, `/cart` and `/offline` only, no
+  portal is ever offline-restored. `e2e/tests/zz-portal-feed-split.spec.ts`
+  pins the runtime contract (chunk-aborted portals still paint heading + data
+  + fallback-rung pill; the abort must ride `context.route`, since
+  `page.route` is blind to SW-served `/_next/static` requests) and doubles as
+  the silent-revert ratchet: re-staticizing the import empties the spec's
+  lazy-chunk scan and the suite fails loudly.
 - **Driver assignment is a separate, exact-role API boundary** — users may carry
   the `driver` role, while orders keep a nullable indexed `driverId` FK to users
   (`ON DELETE SET NULL`). Owners (or admins through the established owner-route
