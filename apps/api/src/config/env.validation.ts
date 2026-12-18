@@ -297,6 +297,10 @@ export class EnvVars {
   // still rescuable. ALERT_PENDING_BACKLOG_MAX is the rows ceiling (default
   // 3, fires STRICTLY above; 0 legal = "any aged pending alerts"). Both are
   // parsed in src/ops/alerts.ts (garbage falls back, never crash-boots).
+  // PAIR invariant (Phase 27 #2): the resolved floor must stay STRICTLY
+  // BELOW the resolved horizon — at/above it the sweep cancels the orders
+  // before the rule can page, so PendingBacklogObserver logs exactly one
+  // loud startup WARN naming both resolved values when the pair is inverted.
   @IsOptional()
   @IsString()
   ALERT_PENDING_AGE_MINUTES?: string;
