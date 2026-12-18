@@ -2074,13 +2074,25 @@ Ops / UX / Test-coverage evergreen loops)
   +86 /orders/my, portal rows −40/−31/−9, 14 rows d=0; 19/19 budget gate;
   ARCHITECTURE records the unified rule + names the remaining unguarded
   lazy arms -> filed below.)
-- [ ] UX: extend the island-boundary rule to the remaining lazy arms —
+- [x] UX: extend the island-boundary rule to the remaining lazy arms —
   session 207's audit: the TrafficPanels behind `metrics != null` on /admin
   + /dashboard/analytics and the `ssr:false` map islands (OrderRouteMapView
   inside ReceiptBody + the restaurant page, RestaurantMapView) still lack
   the LazyFeedBoundary wrap; same blank-route class through a narrower
   (data-gated) window. Wrap all five render sites, chunk-abort legs for the
   map on a delivering receipt + one traffic-panel arm, budget A/B.
+  (2026-12-18, session 208; all five arms wrapped — the Leaflet pair at
+  their choke-point View components (every present AND future consumer page
+  guarded by construction), the three panels at their render sites, one
+  boundary per arm; the pending guest receipt renders the same map mount the
+  delivering one does (the card gates on !offline + real coordinates, not
+  status), so the abort legs carry zero ETA risk; zz-lazy-arm-boundary.spec
+  adds the three-family ratchet + receipt/map/admin paint legs with the
+  cross-live scope-discipline pair — RED-first on HEAD proved the unguarded
+  cross-kill (blocking ONE panel blanked the whole /admin, sibling panel
+  included); A/B SHARED-REGROUP in the favourable direction: five rows shed
+  −86..−423, the three wrapping pages +117..+124, eleven d=0; 19/19 budget
+  gate margins +0..+15; full suite 227/227 x2 fresh seeds; API untouched.)
 - [ ] Test coverage: feed-degradation arms for kitchen + driver — the
   session-37 sabotage recipe (WebSocket constructor killed) exists only for
   the dashboard; kitchen/driver pin steady-state 'ws' alone. Add one pill

@@ -532,12 +532,24 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   source; `page.route` stays SW-blind) and
   `zz-receipt-island-boundary.spec.ts` pins the runtime contract plus a
   per-entry ratchet: no `engine.io`/`subscribe:restaurant`/`rate-submit`
-  literal may ride the `/orders/[id]/page` manifest entry. Remaining audited
-  lazy arms — the TrafficPanels behind `metrics != null` on /admin and
-  /dashboard/analytics, and the `ssr:false` map islands (OrderRouteMapView,
-  RestaurantMapView) — are still unguarded; their chunk fetch already rides
-  a data-present gate (narrower window), and extending the rule to them is
-  filed as Phase 27 #5.
+  literal may ride the `/orders/[id]/page` manifest entry. SESSION 208
+  (Phase 27 #5) CLOSED the audit: the last five lazy arms — the TrafficPanels
+  behind `metrics != null` on /admin and `traffic != null` on
+  /dashboard/analytics, the AlertsHistoryPanel, and the two `ssr:false`
+  Leaflet islands — now ride the boundary too. The map wraps sit at their
+  CHOKE POINTS (`OrderRouteMapView` / `RestaurantMapView` render
+  `<LazyFeedBoundary>` around the dynamic mount), so every present and
+  future consumer page is guarded by construction; the panel wraps sit at
+  their render sites beside the page-owned ternaries. Degraded shapes are
+  designed the same way: the receipt keeps its static card frame (title,
+  badge, legend), /map keeps its server-rendered count + restaurant LIST,
+  and the admin/analytics pages keep every static card and table with only
+  the failed panel absent — and ONE boundary per arm, so a dead chunk never
+  takes a sibling island down (`e2e/tests/zz-lazy-arm-boundary.spec.ts`
+  cross-live admin legs; its ratchet pins `tile.openstreetmap.org` /
+  `traffic-cards` / `alerts-history-panel` out of the four host page
+  entries). A data-present render gate still narrows each fetch window, but
+  the class is now closed app-wide: no `dynamic()` call site is unguarded.
 - **Driver assignment is a separate, exact-role API boundary** — users may carry
   the `driver` role, while orders keep a nullable indexed `driverId` FK to users
   (`ON DELETE SET NULL`). Owners (or admins through the established owner-route

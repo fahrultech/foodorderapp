@@ -815,13 +815,13 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145889 |
-| `/dashboard/analytics` | 143299 |
-| `/dashboard/kitchen` | 144160 |
+| `/dashboard` | 145511 |
+| `/dashboard/analytics` | 143423 |
+| `/dashboard/kitchen` | 143807 |
 | `/dashboard/menu` | 143898 |
 | `/dashboard/reviews` | 141785 |
-| `/driver` | 143108 |
-| `/admin` | 142685 |
+| `/driver` | 142833 |
+| `/admin` | 142806 |
 | `/account` | 140444 |
 | `/addresses` | 140489 |
 | `/favorites` | 139719 |
@@ -831,9 +831,24 @@ measures them (the session-177 doctrine).
 | `/restaurants/[id]` | 139591 |
 | `/cart` | 140041 |
 | `/checkout` | 143127 |
-| `/map` | 137758 |
-| `/orders/[id]` | 151391 |
-| `/orders/my` | 146672 |
+| `/map` | 137875 |
+| `/orders/[id]` | 150968 |
+| `/orders/my` | 146586 |
+
+Session-208 adoption (Phase 27 #5 — island-boundary rule to the last five
+lazy arms): IN-PATH A/B (CI-clean: .env.local aside, cold builds both arms)
+measured the SHARED-REGROUP class again, this time in the FAVOURABLE
+direction. `LazyFeedBoundary` gained five more static importers (admin,
+analytics, OrderRouteMapView, RestaurantMapView, and the existing receipt
+chain), so it left the 4-entry intersection into a wider shared chunk:
+`/orders/[id]` −423 B gz, `/dashboard` −378, `/dashboard/kitchen` −353,
+`/driver` −275, `/orders/my` −86 SHED, while the three newly-wrapping pages
+grew page-local only — `/dashboard/analytics` +124, `/admin` +121, `/map`
++117 (boundary class + wrapper elements; `/map` picked the module up through
+`RestaurantMapView` at its choke point). ELEVEN rows byte-identical. Rows
+adopted prior-CI + measured delta; the five reductions ratchet any
+re-inlining of the boundary into per-page copies. Budget gate on the final
+local build: ALL 19 rows within budget, margins +0..+15.
 
 Session-207 adoption (Phase 27 #3 — receipt island-boundary parity): the
 IN-PATH A/B (CI-clean: .env.local aside, cold builds both arms) measured a
