@@ -20,7 +20,16 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 - `git diff apps/api` + `git diff apps/web` = 0 lines — the spec lives outside both builds, so the bundle table is trivially unchanged (no A/B, no budget gate run); no entity/migration touched — the drift pipeline is N/A.
 - Sanitizer scan: the final spec + docs added lines codepoint-checked — two literal U+2026 ellipsis characters had landed in prose comments BEFORE the standing scan ran and were rewritten to ASCII pre-commit; zero remaining U+2026 masks, zero asterisk-mask sequences, zero literal backslash-u escapes; `git diff --check` clean.
 
-**CI follow-up expectation:** none — no web/app or API delta; the two new legs ride the existing serial single-worker suite contract on shared seed fixtures only.
+**CI follow-up (same day, live):** run 50289204713 — API, both fresh-Postgres
+migrate/seed/drift jobs and the FULL E2E job (the two new legs included) went
+GREEN on the runner. The web gate went red on FIVE rows over by exactly
++2..+5 B with apps/web diff 0 lines — session-179's wobble class biting the
+session-208 exact-band adoptions (margins were as thin as +0). Resolved by
+the documented one-cycle re-adopt: only the genuinely-over rows moved to THIS
+run's measured numbers (menu 143900, reviews 141790, account 140449,
+addresses 140493, favorites 139724; annotations read complete — 22 total,
+cap-swallow ruled out, pass-side rows verified via notices); PERFORMANCE.md
+carries the adoption paragraph. No table pre-guessing, no content change.
 
 **Left for next sessions:** Phase 28 filed above; the named asymmetry (dashboard SSE arm lacks the climb-back re-arm leg) is Phase 28 #3 rather than a silent hole.
 

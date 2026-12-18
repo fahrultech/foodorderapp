@@ -818,13 +818,13 @@ measures them (the session-177 doctrine).
 | `/dashboard` | 145511 |
 | `/dashboard/analytics` | 143423 |
 | `/dashboard/kitchen` | 143807 |
-| `/dashboard/menu` | 143898 |
-| `/dashboard/reviews` | 141785 |
+| `/dashboard/menu` | 143900 |
+| `/dashboard/reviews` | 141790 |
 | `/driver` | 142833 |
 | `/admin` | 142806 |
-| `/account` | 140444 |
-| `/addresses` | 140489 |
-| `/favorites` | 139719 |
+| `/account` | 140449 |
+| `/addresses` | 140493 |
+| `/favorites` | 139724 |
 | `/login` | 138900 |
 | `/register` | 139586 |
 | `/` | 136517 |
@@ -834,6 +834,21 @@ measures them (the session-177 doctrine).
 | `/map` | 137875 |
 | `/orders/[id]` | 150968 |
 | `/orders/my` | 146586 |
+
+Session-209 re-adopt (runner wobble, zero-web-diff push): the session-209
+push touched ONLY e2e specs + docs — `git diff` between the green ef0f65f
+run and d0c3aca is apps/web 0 lines — yet the web gate went RED on five
+rows over by exactly +2..+5 B (menu 143900/143898, reviews 141790/141785,
+account 140449/140444, addresses 140493/140489, favorites 139724/139719)
+while every other row read byte-stable (/admin -4, /driver d=0,
+/dashboard -3 — notices confirm the pass side). This is session-179's
+WOBBLE CLASS on zero-headroom rows: session-208 adopted exact prior-CI +
+delta on margins as thin as +0, so any runner drift over 0 breaks them.
+Read protocol followed: annotations arrived complete (22 total, no
+cap-swallow; failures pair each route with its bundle-chain), content-
+unchanged rows NOT pre-guessed upward, only genuinely-over legs re-adopted
+to THIS failing run's measured numbers (they are the observed band top).
+The other fourteen rows keep their incidental headroom.
 
 Session-208 adoption (Phase 27 #5 — island-boundary rule to the last five
 lazy arms): IN-PATH A/B (CI-clean: .env.local aside, cold builds both arms)
