@@ -2056,12 +2056,31 @@ Ops / UX / Test-coverage evergreen loops)
   fresh 38-migration from-empty DB across FIVE boot arms incl. single-knob
   breaks, the equality boundary and both garbage-fold arms; API-only, no
   entity/migration, web delta 0.)
-- [ ] UX: island-boundary parity for the receipt — session 204 left the
+- [x] UX: island-boundary parity for the receipt — session 204 left the
   session-197 OrderLiveFeed island unguarded: a ChunkLoadError there still
   falls to the App Router default screen (narrower window than the portals
   — the offline arm gates it OFF — but the same class). Wrap the live-receipt
   arm in LazyFeedBoundary, add the chunk-abort paint leg to the receipt
   family, ARCHITECTURE note the unified rule.
+  (2026-12-18, session 207; BOTH receipt lazy islands wrapped — the named
+  feed arm plus RateOrderCard for full-family parity; the session-204 rig
+  graduated to e2e/helpers/feed-chunks.ts (one source, shared with the
+  portal spec); zz-receipt-island-boundary.spec.ts adds a per-entry laziness
+  ratchet + signed-in and guest chunk-abort paint legs — RED-first proven on
+  the HEAD build (both paint legs fail exactly at the post-reject window),
+  GREEN after the wrap; the degraded receipt = the pill-less offline shape,
+  designed; rate-card runtime leg skipped honestly (a completed fixture
+  would poison the ETA median, session-198 class); A/B +554 /orders/[id],
+  +86 /orders/my, portal rows −40/−31/−9, 14 rows d=0; 19/19 budget gate;
+  ARCHITECTURE records the unified rule + names the remaining unguarded
+  lazy arms -> filed below.)
+- [ ] UX: extend the island-boundary rule to the remaining lazy arms —
+  session 207's audit: the TrafficPanels behind `metrics != null` on /admin
+  + /dashboard/analytics and the `ssr:false` map islands (OrderRouteMapView
+  inside ReceiptBody + the restaurant page, RestaurantMapView) still lack
+  the LazyFeedBoundary wrap; same blank-route class through a narrower
+  (data-gated) window. Wrap all five render sites, chunk-abort legs for the
+  map on a delivering receipt + one traffic-panel arm, budget A/B.
 - [ ] Test coverage: feed-degradation arms for kitchen + driver — the
   session-37 sabotage recipe (WebSocket constructor killed) exists only for
   the dashboard; kitchen/driver pin steady-state 'ws' alone. Add one pill

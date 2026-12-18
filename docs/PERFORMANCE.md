@@ -815,12 +815,12 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145929 |
+| `/dashboard` | 145889 |
 | `/dashboard/analytics` | 143299 |
-| `/dashboard/kitchen` | 144191 |
+| `/dashboard/kitchen` | 144160 |
 | `/dashboard/menu` | 143898 |
 | `/dashboard/reviews` | 141785 |
-| `/driver` | 143117 |
+| `/driver` | 143108 |
 | `/admin` | 142685 |
 | `/account` | 140444 |
 | `/addresses` | 140489 |
@@ -832,8 +832,20 @@ measures them (the session-177 doctrine).
 | `/cart` | 140041 |
 | `/checkout` | 143127 |
 | `/map` | 137758 |
-| `/orders/[id]` | 150837 |
-| `/orders/my` | 146586 |
+| `/orders/[id]` | 151391 |
+| `/orders/my` | 146672 |
+
+Session-207 adoption (Phase 27 #3 — receipt island-boundary parity): the
+IN-PATH A/B (CI-clean: .env.local aside, cold builds both arms) measured a
+SHARED-CHUNK regrouping, not a page-local delta. Adding `LazyFeedBoundary`
+to `ReceiptBody`'s static imports moved the module from the three portal page
+chunks into a 4-entry intersection: `/orders/[id]` +554 B gz (boundary class
++ two wrapper elements), `/orders/my` +86 B (module-id text churn riding the
+re-grouped shared chain — the route renders no boundary itself), while
+`/dashboard` −40, `/dashboard/kitchen` −31 and `/driver` −9 SHED from the
+extraction; the other FOURTEEN rows byte-identical. Rows adopted prior-CI +
+measured delta; the three portal reductions ratchet any re-inlining. Budget
+gate on the final local build: all 19 rows within budget, margins +0..+15.
 
 Session-205 adoption (Phase 27 #1 — cancel-reason window picker): IN-PATH
 A/B (CI-clean: .env.local aside, cold builds both arms) measured a PURELY

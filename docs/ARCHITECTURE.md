@@ -518,6 +518,26 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   `page.route` is blind to SW-served `/_next/static` requests) and doubles as
   the silent-revert ratchet: re-staticizing the import empties the spec's
   lazy-chunk scan and the suite fails loudly.
+- **Unified island-boundary rule (session 207, Phase 27 #3)** — the app ships
+  zero per-route error.tsx, so EVERY lazy island is wrapped in
+  `components/LazyFeedBoundary.tsx`: an unguarded `next/dynamic` reject falls
+  to the App Router default screen and blanks a route whose payload was
+  already painted. The receipt's two lazy islands (OrderLiveFeed 197,
+  RateOrderCard 193) now ride it: an absorbed reject unmounts the island —
+  the receipt renders WITHOUT pill/live-region/rate-widget, exactly the
+  offline-restore shape `ReceiptBody` already ships (the degraded view is a
+  designed state, not a silent failure; the data stays painted). The
+  chunk-scan + context-level abort rig graduated from
+  `zz-portal-feed-split.spec.ts` into `e2e/helpers/feed-chunks.ts` (one
+  source; `page.route` stays SW-blind) and
+  `zz-receipt-island-boundary.spec.ts` pins the runtime contract plus a
+  per-entry ratchet: no `engine.io`/`subscribe:restaurant`/`rate-submit`
+  literal may ride the `/orders/[id]/page` manifest entry. Remaining audited
+  lazy arms — the TrafficPanels behind `metrics != null` on /admin and
+  /dashboard/analytics, and the `ssr:false` map islands (OrderRouteMapView,
+  RestaurantMapView) — are still unguarded; their chunk fetch already rides
+  a data-present gate (narrower window), and extending the rule to them is
+  filed as Phase 27 #5.
 - **Driver assignment is a separate, exact-role API boundary** — users may carry
   the `driver` role, while orders keep a nullable indexed `driverId` FK to users
   (`ON DELETE SET NULL`). Owners (or admins through the established owner-route
