@@ -786,6 +786,18 @@ CRITICAL PATH, not total bytes. Lowering the portal rows ratchets: a
 change that static-imports the socket stack back into any portal page now
 CI-reds `/dashboard`, `/dashboard/kitchen` or `/driver`.
 
+Session-204 CI follow-up (run 50208020956): the first CI leg of the
+new table red exactly three rows — `/register` 139586, `/checkout` 143127,
+`/orders/my` 146586 vs budgets set 1..3 B lower — and the three portal
+reductions PASSED with 9..14 B headroom, so the relief extrapolation held.
+The three over rows are re-adopted to this run's measured legs (session-179
+band-top protocol). `/cart` (adopted prior+1 = 140041) emitted NO error
+annotation between its table-order neighbors => the leg measured within and
+stays. Honest reading of the uniform leg: on THIS runner the +16 was NOT
+uniform (register +16, checkout +4, orders/my -1 vs prior CI) — the
+session-132/179 wobble class applies to extrapolated rows; adopt CI legs
+first-run when a shift is small.
+
 Session-203 adoption (slice 2 — Phase 26 item 3): the seven new rows are
 CI-MEASURED via two deliberate-red probe runs. Probe A (run 48971926691,
 web job 150624472537) led the table with `/dashboard/menu`,
@@ -814,14 +826,14 @@ measures them (the session-177 doctrine).
 | `/addresses` | 140489 |
 | `/favorites` | 139719 |
 | `/login` | 138900 |
-| `/register` | 139585 |
+| `/register` | 139586 |
 | `/` | 136517 |
 | `/restaurants/[id]` | 139591 |
 | `/cart` | 140041 |
-| `/checkout` | 143124 |
+| `/checkout` | 143127 |
 | `/map` | 137758 |
 | `/orders/[id]` | 150837 |
-| `/orders/my` | 146585 |
+| `/orders/my` | 146586 |
 
 Session-201 adoption (Phase 26 #1 web half — cancel-reason rollup cards):
 IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)

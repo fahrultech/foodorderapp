@@ -27,6 +27,34 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 - API untouched (`git diff apps/api` = 0 lines) — no jest/drift obligation; no entity/migration change so the drift pipeline is not applicable.
 - Sanitizer scan: 351 diff-added lines + the three new files codepoint-checked — zero U+2026 masks, zero asterisk-mask sequences, zero literal backslash-u escapes; `git diff --check` clean.
 
+**CI follow-up (same day, run 50208020956):**
+
+- WEB leg red on exactly three rows: `/register` (measured 139586 vs budget
+  139585), `/checkout` (143127 vs 143124), `/orders/my` (146586 vs 146585) —
+  my adoption dict transcribed the LOCAL sums for those rows instead of
+  prior-CI + delta (15..18 B low). Re-adopted to this run's measured legs
+  (session-179 protocol) in the same commit as this entry; `/cart` passed
+  with its within-prior value (no ERROR annotation despite emitting between
+  its table-order neighbors — the cap was NOT the reason). Portal reductions
+  held on the runner: `/dashboard` -10, `/dashboard/kitchen` -9 under their
+  new budgets. Honest note recorded in PERFORMANCE.md: the "uniform +16" leg
+  was NOT uniform on CI (per-row +16/+4/-1 class wobble) — extrapolated small
+  shifts ride one re-adopt cycle, exactly as the band doctrine predicts.
+- API leg red again on the KNOWN intermittent: `receipt-statement-budget.http.spec.ts`,
+  9 legs, suite total 133/2125 (2116 passed) — fifth sample of the class
+  session 203 attributed (3 reds, green, green, red now), with the api-job
+  annotation channel naming the two headliners: "owner bearer read costs
+  EXACTLY 1 statement" and "receipt proof-ok read costs EXACTLY 1 statement
+  and still embeds items + restaurant" — the window-count legs, consistent
+  with the straggler-into-adjacent-window suspect list. This push touched
+  ZERO api files (git diff apps/api = 0), so it is not a regression of
+  session 204; the decision-input capture (full Expected/Received diffs) is
+  capped to the two test-name lines by the annotation channel — a next
+  session wanting the diff bodies should widen the CI emit block or attach
+  the jest log as an artifact.
+- E2E leg: GREEN on the runner (full suite incl. the three new portal
+  feed-less legs against the production build on GitHub runners).
+
 **Left for next sessions:**
 
 - The receipt-side OrderLiveFeed island (session 197) is the last lazy feed island WITHOUT the boundary wrapper — the offline arm gates it off over a dead network, but the live-receipt ChunkLoadError window is the same class. Filed as Phase 27 #3.
