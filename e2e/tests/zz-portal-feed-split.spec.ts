@@ -1,8 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { expect, test } from '@playwright/test';
 
 import { signInUi } from '../helpers/fixtures';
+// Session 207: the chunk scan + context-abort rig moved to
+// e2e/helpers/feed-chunks.ts so the receipt-side legs (Phase 27 #3) ride the
+// SAME lazy-chunk truth instead of re-inlining it (one-source doctrine).
+import { blockFeedChunks } from '../helpers/feed-chunks';
 
 /**
  * Session 204 (UX: portal socket-stack hydration verdict) — the RUNTIME half
@@ -35,51 +37,6 @@ import { signInUi } from '../helpers/fixtures';
  * Read-only: creates no orders, registers no users — seed-absolute specs
  * sorting earlier keep their ledgers.
  */
-
-function lazyFeedChunks(): string[] {
-  const web = resolve(__dirname, '../../apps/web');
-  const manifest = JSON.parse(
-    readFileSync(join(web, '.next/app-build-manifest.json'), 'utf8'),
-  ).pages as Record<string, string[]>;
-  const staticGraph = new Set(Object.values(manifest).flat());
-  const found: string[] = [];
-  const walk = (dir: string) => {
-    for (const name of readdirSync(dir)) {
-      const p = join(dir, name);
-      if (statSync(p).isDirectory()) {
-        walk(p);
-        continue;
-      }
-      if (!name.endsWith('.js')) continue;
-      // Manifest entries are 'static/chunks/...' paths relative to .next —
-      // build the same shape, or the static-graph veto never matches.
-      const rel = p.slice(join(web, '.next').length + 1);
-      if (staticGraph.has(rel)) continue;
-      const buf = readFileSync(p);
-      if (buf.includes('subscribe:restaurant') || buf.includes('engine.io')) found.push(rel);
-    }
-  };
-  walk(join(web, '.next/static/chunks'));
-  return found;
-}
-
-async function blockFeedChunks(page: Page): Promise<string[]> {
-  const chunks = lazyFeedChunks();
-  expect(
-    chunks.length,
-    'portal WS islands must live in lazy-only chunks (static import reverted?)',
-  ).toBeGreaterThan(0);
-  const urls = new Set(chunks.map((c) => `/_next/${c}`));
-  // context.route, NOT page.route: the service worker serves /_next/static/*
-  // cache-first (sw.js), so chunk requests are SW-originated and only the
-  // context-level handler intercepts them (aborted upstream fetches never
-  // enter the SW cache either — the fresh-context run stays honest).
-  await page.context().route('**/_next/static/chunks/**', (route) => {
-    const url = new URL(route.request().url());
-    return urls.has(url.pathname) ? route.abort() : route.fallback();
-  });
-  return [...urls];
-}
 
 test('owner dashboard paints on the SSE fallback with the feed chunk unreachable', async ({
   page,

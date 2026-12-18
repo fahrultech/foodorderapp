@@ -13,6 +13,7 @@ import OrderRouteMapView from '@/components/OrderRouteMapView';
 import OrderAgainButton from '@/components/OrderAgainButton';
 import PaymentPanel from '@/components/PaymentPanel';
 import CancelReasonShown from '@/components/CancelReasonShown';
+import LazyFeedBoundary from '@/components/LazyFeedBoundary';
 
 /**
  * Phase 24 #5 (session 193): the rating island is LAZY — `ssr` stays at the
@@ -29,6 +30,8 @@ import CancelReasonShown from '@/components/CancelReasonShown';
  * through a dead network. 111 B never buys a ChunkLoadError surface: it
  * stays a static import (the ARCHITECTURE chunk-policy rule names exactly
  * this trust split). OrderAgainButton also stays static for the same reason.
+ * Session 207: the lazy rating arm rides LazyFeedBoundary (receipt island
+ * parity — an unfetchable chunk unmounts the card, never blanks the route).
  */
 const RateOrderCard = dynamic(() => import('@/components/RateOrderCard'));
 
@@ -45,7 +48,9 @@ const RateOrderCard = dynamic(() => import('@/components/RateOrderCard'));
  * against every live receipt always paying the fetch — and it carries the
  * route's CORE action (the pay CTA, ?pay=1 handoff): adding a second fetch
  * before the money button hydrates is a UX regression the ratchet must not
- * buy. It stays a static import.
+ * buy. It stays a static import. Session 207: the live-feed arm rides
+ * LazyFeedBoundary — its absorbed reject unmounts pill + live region, the
+ * identical shape this very file's offline branch renders.
  */
 const OrderLiveFeed = dynamic(() => import('@/components/OrderLiveFeed'));
 
@@ -286,7 +291,17 @@ export default function ReceiptBody({
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5">
         <div className="flex items-baseline justify-between">
           <h2 className="font-bold">{t('progressTitle')}</h2>
-          {!offline && <OrderLiveFeed orderId={order.id} orderStatus={order.status} />}
+          {/* Session 207 (Phase 27 #3): the boundary that guards the portal
+              islands now covers the receipt's too — the app ships zero
+              error.tsx, so an unguarded chunk reject used to blank a receipt
+              whose data was ALREADY painted. Absorbed, the island simply
+              unmounts: the receipt renders WITHOUT pill/live-region, the
+              same shape the offline restore already ships. */}
+          {!offline && (
+            <LazyFeedBoundary>
+              <OrderLiveFeed orderId={order.id} orderStatus={order.status} />
+            </LazyFeedBoundary>
+          )}
         </div>
         <OrderTimeline order={order} />
         {/* Tracking-page delivery polish (session 119): once the order is
@@ -414,7 +429,9 @@ export default function ReceiptBody({
           <p className="mt-1 text-sm text-stone-500">
             {t('rateBody', { name: order.restaurant?.name ?? t('rateRestaurantFallback') })}
           </p>
-          <RateOrderCard orderId={order.id} />
+          <LazyFeedBoundary>
+            <RateOrderCard orderId={order.id} />
+          </LazyFeedBoundary>
         </div>
       )}
 
