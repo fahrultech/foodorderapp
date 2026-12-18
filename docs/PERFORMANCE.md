@@ -816,12 +816,12 @@ measures them (the session-177 doctrine).
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
 | `/dashboard` | 145929 |
-| `/dashboard/analytics` | 143046 |
+| `/dashboard/analytics` | 143299 |
 | `/dashboard/kitchen` | 144191 |
 | `/dashboard/menu` | 143898 |
 | `/dashboard/reviews` | 141785 |
 | `/driver` | 143117 |
-| `/admin` | 142419 |
+| `/admin` | 142685 |
 | `/account` | 140444 |
 | `/addresses` | 140489 |
 | `/favorites` | 139719 |
@@ -834,6 +834,20 @@ measures them (the session-177 doctrine).
 | `/map` | 137758 |
 | `/orders/[id]` | 150837 |
 | `/orders/my` | 146586 |
+
+Session-205 adoption (Phase 27 #1 — cancel-reason window picker): IN-PATH
+A/B (CI-clean: .env.local aside, cold builds both arms) measured a PURELY
+PAGE-LOCAL growth — `/dashboard/analytics` +253 B and `/admin` +266 B with
+the SEVENTEEN other rows byte-identical (d=0). The picker is the card's own
+module code riding each page chunk (session-201 fold, admin +13 the same
+chunk-grouping wobble); the two new Portal keys x two locales fell BELOW
+the gzip-9 floor on the shared chain, so unlike the session-201 uniform
++62 leg there is NOTHING to distribute. Zero new Tailwind combos — the
+segment buttons reuse the orders/my date-range class strings verbatim.
+Adopted rows = prior budget + exact measured delta, keeping the local
+margins byte-intact (analytics +9, admin +12, both rows inside the
+established +4..+18 CI band). A few-byte CI re-measure is one documented
+re-adopt cycle (session-190 protocol); the 17 d=0 rows carry zero risk.
 
 Session-201 adoption (Phase 26 #1 web half — cancel-reason rollup cards):
 IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)

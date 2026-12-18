@@ -2025,12 +2025,23 @@ Ops / Perf / UX evergreen loops)
 & feed-flip depth (opened 2026-12-18, Phase 26 exhausted; from the Product /
 Ops / UX / Test-coverage evergreen loops)
 
-- [ ] Product: cancel-reason card window picker — session 201 shipped the
+- [x] Product: cancel-reason card window picker — session 201 shipped the
   `days` query closed-range wired client-side but UI-unused (both pages take
   the server default 30). A 7/30/90 segmented control on the shared
   CancelRollupCard (both rungs), EN/ID keys, payload cross-check per the
   session-85 recipe; page-local bundle A/B (no new shared classes — pure
   component state, no new messages-catalog churn beyond the picker labels).
+  (2026-12-18, session 205; shipped on both rungs — card stays stateless and
+  the pressed segment rides the SERVER-echoed windowDays (card unmounts
+  mid-refetch, so no optimistic highlight is representable); admin's rollup
+  read left the four-way Promise.all into a window-keyed effect, so a picker
+  click refetches ONLY the rollup; A/B purely page-local: analytics +253,
+  admin +266, the other SEVENTEEN rows d=0 (first A/B leg ever with a zero
+  uniform component — the two-key catalog delta fell below the gzip-9 floor);
+  budgets adopted prior + exact delta; e2e adds owner+admin picker legs with
+  wire/echo/pressed cross-checks, an active-segment no-op probe, and the ID
+  label pins; full suite 219/219 x2 fresh seeds, budget gate 19/19, curl
+  smoke days=7/90/0/999 on the live API; API untouched.)
 - [ ] Ops: boot-time sanity WARN for the pending-backlog knob pair —
   session 202's named leftover: an operator lowering STALE_ORDER_MINUTES
   below ALERT_PENDING_AGE_MINUTES silently inverts the early warning into a
