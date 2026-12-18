@@ -40,18 +40,24 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   new budgets. Honest note recorded in PERFORMANCE.md: the "uniform +16" leg
   was NOT uniform on CI (per-row +16/+4/-1 class wobble) — extrapolated small
   shifts ride one re-adopt cycle, exactly as the band doctrine predicts.
-- API leg red again on the KNOWN intermittent: `receipt-statement-budget.http.spec.ts`,
-  9 legs, suite total 133/2125 (2116 passed) — fifth sample of the class
-  session 203 attributed (3 reds, green, green, red now), with the api-job
-  annotation channel naming the two headliners: "owner bearer read costs
+- API leg red on BOTH session-204 runs with the identical pre-existing
+  signature: `receipt-statement-budget.http.spec.ts`, 9 legs each, suite
+  total 133/2125 (2116 passed both times) — the class session 203 attributed
+  (its first four samples: 3 reds then green; since then the planner run
+  ee5c77e went fully green ~4 h before a5424b9 and 8ac21dc both red). The
+  annotation channel named the two headliners: "owner bearer read costs
   EXACTLY 1 statement" and "receipt proof-ok read costs EXACTLY 1 statement
-  and still embeds items + restaurant" — the window-count legs, consistent
-  with the straggler-into-adjacent-window suspect list. This push touched
-  ZERO api files (git diff apps/api = 0), so it is not a regression of
-  session 204; the decision-input capture (full Expected/Received diffs) is
+  and still embeds items + restaurant" — both WINDOW-COUNT legs, consistent
+  with the straggler-into-adjacent-window suspect list. Both red runs had
+  ZERO api files changed (docs/web pushes), so this is not a session-204
+  regression — and the docs-only 8ac21dc red (run 50209047145) is itself a
+  data point: nothing in the tree moved between the green and red samples.
+  The decision-input capture (full Expected/Received diff bodies) stays
   capped to the two test-name lines by the annotation channel — a next
-  session wanting the diff bodies should widen the CI emit block or attach
-  the jest log as an artifact.
+  session wanting the bodies should widen the CI emit block or attach the
+  jest log as an artifact.
+- 8ac21dc CI verdicts: WEB GREEN (the three re-adopted legs held), E2E
+  GREEN, both drift legs GREEN — the only red is the named intermittent.
 - E2E leg: GREEN on the runner (full suite incl. the three new portal
   feed-less legs against the production build on GitHub runners).
 
