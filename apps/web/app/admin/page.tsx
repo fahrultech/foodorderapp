@@ -9,6 +9,7 @@ import { authedCall } from '@/lib/authed-call';
 import { AdminOverview, AlertsHistory, api, formatPrice, MetricsSnapshot, CancelReasonRollup } from '@/lib/api';
 import StatusBadge from '@/components/StatusBadge';
 import CancelRollupCard from '@/components/CancelRollupCard';
+import LazyFeedBoundary from '@/components/LazyFeedBoundary';
 
 // Bundle trim (Phase 8): the traffic panel is NOT part of the /admin route
 // payload anymore. The dynamic import only starts when the component is
@@ -16,6 +17,9 @@ import CancelRollupCard from '@/components/CancelRollupCard';
 // chunk is fetched strictly BEHIND the GET /admin/metrics round-trip. Admins
 // on a metrics outage (or a 401) never download it. ssr:false because the
 // snapshot is bearer-only client data — there is nothing to server-render.
+// Session 208 (Phase 27 #5): every render site below rides LazyFeedBoundary
+// — a chunk reject after the payload already painted must absorb to the
+// panel-less shape, never fall to the default screen and blank the route.
 /** Module-scope dynamic() cannot call hooks — this tiny component owns the
  *  localized skeleton aria-label (Portal.trafficLoadingAria, session 93). */
 function TrafficPanelSkeleton() {
@@ -251,7 +255,9 @@ export default function AdminPage() {
 
           <div className="mt-10">
             {metrics ? (
-              <TrafficPanel snapshot={metrics} />
+              <LazyFeedBoundary>
+                <TrafficPanel snapshot={metrics} />
+              </LazyFeedBoundary>
             ) : metricsError ? (
               <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-800" data-testid="traffic-load-error">
                 <p className="font-bold">{t('trafficLoadError')}</p>
@@ -262,10 +268,14 @@ export default function AdminPage() {
 
           {/* Alert history (Phase 11): degrades independently of the traffic
               panel — a history-only failure shows its own card, never blanks
-              the tables or the traffic section. */}
+              the tables or the traffic section. The boundary keeps a CHUNK
+              failure per-island too (session 208): blocking the alerts
+              import absorbs its panel alone, the traffic arm survives. */}
           <div className="mt-10">
             {alertsHistory ? (
-              <AlertsHistoryPanel history={alertsHistory} />
+              <LazyFeedBoundary>
+                <AlertsHistoryPanel history={alertsHistory} />
+              </LazyFeedBoundary>
             ) : alertsHistoryError ? (
               <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-800" data-testid="alerts-history-load-error">
                 <p className="font-bold">{t('alertsLoadError')}</p>

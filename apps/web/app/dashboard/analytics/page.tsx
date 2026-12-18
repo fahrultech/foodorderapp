@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { api, formatPrice } from '@/lib/api';
 import type { Restaurant, RestaurantAnalytics, RestaurantMetricsSnapshot, PayoutLedger, CancelReasonRollup } from '@/lib/api';
 import CancelRollupCard from '@/components/CancelRollupCard';
+import LazyFeedBoundary from '@/components/LazyFeedBoundary';
 import { authedCall } from '@/lib/authed-call';
 import { useTranslations } from 'next-intl';
 
@@ -443,16 +444,23 @@ export default function AnalyticsPage() {
 
       {/* Traffic section degrades LOUD but only itself (session 85/91 rule:
           a failed load never silently hides — and never claims "no data"
-          either: the honest zero rows come from a SUCCESSFUL fetch). */}
+          either: the honest zero rows come from a SUCCESSFUL fetch).
+          Session 208 (Phase 27 #5): an unfetchable panel CHUNK is its own
+          degraded rung — the boundary absorbs the reject, the strip is
+          simply absent while every static card/table stays painted (the
+          portals'/receipt's island rule; a fetch FAILURE still renders the
+          loud card below). */}
       {selectedId && (trafficLoading || traffic || trafficError) && (
         <div className="mt-10">
           {traffic ? (
-            <TrafficPanel
-              snapshot={traffic}
-              heading={t('ownerTrafficHeading', {
-                restaurant: selected?.name ?? t('fallbackRestaurantName'),
-              })}
-            />
+            <LazyFeedBoundary>
+              <TrafficPanel
+                snapshot={traffic}
+                heading={t('ownerTrafficHeading', {
+                  restaurant: selected?.name ?? t('fallbackRestaurantName'),
+                })}
+              />
+            </LazyFeedBoundary>
           ) : trafficError ? (
             <div
               role="alert"

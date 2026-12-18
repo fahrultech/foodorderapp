@@ -28,8 +28,55 @@ function webDir(): string {
   return resolve(__dirname, '../../apps/web');
 }
 
+/**
+ * Session 208 (Phase 27 #5): the two other lazy families the unified
+ * island-boundary rule now covers. Same self-vindicating shape as
+ * lazyFeedChunks — the anchor literal lives ONLY inside the dynamic() target
+ * module, so if the import is ever re-staticized the chunk lands in a
+ * manifest entry, this scan empties, and every dependent leg fails loudly
+ * (session-106 dead-gate doctrine).
+ */
 export function lazyFeedChunks(): string[] {
   return lazyChunksCarrying(['subscribe:restaurant', 'engine.io']);
+}
+
+/** Leaflet islands: the tile URL exists only inside OrderRouteMap /
+ *  RestaurantMap module sources (both mounted through ssr:false dynamic). */
+export function lazyMapChunks(): string[] {
+  return lazyChunksCarrying(['tile.openstreetmap.org']);
+}
+
+/** TrafficPanel component chunk (its card-grid testid lives only there). */
+export function lazyTrafficChunks(): string[] {
+  return lazyChunksCarrying(['traffic-cards']);
+}
+
+/** AlertsHistoryPanel component chunk (panel testid lives only there). */
+export function lazyAlertsChunks(): string[] {
+  return lazyChunksCarrying(['alerts-history-panel']);
+}
+
+/**
+ * Generic context-level abort for a lazy chunk set (session-204 SW-blindness
+ * contract: page.route never sees service-worker-served chunks; aborted
+ * upstreams never enter the SW cache either). blockFeedChunks is the
+ * feed-family twin of this; the new families ride blockChunks directly.
+ */
+export async function blockChunks(page: Page, chunks: string[], why: string): Promise<string[]> {
+  expect(
+    chunks.length,
+    `the ${why} must live in lazy-only chunks (static import reverted?)`,
+  ).toBeGreaterThan(0);
+  const urls = new Set(chunks.map((c) => `/_next/${c}`));
+  await page.context().route('**/_next/static/chunks/**', (route) => {
+    const url = new URL(route.request().url());
+    return urls.has(url.pathname) ? route.abort() : route.fallback();
+  });
+  return [...urls];
+}
+
+export async function blockFeedChunks(page: Page): Promise<string[]> {
+  return blockChunks(page, lazyFeedChunks(), 'lazy feed islands');
 }
 
 /**
@@ -62,20 +109,6 @@ export function lazyChunksCarrying(literals: string[]): string[] {
   };
   walk(join(web, '.next/static/chunks'));
   return found;
-}
-
-export async function blockFeedChunks(page: Page): Promise<string[]> {
-  const chunks = lazyFeedChunks();
-  expect(
-    chunks.length,
-    'the lazy feed islands must live in lazy-only chunks (static import reverted?)',
-  ).toBeGreaterThan(0);
-  const urls = new Set(chunks.map((c) => `/_next/${c}`));
-  await page.context().route('**/_next/static/chunks/**', (route) => {
-    const url = new URL(route.request().url());
-    return urls.has(url.pathname) ? route.abort() : route.fallback();
-  });
-  return [...urls];
 }
 
 /**
