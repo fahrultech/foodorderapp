@@ -53,6 +53,9 @@ export default function AnalyticsPage() {
   const [payoutsError, setPayoutsError] = useState<string | null>(null);
   const [cancelRollup, setCancelRollup] = useState<CancelReasonRollup | null>(null);
   const [cancelRollupError, setCancelRollupError] = useState<string | null>(null);
+  // Window picker (Phase 27 #1): page-owned request state, default = server
+  // default. The rendered highlight rides the response's windowDays instead.
+  const [cancelDays, setCancelDays] = useState(30);
   const [trafficError, setTrafficError] = useState<string | null>(null);
   const [trafficLoading, setTrafficLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -179,8 +182,8 @@ export default function AnalyticsPage() {
   // Cancel-reason rollup (Phase 26 #1): a FOURTH independent fetch, mirroring
   // the payout-ledger pattern — a failed read degrades only its own card and
   // never blanks revenue, hourly, payouts or traffic (session-85 rule). The
-  // server owns the window (default 30 days) and the ordering contract; the
-  // client sends no params on purpose.
+  // server owns the window RESOLUTION; the picker (Phase 27 #1) sends the
+  // requested days and the response echoes what was applied.
   useEffect(() => {
     if (status !== 'signedIn' || !isOwnerish || !selectedId) {
       setCancelRollup(null);
@@ -192,7 +195,7 @@ export default function AnalyticsPage() {
     setCancelRollupError(null);
     void (async () => {
       const res = await authedCall(getAccessToken, logout, (token) =>
-        api.getRestaurantCancelReasons(token, selectedId),
+        api.getRestaurantCancelReasons(token, selectedId, { days: cancelDays }),
       );
       if (!alive) return;
       if (res.ok) {
@@ -205,7 +208,7 @@ export default function AnalyticsPage() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, isOwnerish, selectedId, reloadKey, getAccessToken, logout]);
+  }, [status, isOwnerish, selectedId, reloadKey, cancelDays, getAccessToken, logout]);
 
   const selected = useMemo(
     () => (restaurants ?? []).find((restaurant) => restaurant.id === selectedId) ?? null,
@@ -426,7 +429,7 @@ export default function AnalyticsPage() {
           empty rows = the honest "no cancels in window"); a failed read
           renders ITS OWN loud card — never an empty table pretending there
           were no cancels (session-85/91 degradation doctrine). */}
-      {selectedId && cancelRollup && <CancelRollupCard rollup={cancelRollup} />}
+      {selectedId && cancelRollup && <CancelRollupCard rollup={cancelRollup} onDaysChange={setCancelDays} />}
       {selectedId && cancelRollupError && (
         <div
           role="alert"

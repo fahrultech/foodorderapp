@@ -97,6 +97,9 @@ export default function AdminPage() {
   const [alertsHistoryError, setAlertsHistoryError] = useState<string | null>(null);
   const [cancelReasons, setCancelReasons] = useState<CancelReasonRollup | null>(null);
   const [cancelReasonsError, setCancelReasonsError] = useState<string | null>(null);
+  // Window picker (Phase 27 #1): page-owned request state, default = server
+  // default; the card's highlight rides the response's windowDays.
+  const [cancelDays, setCancelDays] = useState(30);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -113,18 +116,16 @@ export default function AdminPage() {
     setError(null);
     setMetricsError(null);
     setAlertsHistoryError(null);
-    setCancelReasonsError(null);
     void (async () => {
-      // Overview failure keeps the existing banner semantics; a metrics-only,
-      // history-only or rollup-only failure never blanks the tables — it
-      // degrades just that section. The history read NEVER writes
-      // server-side (session-112 observer-exempt), so polling cannot shift
-      // the series under the view; the cancel rollup is read-only the same way.
-      const [overviewResult, metricsResult, historyResult, reasonsResult] = await Promise.all([
+      // Overview failure keeps the existing banner semantics; a metrics-only
+      // or history-only failure never blanks the tables — it degrades just
+      // that section. The history read NEVER writes server-side
+      // (session-112 observer-exempt), so polling cannot shift the series
+      // under the view.
+      const [overviewResult, metricsResult, historyResult] = await Promise.all([
         authedCall(getAccessToken, logout, (token) => api.adminOverview(token)),
         authedCall(getAccessToken, logout, (token) => api.adminMetrics(token)),
         authedCall(getAccessToken, logout, (token) => api.adminAlertsHistory(token)),
-        authedCall(getAccessToken, logout, (token) => api.adminCancelReasons(token)),
       ]);
       if (!alive) return;
       if (overviewResult.ok) setData(overviewResult.data);
@@ -133,14 +134,35 @@ export default function AdminPage() {
       else if (metricsResult.kind === 'error') setMetricsError(metricsResult.message);
       if (historyResult.ok) setAlertsHistory(historyResult.data);
       else if (historyResult.kind === 'error') setAlertsHistoryError(historyResult.message);
-      if (reasonsResult.ok) setCancelReasons(reasonsResult.data);
-      else if (reasonsResult.kind === 'error') setCancelReasonsError(reasonsResult.message);
       setLoading(false);
     })();
     return () => {
       alive = false;
     };
   }, [status, isAdmin, getAccessToken, logout, reloadKey]);
+
+  // Cancel-reason rollup (Phase 26 #1 + window picker Phase 27 #1): own
+  // effect on BOTH rungs now, mirroring the analytics page's fourth-fetch
+  // pattern — a window click refetches ONLY the rollup, and a failed read
+  // still degrades just its own card (session-85 rule). Read-only the same
+  // way the history read is.
+  useEffect(() => {
+    if (status !== 'signedIn' || !isAdmin) return;
+    let alive = true;
+    setCancelReasons(null);
+    setCancelReasonsError(null);
+    void (async () => {
+      const res = await authedCall(getAccessToken, logout, (token) =>
+        api.adminCancelReasons(token, { days: cancelDays }),
+      );
+      if (!alive) return;
+      if (res.ok) setCancelReasons(res.data);
+      else if (res.kind === 'error') setCancelReasonsError(res.message);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [status, isAdmin, getAccessToken, logout, reloadKey, cancelDays]);
 
   if (status === 'loading') {
     return <main className="mx-auto max-w-6xl px-4 py-10"><div className="h-40 animate-pulse rounded-2xl bg-stone-100" /></main>;
@@ -254,7 +276,7 @@ export default function AdminPage() {
 
           {/* Cancel-reason rollup (Phase 26 #1): platform-wide patterns from
               the admin rung; degrades independently like metrics/history. */}
-          {cancelReasons && <CancelRollupCard rollup={cancelReasons} />}
+          {cancelReasons && <CancelRollupCard rollup={cancelReasons} onDaysChange={setCancelDays} />}
           {cancelReasonsError && (
             <div role="alert" className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-800" data-testid="cancel-rollup-load-error">
               <p className="font-bold">{t('cancelRollupLoadError')}</p>

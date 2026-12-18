@@ -449,6 +449,8 @@
     "cancelRollupThCancels": "Jumlah",
     "cancelRollupThLast": "Pembatalan terakhir",
     "cancelRollupLoadError": "Gagal memuat pola pembatalan.",
+    "cancelRollupWindowAria": "Rentang pembatalan",
+    "cancelRollupWindowDays": "{days} hari",
     "histGateTitle": "Masuk untuk melihat pesanan Anda",
     "histGateBody": "Riwayat pesanan tersimpan di akun Anda. Masuk dan kembali ke sini.",
     "histTitle": "Pesanan saya",

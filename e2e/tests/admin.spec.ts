@@ -79,6 +79,30 @@ test('admin cancel-reason rollup card shows the seeded pattern', async ({ page }
     payload.items[0].lastCancelledAt,
   );
   await expect(card.getByTestId('cancel-rollup-row')).toContainText(expected);
+
+  // Window picker (Phase 27 #1, admin rung): the SAME trio + payload
+  // cross-check rides the platform route. The seeded FO-SEED6 cancel is
+  // minutes old, so days=7 keeps it visible; clicking 7 proves the wire
+  // (days=7), the echo (windowDays=7) and the server-truth highlight in
+  // one leg, then back to 30 leaves the file's state as found.
+  const [win7res] = await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/admin/cancel-reasons') && res.status() === 200),
+    card.getByTestId('cancel-rollup-window-7').click(),
+  ]);
+  const win7 = await win7res.json();
+  expect(new URL(win7res.url()).searchParams.get('days')).toBe('7');
+  expect(win7.windowDays).toBe(7);
+  expect(win7.cancelledTotal).toBe(1);
+  await expect(card.getByTestId('cancel-rollup-window-7')).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.getByTestId('cancel-rollup-window-30')).toHaveAttribute('aria-pressed', 'false');
+  await expect(card.getByTestId('cancel-rollup-summary')).toContainText('within the last 7 days');
+  // Return to the default window so nothing after this leg can see drift.
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/admin/cancel-reasons') && res.status() === 200),
+    card.getByTestId('cancel-rollup-window-30').click(),
+  ]);
+  await expect(card.getByTestId('cancel-rollup-window-30')).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.getByTestId('cancel-rollup-summary')).toContainText('within the last 30 days');
 });
 
 test('non-admin accounts do not get an admin navigation entry', async ({ page }) => {

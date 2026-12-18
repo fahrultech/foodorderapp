@@ -449,6 +449,8 @@
     "cancelRollupThCancels": "Cancels",
     "cancelRollupThLast": "Last cancel",
     "cancelRollupLoadError": "Could not load cancellation patterns.",
+    "cancelRollupWindowAria": "Cancellation window",
+    "cancelRollupWindowDays": "{days, plural, one {# day} other {# days}}",
     "histGateTitle": "Sign in to see your orders",
     "histGateBody": "Your order history lives in your account. Sign in and come right back here.",
     "histTitle": "My orders",

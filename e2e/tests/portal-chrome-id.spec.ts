@@ -197,6 +197,16 @@ test('analytics: summary cards and hourly table render in Indonesian', async ({ 
   // plural leg in Indonesian — session-102 param doctrine respected).
   await expect(page.getByTestId('cancel-rollup-row')).toContainText('Stok habis');
   await expect(page.getByTestId('cancel-rollup-summary')).toContainText('1 pesanan dibatalkan dalam 30 hari terakhir');
+  // Window picker labels (Phase 27 #1): the trio rides the ID locale — no
+  // plural leg (session-102 param doctrine), and the group gets its own
+  // localized accessible name.
+  await expect(
+    page.getByRole('group', { name: 'Rentang pembatalan' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('cancel-rollup-window-7')).toHaveText('7 hari');
+  await expect(page.getByTestId('cancel-rollup-window-30')).toHaveText('30 hari');
+  await expect(page.getByTestId('cancel-rollup-window-90')).toHaveText('90 hari');
+  await expect(page.getByTestId('cancel-rollup-window-30')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('order history: tabs, rows and pagination render in Indonesian', async ({ page }) => {

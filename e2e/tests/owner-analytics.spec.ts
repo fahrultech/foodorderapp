@@ -110,6 +110,53 @@ test('owner can inspect analytics, upload a menu image, and run the kitchen boar
   await expect(rollupCard.getByTestId('cancel-rollup-summary')).toContainText('1 cancelled order');
   await expect(rollupCard.getByTestId('cancel-rollup-empty')).toHaveCount(0);
 
+  // Window picker (Phase 27 #1): the card ships a 7/30/90 aria-pressed
+  // segment trio (orders/my date-range idiom, session 186). The payload
+  // cross-check (session-85 recipe) is TWO-fold per leg: the wire carries
+  // the clicked ?days= AND the response echoes windowDays — and the DOM
+  // highlight only ever moves once that server echo renders, because the
+  // effect unmounts the card mid-refetch (no optimistic segment is even
+  // representable). The seeded Seoul cancel is minutes old, so it stays
+  // inside every offered window; only the window words change.
+  const windowGroup = rollupCard.getByTestId('cancel-rollup-window-group');
+  await expect(windowGroup.getByRole('button')).toHaveCount(3);
+  await expect(rollupCard.getByTestId('cancel-rollup-window-30')).toHaveAttribute('aria-pressed', 'true');
+  const [win7] = await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/orders/cancel-reasons') && res.status() === 200),
+    rollupCard.getByTestId('cancel-rollup-window-7').click(),
+  ]);
+  const win7Payload = await win7.json();
+  expect(new URL(win7.url()).searchParams.get('days')).toBe('7');
+  expect(win7Payload.windowDays).toBe(7);
+  expect(win7Payload.cancelledTotal).toBe(1);
+  await expect(rollupCard.getByTestId('cancel-rollup-window-7')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rollupCard.getByTestId('cancel-rollup-window-30')).toHaveAttribute('aria-pressed', 'false');
+  await expect(rollupCard.getByTestId('cancel-rollup-summary')).toContainText('within the last 7 days');
+  const [win90] = await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/orders/cancel-reasons') && res.status() === 200),
+    rollupCard.getByTestId('cancel-rollup-window-90').click(),
+  ]);
+  expect((await win90.json()).windowDays).toBe(90);
+  await expect(rollupCard.getByTestId('cancel-rollup-window-90')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rollupCard.getByTestId('cancel-rollup-summary')).toContainText('within the last 90 days');
+  // Clicking the ACTIVE segment must fire NO request: count rollup responses
+  // across a settled click window.
+  let rollupFetches = 0;
+  const countRollup = (res: { url: () => string }) => {
+    if (res.url().includes('/orders/cancel-reasons')) rollupFetches += 1;
+  };
+  page.on('response', countRollup);
+  await rollupCard.getByTestId('cancel-rollup-window-90').click();
+  await page.waitForTimeout(1000);
+  page.off('response', countRollup);
+  expect(rollupFetches, 'the pressed segment is inert').toBe(0);
+  // Return to 30 so the restore/empty pins below read exactly as before.
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/orders/cancel-reasons') && res.status() === 200),
+    rollupCard.getByTestId('cancel-rollup-window-30').click(),
+  ]);
+  await expect(rollupCard.getByTestId('cancel-rollup-window-30')).toHaveAttribute('aria-pressed', 'true');
+
   // Restore the Warung selection so the later menu/kitchen legs in this test
   // run against the same restaurant context they were written for.
   await switcher.selectOption({ label: 'Warung Nusantara' });
