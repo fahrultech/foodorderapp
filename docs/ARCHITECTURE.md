@@ -1151,7 +1151,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   older than `ALERT_PENDING_AGE_MINUTES` (default 20, deliberately BELOW the
   45min sweep horizon so the page lands while the orders are still rescuable)
   and fires STRICTLY above `ALERT_PENDING_BACKLOG_MAX` (default 3 — the
-  walk-away trickle is noise, a cluster is a jam). The count runs
+  walk-away trickle is noise, a cluster is a jam). THE PAIR IS BOOT-CHECKED
+  (Phase 27 #2): the resolved floor must stay STRICTLY BELOW the resolved
+  `STALE_ORDER_MINUTES` — at/above it the sweep cancels the counted orders
+  before the rule can act, degrading the early warning into a post-mortem —
+  so `PendingBacklogObserver.onApplicationBootstrap` compares BOTH resolved
+  values through the very parsers each consumer uses (garbage folds to
+  defaults before the compare; the equality case counts as inverted) and
+  logs EXACTLY ONE startup WARN naming both numbers, never on a healthy
+  pair. A fix is an env change + restart, not a hot reload.) The count runs
   `countStalePending`, the alert twin of the sweep's OWN candidate predicate,
   through a caller-supplied `PendingBacklogObserver.input()` (rules 4/6/9
   doctrine a fourth time; unreadable counts report honest not-evaluated).

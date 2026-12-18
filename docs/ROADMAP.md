@@ -2042,11 +2042,20 @@ Ops / UX / Test-coverage evergreen loops)
   wire/echo/pressed cross-checks, an active-segment no-op probe, and the ID
   label pins; full suite 219/219 x2 fresh seeds, budget gate 19/19, curl
   smoke days=7/90/0/999 on the live API; API untouched.)
-- [ ] Ops: boot-time sanity WARN for the pending-backlog knob pair —
+- [x] Ops: boot-time sanity WARN for the pending-backlog knob pair —
   session 202's named leftover: an operator lowering STALE_ORDER_MINUTES
   below ALERT_PENDING_AGE_MINUTES silently inverts the early warning into a
   post-mortem (the sweep cancels before the rule can page). One loud startup
   WARN line + boot spec; ARCHITECTURE knob bullet gains the invariant.
+  (2026-12-18, session 206; `pendingBacklogKnobPairWarning` compares the two
+  RESOLVED values through each consumer's own per-call parser (garbage folds
+  before the compare, equality counts as inverted), the eager
+  `PendingBacklogObserver` boot hook logs EXACTLY ONE pino level-40 line with
+  the `pending_backlog_knob_pair_inverted` event naming both numbers — zero
+  on a healthy pair; +9 tests (133/2125 → 133/2134), live smoke 12/12 on a
+  fresh 38-migration from-empty DB across FIVE boot arms incl. single-knob
+  breaks, the equality boundary and both garbage-fold arms; API-only, no
+  entity/migration, web delta 0.)
 - [ ] UX: island-boundary parity for the receipt — session 204 left the
   session-197 OrderLiveFeed island unguarded: a ChunkLoadError there still
   falls to the App Router default screen (narrower window than the portals
