@@ -667,6 +667,16 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   a wake-up received while an action is in flight is remembered and flushed
   afterwards, a 10s poll covers feed outages, and stale pre-action responses
   are discarded.
+- **The kitchen badge ages off the lane's own write-once stamp** (session 213)
+  — each card carries a minutes-in-lane pill computed from
+  `confirmedAt`/`preparingAt`/`deliveringAt` for the lane it sits in (never
+  `updatedAt`, which every unrelated write bumps and would silently reset the
+  age; `createdAt` only as the NULL-stamp fallback for pre-stamp rows). The
+  urgency band (ok < 30 min <= slow < 90 min <= late) is exposed as
+  `data-age-level` so tests and any future logic pin the threshold without
+  matching localized copy; the badge clock is re-synced on every successful
+  board fetch and additionally ticked on a 30s interval so a push-quiet board
+  still counts.
 - **Owner analytics are completed-order SQL aggregates** —
   `GET /restaurants/:id/orders/analytics` uses the same JWT + OWNER role guard
   and service-side ownership check as the inbox (admins bypass both owner-role

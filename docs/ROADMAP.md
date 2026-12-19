@@ -2158,7 +2158,7 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   anti-vacuity witness, repair -> `paused` (the honest dashboard semantics —
   an `sse`-sticking pill would pin a broken gate), resume -> `ws` sticks;
   targeted 3/3 + FULL suite 231/231 x2 fresh seeds.)
-- [ ] Product: kitchen lane aging badge — the board shows WHAT is in each
+- [x] Product: kitchen lane aging badge — the board shows WHAT is in each
   lane but not HOW LONG it has been there; the owner can currently only
   infer urgency from lane counts. Add a minutes-in-lane badge per card
   (the status stamps ALREADY ride the wire — session 209 curl-verified
@@ -2168,6 +2168,15 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   choice + a backdated psql fixture leg — remember the wire-time-domain
   naive-local-wall-clock trap); grep e2e-pinned strings BEFORE naming the
   badge copy (session-159 class), EN/ID keys, page-local bundle A/B.
+  (2026-12-19, session 213; per-card pill on the kitchen board — clock is the
+  lane's own write-once stamp with a NULL-stamp fallback to createdAt, bands
+  ok/slow/late at 30/90 min ride `data-age-level` (never localized copy),
+  badge clock synced on every fetch + a 30s tick so a WS-quiet board keeps
+  counting; EN/ID Portal keys; e2e `zz-kitchen-lane-age` 2 legs pin
+  stamp-vs-`updatedAt` (backdated stamp + second-fresh `updatedAt` via psql,
+  test-owned row, restored in finally), the optimistic 0m relight proving
+  stamp-vs-`createdAt`, both bands, the fallback, and the ID copy; in-path
+  A/B kitchen-only +265 B (18 other rows byte-identical), budget adopted.)
 - [ ] Perf: statement truth for the inbox/kitchen poll loop — audit
   statements/request of `GET /restaurants/:id/orders` (the 10s-interval
   loop every portal rides) with the query-logger window recipe
