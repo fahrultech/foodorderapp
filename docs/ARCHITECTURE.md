@@ -550,6 +550,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   `traffic-cards` / `alerts-history-panel` out of the four host page
   entries). A data-present render gate still narrows each fetch window, but
   the class is now closed app-wide: no `dynamic()` call site is unguarded.
+  SESSION 210 (Phase 28 #1) made the rule STATICALLY enforced too:
+  `ops/dynamic-guard.mjs` (selftests `ops/dynamic-guard.test.mjs` on the CI
+  api-job ops-selftests line) fails on ANY `= dynamic(` declaration whose
+  in-file `<NAME>` render sites are not all inside `<LazyFeedBoundary>`
+  regions — a declared-but-never-rendered name is a violation too (the
+  cross-file escape), and a walk finding zero declarations fails as a
+  dead gate rather than passing vacuously. The ten-arm inventory is pinned
+  as a conscious ratchet; the behavioral sabotage legs stay the runtime
+  backstop (by-reference renders stay invisible to a tag scan).
 - **Driver assignment is a separate, exact-role API boundary** — users may carry
   the `driver` role, while orders keep a nullable indexed `driverId` FK to users
   (`ON DELETE SET NULL`). Owners (or admins through the established owner-route
