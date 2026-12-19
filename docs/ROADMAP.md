@@ -2117,7 +2117,7 @@ exhausted; from the Product / Ops / UX / Test-coverage evergreen loops)
 kitchen lane aging & inbox statement truth (opened 2026-12-18, Phase 27
 exhausted; from the Ops / Test / Product / Perf evergreen loops)
 
-- [ ] Ops: static CI gate for unguarded `dynamic()` sites — session 208's
+- [x] Ops: static CI gate for unguarded `dynamic()` sites — session 208's
   named leftover: the island-boundary rule is currently pinned behaviorally
   + by convention only. Add an ops script + `node --test` case (the
   boot-env-contract.test.mjs precedent, wired on the CI ops-selftests line)
@@ -2126,6 +2126,14 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   component-internal dynamics checked at the component), with a proven
   NEGATIVE control (one deliberately unwrapped declaration turns it red)
   and the dead-gate shape (zero dynamic sites found also fails).
+  (2026-12-19, session 210; `ops/dynamic-guard.mjs` walks apps/web .ts/.tsx
+  with comment/string blanking so docstring tag-mentions can't forge a
+  render site; every in-file `<NAME>` usage of a `= dynamic(` declaration
+  must sit inside a stack-paired `<LazyFeedBoundary>` region, a
+  declared-but-never-rendered name is a violation (cross-file escape),
+  zero declarations is a DEAD-GATE fail; alert-scan exit doctrine 0/1/2;
+  live real-tree negative control + 11 node:test cases incl. the exact
+  ten-arm inventory ratchet; CI line extended.)
 - [ ] E2E: runtime chunk-abort leg for the owner analytics TrafficPanel —
   session 208's leftover: `/dashboard/analytics` has the ratchet and a
   shared-component proof but no own runtime abort leg; rides the
