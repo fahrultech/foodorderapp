@@ -29,7 +29,10 @@ import {
  *  - panels: the page's own cards/tables (static DOM) stay; only the lazy
  *    panel disappears. Blocking the traffic chunks must NOT take the alerts
  *    panel with it (scope discipline, session-204 rule) — pinned by the
- *    cross-live admin legs.
+ *    cross-live admin legs. The OWNER analytics leg (session 211, Phase 28
+ *    #2) closes the last runtime gap: the wrap lives at the analytics page's
+ *    OWN render site, so only an analytics-hosted abort can prove it — the
+ *    admin legs exercise the sibling instance of the shared component.
  *
  * Old tree (unguarded) fails the paint legs exactly at the post-reject
  * window: the default screen replaces the route. The RED-first proof ran
@@ -155,4 +158,57 @@ test('/admin keeps the traffic panel with the alerts chunks unreachable (inverse
   await expect(page.getByTestId('alerts-panel-loading')).toHaveCount(0);
   await page.waitForTimeout(1_500);
   await expect(page.getByTestId('traffic-cards')).toBeVisible();
+});
+
+// Session 211 (Phase 28 #2): the owner analytics TrafficPanel is the LAST
+// boundary-wrapped dynamic() site without its own runtime abort leg. The
+// ratchet (test 1) pins the analytics page entry carries no 'traffic-cards'
+// literal, and the shared-component proof (admin-traffic) shows the OWNER
+// metrics payload renders the panel when the chunk is reachable — but the
+// wrap itself lives at the /dashboard/analytics render site, so only an
+// analytics-hosted chunk death can prove THIS page keeps its static core.
+// Read-only: one owner UI login (seed account, config-raised auth bucket),
+// zero new fixtures, zero mutations — the existence-based anchors hold for
+// either seeded restaurant, so no seed-absolute pin is joined.
+//
+// Anti-vacuity (the admin legs' witness, same reasoning): asserting
+// traffic-load-error == 0 proves the metrics FETCH succeeded — i.e. the
+// render gate opened, the skeleton showed, the chunk request fired and died,
+// and the boundary swallowed exactly that. Without it, a failed fetch (loud
+// error card path) would leave the strip equally absent and the leg would
+// pin nothing. The visible positive render of the same island is held by
+// admin-traffic's owner rung, so a healthy chunk cannot be what makes this
+// leg pass by accident on a later edit either: if the block ever goes inert,
+// traffic-cards becomes visible and toHaveCount(0) goes red.
+test('/dashboard/analytics paints its static core with the traffic chunks unreachable (owner leg)', async ({
+  page,
+}) => {
+  await blockChunks(page, lazyTrafficChunks(), 'TrafficPanel chunks');
+  await signInUi(page, 'owner@foodorder.app', { goto: '/login' });
+  await expect(page).not.toHaveURL(/\/login/);
+  await page.goto('/dashboard/analytics');
+
+  // Static page core paints: the summary cards, the hourly table and BOTH
+  // independent fetch cards (payouts + cancel rollup) ride no lazy chunk.
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Restaurant analytics' }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('analytics-gross-revenue')).toBeVisible();
+  await expect(page.getByTestId('analytics-completed-orders')).toBeVisible();
+  await expect(page.getByTestId('analytics-busiest-hour')).toBeVisible();
+  await expect(page.getByTestId('payouts-card')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('cancel-rollup-card')).toBeVisible({ timeout: 10_000 });
+
+  // The panel absorbed its reject on THIS page: no content, no lingering
+  // skeleton, no loud error card (chunk loss is the display rung, distinct
+  // from the fetch-failure rung that renders traffic-load-error).
+  await expect(page.getByTestId('traffic-cards')).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId('traffic-panel-loading')).toHaveCount(0);
+  await expect(page.getByTestId('traffic-load-error')).toHaveCount(0);
+
+  // Stable after settle — the absorbed island does not retry itself back in
+  // or drag the painted core down with it.
+  await page.waitForTimeout(1_500);
+  await expect(page.getByTestId('analytics-gross-revenue')).toBeVisible();
+  await expect(page.getByTestId('traffic-cards')).toHaveCount(0);
 });
