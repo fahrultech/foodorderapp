@@ -280,6 +280,8 @@
     "laneOutForDelivery": "Out for delivery",
     "laneOutHint": "Handed off and on the way",
     "kitchenCapped": "Showing the oldest 50 of {total}. Use Orders for the full queue.",
+    "laneAgeBadge": "{minutes}m",
+    "laneAgeAria": "In lane {minutes} min",
     "driverGateTitle": "Sign in to view deliveries",
     "driverGateBody": "Driver assignments are tied to your account.",
     "driverAccessTitle": "Driver access required",

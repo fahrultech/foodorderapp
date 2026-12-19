@@ -817,7 +817,7 @@ measures them (the session-177 doctrine).
 |---|---|
 | `/dashboard` | 145511 |
 | `/dashboard/analytics` | 143423 |
-| `/dashboard/kitchen` | 143807 |
+| `/dashboard/kitchen` | 144072 |
 | `/dashboard/menu` | 143900 |
 | `/dashboard/reviews` | 141790 |
 | `/driver` | 142833 |
@@ -834,6 +834,16 @@ measures them (the session-177 doctrine).
 | `/map` | 137875 |
 | `/orders/[id]` | 150968 |
 | `/orders/my` | 146591 |
+
+Session-213 kitchen adoption (page-local, IN-PATH A/B): the lane-aging badge
+touched `app/dashboard/kitchen/page.tsx` + two new Portal message keys. The
+cold in-path A/B read `/dashboard/kitchen` 143764 (HEAD) -> 144029 (modified)
+= +265 B with the other EIGHTEEN rows byte-identical — the messages-*.json
+uniform class did not fire this time (a two-key Portal addition stayed inside
+the kitchen page's own chunk graph locally). Adopted on the established
+method: prior CI-measured number + measured delta (143807 + 265 = 144072);
+no pre-guessing for the CI leg (session-141 calibration band ~+44..+59 B of
+local-vs-CI headroom is already inside the adopted number).
 
 Session-211 re-adopt (runner wobble, zero-web-diff push): the session-211
 push touched ONLY an e2e spec + docs — `git diff` between the green 3965381

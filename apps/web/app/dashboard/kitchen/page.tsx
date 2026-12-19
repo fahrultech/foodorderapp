@@ -84,6 +84,48 @@ function itemSummary(order: Order): string[] {
   return (order.items ?? []).map((item) => `${item.quantity} × ${item.name}`);
 }
 
+// Session 213 (Phase 28 #4): minutes-in-lane badge. The clock is the stamp
+// with which the order ENTERED its current lane — confirmedAt/preparingAt/
+// deliveringAt are write-once per step (the tracking timeline relies on the
+// same contract), so the badge keeps counting across any write that bumps
+// `updatedAt` (driver assignment, restock marker, note edit). A lane with no
+// stamp (rows pre-dating the stamps) honestly falls back to createdAt, and
+// the e2e pins the fallback. The stamps ride the wire as UTC-ISO instants,
+// so client-side minute math is timezone-invariant — the wire-time-domain
+// trap (session 156) only bites DB fixtures that stamp naive wall strings.
+const AGE_SLOW_MIN = 30; // stuck in a lane for a full half hour
+const AGE_LATE_MIN = 90; // something is clearly wrong
+const AGE_TICK_MS = 30_000; // refresh the floor between refetches
+
+type AgeLevel = 'ok' | 'slow' | 'late';
+
+const AGE_LEVEL_CLASS: Record<AgeLevel, string> = {
+  ok: 'bg-stone-100 text-stone-600',
+  slow: 'bg-amber-100 text-amber-900',
+  late: 'bg-rose-100 text-rose-900',
+};
+
+function laneStamp(order: Order, lane: ActiveStatus): string {
+  const stamp =
+    lane === 'confirmed'
+      ? order.confirmedAt
+      : lane === 'preparing'
+        ? order.preparingAt
+        : order.deliveringAt;
+  return stamp ?? order.createdAt;
+}
+
+function laneAgeMinutes(order: Order, lane: ActiveStatus, nowTick: number): number {
+  const ts = Date.parse(laneStamp(order, lane));
+  // Future stamps (client/server clock skew) clamp to 0 rather than
+  // rendering a negative age.
+  return Number.isFinite(ts) ? Math.max(0, Math.floor((nowTick - ts) / 60_000)) : 0;
+}
+
+function ageLevel(minutes: number): AgeLevel {
+  return minutes >= AGE_LATE_MIN ? 'late' : minutes >= AGE_SLOW_MIN ? 'slow' : 'ok';
+}
+
 // Lazy WS feed island (session 204) — see app/dashboard/page.tsx for the
 // split contract; the hook lives in components/PortalWsIsland.tsx.
 const WsIsland = dynamic(() => import('@/components/PortalWsIsland'));
@@ -106,6 +148,10 @@ export default function KitchenDisplayPage() {
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [live, setLive] = useState(true);
+  // Age-badge clock (session 213): synced with every successful board fetch
+  // AND advanced on a slow interval so a WS-quiet board still ticks the
+  // minute floors forward between refetches.
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const lastActionAtRef = useRef(0);
   const syncTimerRef = useRef<number | null>(null);
   const missedSyncRef = useRef(false);
@@ -176,6 +222,7 @@ export default function KitchenDisplayPage() {
       if (selectedRef.current !== restaurantId) return;
       if (res.ok) {
         if (mode === 'silent' && pollIsStaleVsAction(startedAt, lastActionAtRef.current)) return;
+        setNowTick(Date.now());
         setLanes(res.data);
         setLoadFailed(null);
         setSyncIssue(null);
@@ -219,6 +266,13 @@ export default function KitchenDisplayPage() {
     }
   }, [busyOrderId, requestSync]);
 
+  // Badge clock tick (session 213): unconditionally cheap; only the board
+  // renders it. Cleared on unmount like every other timer here.
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), AGE_TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+
   useEffect(
     () => () => {
       if (syncTimerRef.current != null) window.clearTimeout(syncTimerRef.current);
@@ -257,6 +311,7 @@ export default function KitchenDisplayPage() {
       api.setRestaurantOrderStatus(token, selectedId, order.id, lane.action.to),
     );
     if (res.ok) {
+      setNowTick(Date.now());
       setLanes((current) => {
         const next = { ...current };
         for (const activeStatus of ACTIVE_STATUSES) {
@@ -473,7 +528,10 @@ export default function KitchenDisplayPage() {
                 <div data-testid={`kitchen-lane-empty-${lane.status}`} className="rounded-xl border border-dashed border-stone-300 bg-white/70 px-4 py-10 text-center text-sm font-semibold text-stone-500">{t('kitchenQuietLane')}</div>
               ) : items.length === 0 ? null : (
                 <div className="space-y-3">
-                  {items.map((order) => (
+                  {items.map((order) => {
+                    const ageMin = laneAgeMinutes(order, lane.status, nowTick);
+                    const ageLevelName = ageLevel(ageMin);
+                    return (
                     <article
                       key={order.id}
                       data-testid={`kitchen-card-${order.code}`}
@@ -486,7 +544,21 @@ export default function KitchenDisplayPage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-base font-extrabold">{order.code}</h3>
-                        <time dateTime={order.createdAt} className="text-xs font-semibold text-stone-500">{formatTime(order.createdAt)}</time>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          {/* Session 213: minutes-in-lane. The number is the
+                              urgency signal; the band color rides
+                              data-age-level so tests pin the threshold
+                              without matching localized copy. */}
+                          <span
+                            data-testid={`kitchen-age-${order.code}`}
+                            data-age-level={ageLevelName}
+                            aria-label={tc('laneAgeAria', { minutes: String(ageMin) })}
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold tabular-nums ${AGE_LEVEL_CLASS[ageLevelName]}`}
+                          >
+                            {tc('laneAgeBadge', { minutes: String(ageMin) })}
+                          </span>
+                          <time dateTime={order.createdAt} className="text-xs font-semibold text-stone-500">{formatTime(order.createdAt)}</time>
+                        </div>
                       </div>
                       <p className="mt-1 text-sm font-semibold text-stone-700">{order.customerName}</p>
                       <ul className="mt-3 space-y-1.5 border-y border-stone-100 py-3 text-sm text-stone-800">
@@ -506,7 +578,8 @@ export default function KitchenDisplayPage() {
                         {busyOrderId === order.id ? tc('updatingEllipsis') : tc(lane.action.labelKey)}
                       </button>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               {page && page.total > page.items.length && (
