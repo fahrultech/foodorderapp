@@ -2146,11 +2146,18 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   witness proves the fetch SUCCEEDED and the chunk died — the distinct
   display rung), stable after settle; targeted 6/6 + full suite 230/230 x2
   fresh seeds.)
-- [ ] Test: dashboard climb-back re-arm leg — the session-37 SSE arm proves
+- [x] Test: dashboard climb-back re-arm leg — the session-37 SSE arm proves
   the FALL landing but not ladder recovery; mirror the session-209
   flag-gated-Proxy recipe for the dashboard (sabotage -> 'sse', repair +
   Live-toggle re-arm -> 'ws'), honoring the dashboard's own toggle
   semantics (`shouldOpenSse` closes EventSource when paused).
+  (2026-12-19, session 212; third arm of `zz-feed-degradation.spec.ts` —
+  `runFlipLeg` generalized with a degraded-rung option (`sse` pinned on the
+  session-37 15s window; kitchen/driver legs unchanged on `poll`), owner UI
+  login, `dashboard-live-region` REST anchor, `__feedWsAttempts`>=2
+  anti-vacuity witness, repair -> `paused` (the honest dashboard semantics —
+  an `sse`-sticking pill would pin a broken gate), resume -> `ws` sticks;
+  targeted 3/3 + FULL suite 231/231 x2 fresh seeds.)
 - [ ] Product: kitchen lane aging badge — the board shows WHAT is in each
   lane but not HOW LONG it has been there; the owner can currently only
   infer urgency from lane counts. Add a minutes-in-lane badge per card
