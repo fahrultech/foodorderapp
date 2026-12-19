@@ -25,6 +25,23 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 - `git diff apps/api` = 0 lines — no jest/API-build obligation; no entity/migration touched — the drift pipeline is N/A.
 - Sanitizer scan: every added line of all touched files codepoint-checked — zero U+2026 masks, zero asterisk-mask sequences, zero literal backslash-u escapes; `git diff --check` clean.
 
+**CI follow-up (same day, live):** run 50487421573 — **Web (the +265 kitchen
+adoption held with zero wobble), BOTH fresh-Postgres migrate/seed/drift jobs and
+the FULL E2E job went GREEN on the runner.** The API job went red on EXACTLY
+one suite: `receipt-statement-budget.http.spec.ts` — 9 failed / 2125 passed,
+which is every real-DB test in that suite failing while its CI-wiring test
+passes. This is the OPEN intermittent case session 203 recorded (then 3 reds /
+4 greens; the two pushes since have been green), with `apps/api` at ZERO diff
+in this push — same connection-shaped tally as my first local reproduction
+attempt, which turned out to be a harness SASL failure (password-less URL vs
+the scram role), so the runner-side error TEXT is unknown: the annotation feed
+cap-swallowed 7 of 9 test names and published no Expected/Received lines, job
+logs are 403 anonymously, and an anonymous run-rerun is 401. CI-shape local
+arm on a fresh empty DB (CI=true, password-bearing URL derived from .env):
+10/10 GREEN. Next sessions: the daily push re-samples the arm for free; if the
+connection-shape hypothesis holds (all-DB-tests-fail vs per-budget-pin
+failures), the fix targets the spec's DataSource-boot leg, not the counter.
+
 **Left for next sessions:** Phase 28 #5 (inbox/kitchen poll-loop statement audit) is the only open item in the phase — on close, open Phase 29 from the evergreen loops.
 
 ---
