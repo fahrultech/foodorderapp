@@ -38,9 +38,15 @@ the scram role), so the runner-side error TEXT is unknown: the annotation feed
 cap-swallowed 7 of 9 test names and published no Expected/Received lines, job
 logs are 403 anonymously, and an anonymous run-rerun is 401. CI-shape local
 arm on a fresh empty DB (CI=true, password-bearing URL derived from .env):
-10/10 GREEN. Next sessions: the daily push re-samples the arm for free; if the
-connection-shape hypothesis holds (all-DB-tests-fail vs per-budget-pin
-failures), the fix targets the spec's DataSource-boot leg, not the counter.
+10/10 GREEN. RESAMPLED SAME EVENING: the follow-up docs-only push (1e25812)
+went GREEN end-to-end on run 50488922435 — API incl. this suite, Web, both
+drift legs, FULL E2E. The two prior pushes (session 212's d13dc97 and the
+budget commit 5b838d0) also ran API green — since the session-203 record
+(3 reds / 4 greens at the time), run 50487421573 is the only observed red;
+the connection-shape hypothesis
+(all-DB-tests-fail vs per-budget-pin failures) stays the thing to confirm on
+the next red — the fix then targets the spec's DataSource-boot leg, not the
+counter.
 
 **Left for next sessions:** Phase 28 #5 (inbox/kitchen poll-loop statement audit) is the only open item in the phase — on close, open Phase 29 from the evergreen loops.
 
