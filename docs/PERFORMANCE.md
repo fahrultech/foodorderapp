@@ -825,15 +825,33 @@ measures them (the session-177 doctrine).
 | `/account` | 140449 |
 | `/addresses` | 140493 |
 | `/favorites` | 139724 |
-| `/login` | 138900 |
-| `/register` | 139586 |
+| `/login` | 138905 |
+| `/register` | 139591 |
 | `/` | 136517 |
 | `/restaurants/[id]` | 139591 |
-| `/cart` | 140041 |
-| `/checkout` | 143127 |
+| `/cart` | 140046 |
+| `/checkout` | 143132 |
 | `/map` | 137875 |
 | `/orders/[id]` | 150968 |
-| `/orders/my` | 146586 |
+| `/orders/my` | 146591 |
+
+Session-211 re-adopt (runner wobble, zero-web-diff push): the session-211
+push touched ONLY an e2e spec + docs — `git diff` between the green 3965381
+run and red run 50459656859 is apps/web 0 lines — yet the web gate went RED
+on five rows over by exactly +5 B (/orders/my 146591/146586, /checkout
+143132/143127, /cart 140046/140041, /register 139591/139586, /login
+138905/138900) while every other row read under: the session-209 adoptions
+measured EXACTLY at their adopted numbers (/dashboard/menu 143900/143900,
+/dashboard/reviews 141790/141790 — the zero-headroom band again, green THIS
+leg) and the dashboard/kitchen/analytics rows passed with −2..−6 B. Read
+protocol followed: 22 annotations complete, failure side = five measured/
+budget error pairs (error-first emission => no cap-swallow possible);
+content-unchanged rows NOT pre-guessed upward; only the five genuinely-over
+legs re-adopted to THIS failing run's measured numbers (the observed band
+top). The five are precisely the 1..5 B-headroom leftovers of the
+session-204 adoption — the wobble class has now cycled through both
+session-208's and session-204's thin bands; the other fourteen rows keep
+their incidental headroom.
 
 Session-209 re-adopt (runner wobble, zero-web-diff push): the session-209
 push touched ONLY e2e specs + docs — `git diff` between the green ef0f65f

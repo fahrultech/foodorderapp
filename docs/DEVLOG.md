@@ -21,6 +21,17 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 - `git diff apps/api` + `git diff apps/web` = 0 lines — the spec lives outside both builds, the bundle table is trivially unchanged (no A/B, no budget gate run); no entity/migration touched — the drift pipeline is N/A.
 - Sanitizer scan: every added line of all four touched files codepoint-checked — zero U+2026 masks, zero asterisk-mask sequences, zero literal backslash-u escapes; `git diff --check` clean.
 
+**CI follow-up (same day, live):** run 50459656859 — API, both
+fresh-Postgres migrate/seed/drift jobs and the FULL E2E job (new owner leg
+included) went GREEN on the runner. The web gate went red on five rows over
+by exactly +5 B with apps/web diff 0 lines — session-179's wobble class,
+this time biting the session-204 1..5 B-headroom leftovers. Resolved by the
+documented one-cycle re-adopt: only the five genuinely-over rows moved to
+THIS run's measured numbers (/orders/my 146591, /checkout 143132, /cart
+140046, /register 139591, /login 138905; annotations read complete — 22
+total, error-first emission, no cap-swallow); PERFORMANCE.md carries the
+adoption paragraph. No table pre-guessing, no content change.
+
 **Left for next sessions:** Phase 28 #3 (dashboard climb-back re-arm leg), #4 (kitchen lane-aging badge), #5 (inbox poll-loop statement audit).
 
 ---
