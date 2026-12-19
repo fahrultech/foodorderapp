@@ -558,7 +558,12 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   cross-file escape), and a walk finding zero declarations fails as a
   dead gate rather than passing vacuously. The ten-arm inventory is pinned
   as a conscious ratchet; the behavioral sabotage legs stay the runtime
-  backstop (by-reference renders stay invisible to a tag scan).
+  backstop (by-reference renders stay invisible to a tag scan). SESSION 211
+  (Phase 28 #2) completed the runtime parity: `zz-lazy-arm-boundary` gained
+  the OWNER analytics abort leg, so every boundary-wrapped panel family now
+  has a same-page runtime proof (admin legs for /admin, analytics leg for
+  /dashboard/analytics) instead of relying on the shared component's
+  sibling-page coverage.
 - **Driver assignment is a separate, exact-role API boundary** — users may carry
   the `driver` role, while orders keep a nullable indexed `driverId` FK to users
   (`ON DELETE SET NULL`). Owners (or admins through the established owner-route

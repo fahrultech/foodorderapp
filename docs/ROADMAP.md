@@ -2134,11 +2134,18 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   zero declarations is a DEAD-GATE fail; alert-scan exit doctrine 0/1/2;
   live real-tree negative control + 11 node:test cases incl. the exact
   ten-arm inventory ratchet; CI line extended.)
-- [ ] E2E: runtime chunk-abort leg for the owner analytics TrafficPanel —
+- [x] E2E: runtime chunk-abort leg for the owner analytics TrafficPanel —
   session 208's leftover: `/dashboard/analytics` has the ratchet and a
   shared-component proof but no own runtime abort leg; rides the
   feed-chunks.ts context-abort rig + the admin leg's static-card anchor
   pattern, read-only, zero new fixtures.
+  (2026-12-19, session 211; sixth leg of `zz-lazy-arm-boundary.spec.ts` —
+  owner login + `blockChunks(lazyTrafficChunks())` context abort, pins the
+  summary cards + payouts + cancel-rollup static core painted while
+  traffic-cards/skeleton/error-card are ALL absent (the load-error==0
+  witness proves the fetch SUCCEEDED and the chunk died — the distinct
+  display rung), stable after settle; targeted 6/6 + full suite 230/230 x2
+  fresh seeds.)
 - [ ] Test: dashboard climb-back re-arm leg — the session-37 SSE arm proves
   the FALL landing but not ladder recovery; mirror the session-209
   flag-gated-Proxy recipe for the dashboard (sabotage -> 'sse', repair +
