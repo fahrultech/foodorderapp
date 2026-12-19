@@ -11,6 +11,15 @@ import { signInUi } from '../helpers/fixtures';
  * ws never arrives under sabotage -> `poll`; repair the constructor and re-arm
  * the island through its own `enabled` gate (the Live toggle) -> `ws`.
  *
+ * Phase 28 #3 adds the THIRD portal leg on the dashboard, whose fall rung is
+ * SSE, not poll: sabotage -> `sse` (session-37 proved the FALL landing only);
+ * repair + Live-toggle re-arm -> `ws`. The dashboard honors its own toggle
+ * semantics: `shouldOpenSse({live, wsUp})` closes the EventSource while
+ * paused, so the intermediate pin is honestly `paused` (NEVER `sse`), and the
+ * post-resume `ws` therefore proves BOTH the constructor repair and the
+ * re-arm — on a poll-rung portal a stale island could only show `poll`, here
+ * an unrepaired socket would relight `sse` instead.
+ *
  * Why a gated Proxy instead of the dashboard arm's plain replacement:
  * engine.io-client 6.6.7 captures the constructor ONCE at lazy-chunk module
  * scope (`const WebSocketCtor = globalThisShim.WebSocket || MozWebSocket`), so
@@ -34,7 +43,7 @@ import { signInUi } from '../helpers/fixtures';
  * the data path is untouched while the feed is down.
  *
  * Zero new fixtures per the roadmap directive: read-only legs (no orders, no
- * registrations), two UI logins riding the config's raised auth bucket. The
+ * registrations), three UI logins riding the config's raised auth bucket. The
  * zz-* prefix keeps these behind the seed-absolute specs. Distinct failure
  * class from zz-portal-feed-split: there the chunk NEVER loads (boundary +
  * fallback rung); here the chunk loads, the hook runs, and the socket itself
@@ -68,8 +77,11 @@ async function sabotageContext(browser: import('@playwright/test').Browser) {
   return ctx;
 }
 
-// One flip-leg body shared by both portals: sabotage -> poll (+attempts),
-// repair -> paused (island disabled by design) -> ws (fresh effect reconnects).
+// One flip-leg body shared by all three portals: sabotage -> degraded rung
+// (+attempts witness), repair -> paused (island disabled by design) -> ws
+// (fresh effect reconnects). `degraded` is the portal's own fallback rung:
+// kitchen/driver poll; the dashboard opens the SSE stream instead (and the
+// Live toggle closes it — shouldOpenSse gates on `live`, session-37 wiring).
 async function runFlipLeg(
   ctx: import('@playwright/test').BrowserContext,
   email: string,
@@ -77,8 +89,10 @@ async function runFlipLeg(
   opts: {
     heading: string;
     dataAnchor: { testid?: string; text?: string };
+    degraded?: 'poll' | 'sse';
   },
 ): Promise<void> {
+  const degraded = opts.degraded ?? 'poll';
   const page = await ctx.newPage();
   try {
     await signInUi(page, email, { goto });
@@ -91,19 +105,23 @@ async function runFlipLeg(
     }
 
     const pill = page.locator('[data-feed-transport]');
-    await expect(pill).toHaveAttribute('data-feed-transport', 'poll');
+    // SSE needs a real EventSource open on top of the (already-false) wsUp,
+    // so the dashboard arm rides the session-37 arm's 15s window.
+    await expect(pill).toHaveAttribute('data-feed-transport', degraded, {
+      timeout: degraded === 'sse' ? 15_000 : 10_000,
+    });
 
     // ≥2 constructions: the first connect plus at least one backoff retry.
-    // Without this witness the 'poll' pin could be a merely-idle island.
+    // Without this witness the degraded pin could be a merely-idle island.
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { __feedWsAttempts?: number }).__feedWsAttempts ?? 0), {
         timeout: 10_000,
       })
       .toBeGreaterThanOrEqual(2);
-    await expect(pill).toHaveAttribute('data-feed-transport', 'poll');
+    await expect(pill).toHaveAttribute('data-feed-transport', degraded);
 
     // Repair, then re-arm through the island's own gate (the pill IS the
-    // Live toggle on both portals — single [data-feed-transport] holder).
+    // Live toggle on every portal — single [data-feed-transport] holder).
     await page.evaluate(() => {
       (window as unknown as { __feedWsBlocked: boolean }).__feedWsBlocked = false;
     });
@@ -137,5 +155,19 @@ test('driver board rides the poll rung while the WebSocket constructor is sabota
   await runFlipLeg(ctx, 'driver@foodorder.app', '/login?next=/driver', {
     heading: 'Driver deliveries',
     dataAnchor: { testid: 'driver-summary' },
+  });
+});
+
+test('owner dashboard rides the SSE rung while the WebSocket constructor is sabotaged, and re-arms to ws after repair', async ({
+  browser,
+}) => {
+  const ctx = await sabotageContext(browser);
+  await runFlipLeg(ctx, 'owner@foodorder.app', '/login?next=/dashboard', {
+    heading: 'Restaurant dashboard',
+    // The inbox live-region is the REST data anchor (session-37 surfaces):
+    // the SSE stream is an EventSource, untouched by the WS sabotage.
+    dataAnchor: { testid: 'dashboard-live-region' },
+    // Dashboard-specific fall rung: the SSE fallback push stream, not poll.
+    degraded: 'sse',
   });
 });
