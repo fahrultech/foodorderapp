@@ -280,6 +280,7 @@
     "laneOutForDelivery": "Diantar",
     "laneOutHint": "Sudah diserahkan dan dalam perjalanan",
     "kitchenCapped": "Menampilkan 50 pesanan terlama dari {total}. Buka tab Pesanan untuk antrean penuh.",
+    "kitchenNewOrderCue": "Baru masuk: {code}",
     "laneAgeBadge": "{minutes} mnt",
     "laneAgeAria": "Sudah {minutes} menit di tahap ini",
     "driverGateTitle": "Masuk untuk melihat antaran",

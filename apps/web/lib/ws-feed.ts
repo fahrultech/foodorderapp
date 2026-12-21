@@ -34,6 +34,16 @@ export interface FeedEventPayload {
 }
 
 /**
+ * Which trigger event fired (session 217, Phase 29 #4). The EVENT NAME is the
+ * only honest source: the payload cannot distinguish the kinds on its own —
+ * a driver assignment on a still-pending order emits `order.updated` WITH
+ * `status: 'pending'`, so "status === pending" would false-cue a kitchen
+ * board for an order that landed long ago. Clients that only refetch ignore
+ * the second onEvent argument entirely (dashboard/driver/tracking unchanged).
+ */
+export type FeedEventKind = 'order.created' | 'order.updated';
+
+/**
  * Connection URL for the feed: the API's ORIGIN plus the namespace. API_URL
  * ends in `/api`; Socket.IO resolves `origin/orders` against the default
  * `/socket.io/` path on that same HTTP server.

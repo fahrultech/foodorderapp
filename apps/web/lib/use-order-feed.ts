@@ -9,6 +9,7 @@ import {
   WS_SUBSCRIBE_ACK_MS,
   wsFeedUrl,
   wsReconnectDelayMs,
+  type FeedEventKind,
   type FeedEventPayload,
 } from '@/lib/ws-feed';
 
@@ -42,8 +43,11 @@ import {
 export interface OrderFeedHandlers {
   /** Fired once per verified subscribe (incl. rebuilds): flush any catch-up sync. */
   onReady?: () => void;
-  /** Trigger-only order event for a room this client is in. */
-  onEvent?: (payload: FeedEventPayload) => void;
+  /** Trigger-only order event for a room this client is in. `kind` carries the
+   *  server event name (session 217): refetch-only consumers ignore it; the
+   *  kitchen cue needs it because the payload status cannot split a fresh
+   *  `order.created` from an `order.updated` that still reads `pending`. */
+  onEvent?: (payload: FeedEventPayload, kind: FeedEventKind) => void;
 }
 
 export interface OrderFeedOptions {
@@ -166,11 +170,11 @@ export function useOrderFeed(opts: OrderFeedOptions): { wsUp: boolean } {
         }
       });
 
-      const forward = (payload: FeedEventPayload) => {
-        if (mine()) handlersRef.current.onEvent?.(payload);
+      const forward = (kind: FeedEventKind) => (payload: FeedEventPayload) => {
+        if (mine()) handlersRef.current.onEvent?.(payload, kind);
       };
-      s.on('order.created', forward);
-      s.on('order.updated', forward);
+      s.on('order.created', forward('order.created'));
+      s.on('order.updated', forward('order.updated'));
 
       s.on('auth_error', scheduleRetry); // gateway refused this token, will disconnect
       s.on('connect_error', scheduleRetry); // api down / unreachable

@@ -12,7 +12,11 @@ import { authedCall } from '@/lib/authed-call';
 import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS, pollIsStaleVsAction } from '@/lib/live-sync';
 import dynamic from 'next/dynamic';
 import LazyFeedBoundary from '@/components/LazyFeedBoundary';
-import { feedTransport } from '@/lib/ws-feed';
+import {
+  feedTransport,
+  type FeedEventKind,
+  type FeedEventPayload,
+} from '@/lib/ws-feed';
 
 const ACTIVE_STATUSES = ['confirmed', 'preparing', 'delivering'] as const;
 type ActiveStatus = (typeof ACTIVE_STATUSES)[number];
@@ -97,6 +101,13 @@ const AGE_SLOW_MIN = 30; // stuck in a lane for a full half hour
 const AGE_LATE_MIN = 90; // something is clearly wrong
 const AGE_TICK_MS = 30_000; // refresh the floor between refetches
 
+// Session 217 (Phase 29 #4): the new-order cue. A fresh order pushed while
+// the board is OPEN gets a transient alert row (lane counts alone are silent
+// for it: a created order is `pending` and never occupies a prep lane until
+// the owner accepts). The dismiss window rides a data-dismiss-ms attribute so
+// the e2e pin follows the constant, never a copy-pasted number.
+const CUE_DISMISS_MS = 8_000;
+
 type AgeLevel = 'ok' | 'slow' | 'late';
 
 const AGE_LEVEL_CLASS: Record<AgeLevel, string> = {
@@ -152,6 +163,12 @@ export default function KitchenDisplayPage() {
   // AND advanced on a slow interval so a WS-quiet board still ticks the
   // minute floors forward between refetches.
   const [nowTick, setNowTick] = useState(() => Date.now());
+  // New-order cue (session 217): the code currently flashed, plus the
+  // deferred-arrival slot mirroring missedSyncRef (a cue pushed while an
+  // action is in flight or the tab is hidden lands once the window clears).
+  const [cueCode, setCueCode] = useState<string | null>(null);
+  const cueTimerRef = useRef<number | null>(null);
+  const pendingCueRef = useRef<string | null>(null);
   const lastActionAtRef = useRef(0);
   const syncTimerRef = useRef<number | null>(null);
   const missedSyncRef = useRef(false);
@@ -245,6 +262,34 @@ export default function KitchenDisplayPage() {
     void fetchBoard('full');
   }, [fetchBoard, reloadKey]);
 
+  // Cue machinery (session 217). showCue RE-ARMS the single dismiss timer so
+  // back-to-back orders keep one row alive instead of stacking; clearCue is
+  // the restaurant-switch/unmount teardown.
+  const showCue = useCallback((code: string) => {
+    if (cueTimerRef.current != null) window.clearTimeout(cueTimerRef.current);
+    setCueCode(code);
+    cueTimerRef.current = window.setTimeout(() => {
+      cueTimerRef.current = null;
+      setCueCode(null);
+    }, CUE_DISMISS_MS);
+  }, []);
+  const clearCue = useCallback(() => {
+    pendingCueRef.current = null;
+    if (cueTimerRef.current != null) window.clearTimeout(cueTimerRef.current);
+    cueTimerRef.current = null;
+    setCueCode(null);
+  }, []);
+  // The held cue flushes exactly like the missed sync does: once the action
+  // settles and the tab is visible again (same busy-order window the silent
+  // refetch defers inside — no DOM insert under a tap in flight).
+  useEffect(() => {
+    if (!busyOrderId && pendingCueRef.current && !document.hidden) {
+      const code = pendingCueRef.current;
+      pendingCueRef.current = null;
+      showCue(code);
+    }
+  }, [busyOrderId, showCue]);
+
   const requestSync = useCallback(() => {
     // Trailing debounce: a push that lands while the initial/onReady timer is
     // pending must replace that timer, not disappear behind a stale fetch.
@@ -276,13 +321,29 @@ export default function KitchenDisplayPage() {
   useEffect(
     () => () => {
       if (syncTimerRef.current != null) window.clearTimeout(syncTimerRef.current);
+      if (cueTimerRef.current != null) window.clearTimeout(cueTimerRef.current);
     },
     [],
   );
 
+  // Feed event (session 217): every wake-up still rides the debounced silent
+  // refetch; the NEW half is the created-only cue, deferred through the same
+  // busy/hidden window the refetch defers in.
+  const feedEvent = useCallback(
+    (payload: FeedEventPayload, kind: FeedEventKind) => {
+      requestSync();
+      if (kind !== 'order.created') return;
+      if (document.hidden || busyOrderId) {
+        pendingCueRef.current = payload.code;
+        return;
+      }
+      showCue(payload.code);
+    },
+    [requestSync, busyOrderId, showCue],
+  );
   const feedHandlers = useMemo(
-    () => ({ onReady: requestSync, onEvent: requestSync }),
-    [requestSync],
+    () => ({ onReady: requestSync, onEvent: feedEvent }),
+    [requestSync, feedEvent],
   );
   // Session 204: the WS feed hook rides a lazy island (WsIsland in the JSX
   // below); this page only keeps the relayed wsUp for the polling gate.
@@ -294,14 +355,21 @@ export default function KitchenDisplayPage() {
       if (!wsUp && !document.hidden && !busyOrderId) void fetchBoard('silent');
     }, POLL_INTERVAL_MS);
     const visible = () => {
-      if (!document.hidden) requestSync();
+      if (!document.hidden) {
+        requestSync();
+        if (pendingCueRef.current && !busyOrderId) {
+          const code = pendingCueRef.current;
+          pendingCueRef.current = null;
+          showCue(code);
+        }
+      }
     };
     document.addEventListener('visibilitychange', visible);
     return () => {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [status, isOwnerish, selectedId, live, wsUp, busyOrderId, fetchBoard, requestSync]);
+  }, [status, isOwnerish, selectedId, live, wsUp, busyOrderId, fetchBoard, requestSync, showCue]);
 
   async function advance(order: Order, lane: Lane) {
     if (!selectedId || busyOrderId) return;
@@ -469,6 +537,9 @@ export default function KitchenDisplayPage() {
               setLanes(EMPTY_LANES);
               setLoadFailed(null);
               setSyncIssue(null);
+              // A cue flashed for the previous restaurant must not survive
+              // the switch (its event belonged to another room).
+              clearCue();
             }}
             className="min-h-11 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
           >
@@ -480,6 +551,23 @@ export default function KitchenDisplayPage() {
       )}
 
       {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700" role="alert">{error}</p>}
+      {cueCode && (
+        // New-order cue (session 217). role=status announces it politely to
+        // AT while the code rides data-order-code so e2e pins the anchor,
+        // never the localized copy (session-159 rule). It renders in the
+        // header zone, OUTSIDE the loadFailed gate, so a fresh order is
+        // announced even if a lane refetch blipped.
+        <div
+          data-testid="kitchen-new-order-cue"
+          data-order-code={cueCode}
+          data-dismiss-ms={CUE_DISMISS_MS}
+          role="status"
+          className="mt-4 flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800"
+        >
+          <span aria-hidden>🔔</span>
+          {tc('kitchenNewOrderCue', { code: cueCode })}
+        </div>
+      )}
       {syncIssue && <p className="mt-3 text-xs font-semibold text-amber-700" role="status">{t('syncIssueBoard', { message: syncIssue })}</p>}
 
       {loadFailed ? (
