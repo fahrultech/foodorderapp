@@ -2177,7 +2177,7 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   test-owned row, restored in finally), the optimistic 0m relight proving
   stamp-vs-`createdAt`, both bands, the fallback, and the ID copy; in-path
   A/B kitchen-only +265 B (18 other rows byte-identical), budget adopted.)
-- [ ] Perf: statement truth for the inbox/kitchen poll loop — audit
+- [x] Perf: statement truth for the inbox/kitchen poll loop — audit
   statements/request of `GET /restaurants/:id/orders` (the 10s-interval
   loop every portal rides) with the query-logger window recipe
   (sessions-79/151: `ALTER DATABASE` as the OS postgres user, BEFORE boot,
@@ -2188,6 +2188,52 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   verdict with the numbers is an acceptable outcome (session-150
   doctrine); any fix follows the session-144/146/169 idioms with unit-pin
   + live-smoke proof, never on sight.
+  (2026-12-21, session 214; ALL THREE TARGETS HOLD — NO-CHANGE verdict with
+  numbers in PERFORMANCE.md: 4 statements per full request (projection gate +
+  DISTINCT-ids probe + ONE IN-batch + join-free GROUP BY), flat seed-scale vs
+  +300-orders inflated, 3 on empty pages (batch skipped on 0 ids), 12 for the
+  concurrent 3-lane kitchen burst, and the 304 replay pays EXACTLY 4 (bytes
+  collapse only, session-157 sharpened); EXPLAIN all index-served <0.5 ms;
+  two independent rig runs reproduced every window.)
+
+## Phase 29 — Receipt-budget intermittent, driver-inbox statement truth, floor entries & kitchen new-order cue (opened 2026-12-21, Phase 28 exhausted; from the Test / Perf / Ops / Product evergreen loops)
+
+- [ ] Test: close the OPEN `receipt-statement-budget.http.spec.ts`
+  intermittent — sessions 203/213 record it (CI red with EVERY real-DB test
+  failing while the CI-wiring test passes; the connection-shape hypothesis —
+  spec-side DataSource boot leg failing to connect under runner conditions —
+  was never confirmed because job logs are 403 anonymously). On the next red
+  FIRST harvest the annotation feed (jest-detail annotations, session-203
+  channel) to capture the actual error TEXT, then build the CI-shape local
+  arm that reproduces it (CI=true env replica, fresh empty DB, lockfile-mirror
+  untouched); land the fix in the spec's boot leg or convert the pin to a
+  skip-with-reason ONLY with the root cause written down. No blind retries.
+- [ ] Perf: statement truth for the DRIVER inbox poll — repeat the
+  session-214 method on `GET /driver/orders` (the 10s loop every driver
+  portal rides; `orders/driver-orders.controller.ts`), same three targets
+  (eager-join-free count arm, exactly-one IN batch, no pagination round
+  trips). Session 144 pinned the count shape by fake repo; this records the
+  LIVE numbers per page-size + the concurrent-arms case; NO-CHANGE with
+  numbers is an acceptable outcome.
+- [ ] Ops: floor the audited statement counts — add a machine check so a
+  future edit cannot silently regress the inbox trio measured in session 214
+  (4/3/12): extend `ops/perf-check.sh`'s scratch rig with a query-logger
+  bracket leg over `GET /restaurants/:id/orders` (the session-214 harness
+  already builds the exact windows — port them into the scheduled gate) OR a
+  jest HTTP spec riding the statement-count rig (session-171
+  datastatement-jest-rig template). Whichever shape lands, it must FAIL red
+  on a deliberately resurrected eager-join count (negative control) and
+  selftest under `node --test` on the CI ops-selftests line.
+- [ ] Product: kitchen new-order cue — a fresh order landing while the board
+  is open currently changes lane counts with no attention signal (WS/SSE
+  silently re-renders cards; push fan-out only reaches opted-in devices, and
+  the board has no cue at all for the owner staring at it). Add a transient
+  in-page alert row on the `order.created` event for the watched restaurant:
+  testid-pinned (never localized copy as the anchor — session-159 collision
+  grep FIRST, including the ID locale), EN/ID Portal keys via surgical
+  message inserts, honors the busy-order guard (same `pollIsStaleVsAction`
+  window the silent refetch skips), auto-dismisses (matchMedia gate if it
+  needs viewport furniture — session-83 rule), page-local bundle A/B pre-fund.
 
 ## Completed
 

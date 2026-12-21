@@ -2106,6 +2106,60 @@ load arm; the expected aggregate off the per-leg column is
 (516 x 6 + ~111 setup)/2,078 ~= 1.64 stmt/req — ARITHMETIC, not a measured
 number (the session-183 labeling doctrine).
 
+## Owner inbox poll-loop statement audit — December 21, 2026 (session 214, Phase 28 #5)
+
+The highest-frequency authenticated read in the app: the owner portals' 10 s
+board polls against `GET /restaurants/:id/orders` (dashboard list, kitchen
+3-lane `Promise.all` burst, and the SSE-triggered refetch that rides the same
+route). Session 144 reshaped the route to "1 projection gate + 2 page
+statements + ONE GROUP BY" but the number was never re-measured live at page
+scale; the audit targets (roadmap) were three: the grouped-count arm
+join-free, the eager-items relation batch EXACTLY one IN-statement, and
+pagination carrying no extra round trips. Verdict: ALL THREE HOLD, NO-CHANGE,
+with numbers — two independent full-rig runs reproduced every window exactly.
+
+Method (session-79/151/200 rig): scratch DB on the shipped 38-migration chain,
+`ALTER DATABASE ... SET log_statement='all'` BEFORE boot, RUN-UNIQUE
+marker-bracketed windows, warm-up request outside the windows; seed-scale arms,
+then +300 orders / +600 items inflated onto the audited restaurant (injective
+code tail; lane mix preparing=91, confirmed=91, delivering=75, pending=16 +
+completed/cancelled), re-run of every arm.
+
+| Arm (windowed) | stmts | reading |
+| --- | --- | --- |
+| unfiltered page 1 (dashboard poll) | 4 | constant seed vs inflated |
+| kitchen lane page, `status=` + limit=50 | 4 | non-empty lanes, all three |
+| concurrent 3-lane burst (real kitchen refresh) | 12 | exactly 3x4, no concurrency tax |
+| page=2 / page=4 (pagination legs) | 4 | same shape, OFFSET rides the probe |
+| empty lane / page past the end | 3 | TypeORM SKIPS the batch on 0 ids |
+| `If-None-Match` replay -> 304, 0 bytes | 4 | handler re-runs — bytes collapse only |
+
+The 304 arm sharpens session 157's "~4 statements per inbox 304" to EXACTLY 4.
+Replaying the pre-inflation etag against changed data returned 200 with fresh
+bytes — stale-304 structurally impossible on this surface, re-proven.
+
+Statement shapes as logged (post-inflation preparing lane): [1] projection
+gate, 4 columns, `LIMIT 1`; [2] DISTINCT-ids probe carrying the eager
+`order_items` LEFT JOIN with `ORDER BY createdAt DESC ... LIMIT 50 OFFSET 0`;
+[3] the batch — ONE statement, ONE `IN (50 uuids)`, ONE `LEFT JOIN
+order_items`; [4] single-table `SELECT status, COUNT(1) ... GROUP BY status`
+— zero joins (session-144 pin verified live, not just by fake repo).
+
+EXPLAIN (ANALYZE, BUFFERS) at inflated scale, literals bound into the logged
+shapes: probe 287 shared hits, 0.47 ms (`IDX_orders_restaurantId_status` Index
+Scan -> items bitmap via `IDX_order_items_orderId` -> HashAggregate dedupe ->
+top-50 sort); batch 164 hits, 0.22 ms (`IDX_orders_restaurantId_createdAt`
+Index Scan Backward + `id = ANY` filter); group arm 43 hits, 0.11 ms INDEX-ONLY
+on `IDX_orders_restaurantId_status`. No seq scans anywhere; all cache-resident.
+
+Steady-state loop cost: one kitchen board refresh = 12 statements -> 72/min
+per open board; dashboard poll = 4 per 10 s -> 24/min. Declined optimization:
+`loadEagerRelations:false` + a hand-rolled items batch would shed the probe's
+O(lane-rows x items) fanout to O(page) but stays at 2 page statements — same
+count, sub-millisecond absolute at realistic lane sizes (91 rows), at the cost
+of hand-replicating TypeORM's eager hydration (the session-144/146 design chose
+find+eager deliberately; session-150 no-overfit rule closes the case).
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:
