@@ -85,6 +85,19 @@ jobs:
       - name: Unit tests
         run: |
           export DATABASE_URL="postgresql://${CI_DB_USER}@${CI_DB_HOST}:${CI_DB_PORT}/${CI_DB_NAME}"
+          # Session 214 (Phase 29 #1 close): bootstrap the service DB on ONE
+          # connection BEFORE npm test. Every real-DB suite self-bootstraps the
+          # committed chain (migrationsRun: true) and the api-job DB starts
+          # empty: on the 4-core runners the first-wave concurrent DataSources
+          # race on CREATE TYPE and the loser throws QueryFailedError
+          # "duplicate key value violates unique constraint
+          # pg_type_typname_nsp_index" inside beforeAll — the exact shape of
+          # the receipt-statement-budget reds (runs 50487421573,
+          # 50720492178, 50724431229, byte-identical apps/api code). Pre-running
+          # the chain removes the window structurally; suite initializes then
+          # find every migration already applied (no-op). The fresh-DB chain
+          # itself stays covered by the two db-bootstrap jobs.
+          npm run migration:run
           # Session 203 evidence channel (session-198 doctrine): job logs
           # need repo admin (403 anonymously) but check-run annotations do
           # not. On a red run, mirror the FAILING SUITES, the first failed

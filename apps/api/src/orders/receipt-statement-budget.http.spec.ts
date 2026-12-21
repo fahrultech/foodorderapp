@@ -39,9 +39,13 @@ import { dataSourceOptions } from '../database/data-source';
  * Rig: the connection target's PUBLIC schema (the committed migration chain
  * hardcodes "public". qualifiers, so schema-level isolation is impossible;
  * and the host role has no CREATEDB). `migrationsRun: true` makes the rig
- * self-bootstrap: a fresh CI service database gets the full 36-migration
- * chain on initialize (exactly the db-bootstrap job's shape), while the
- * host dev database is already fully migrated (no-op). Fixtures carry a
+ * self-bootstrap, while the host dev database is already fully migrated
+ * (no-op). SESSION-214 (Phase 29 #1): the CI api job now pre-runs the chain
+ * with a single `npm run migration:run` step BEFORE this suite starts — the
+ * open service DB used to let the first-wave DataSources of parallel workers
+ * race the same CREATE TYPE migrations (pg_type_typname_nsp_index duplicate-
+ * key thrown inside this beforeAll — the named root cause of the historical
+ * reds on byte-identical code). Fixtures carry a
  * per-run unique slug/code tag and are deleted in afterAll — the shared
  * schema only ever sees rows this suite owns and removes.
  *

@@ -2198,7 +2198,7 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
 
 ## Phase 29 — Receipt-budget intermittent, driver-inbox statement truth, floor entries & kitchen new-order cue (opened 2026-12-21, Phase 28 exhausted; from the Test / Perf / Ops / Product evergreen loops)
 
-- [ ] Test: close the OPEN `receipt-statement-budget.http.spec.ts`
+- [x] Test: close the OPEN `receipt-statement-budget.http.spec.ts`
   intermittent — sessions 203/213/214 record it (CI red with EVERY real-DB
   test failing while the CI-wiring test passes; reproduced TWICE on
   byte-identical `apps/api` code). Session 214 harvested the first jest-detail
@@ -2210,6 +2210,17 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   fresh-DB migration races at 2 workers; runner shape is 4-core — worker-count
   or memory pressure stays a suspect). Land the fix in the spec's boot leg; no
   blind retries.
+  (2026-12-21, session 214 same session; CLOSED with named evidence — run
+  50724431229's widened annotations published the error: QueryFailedError
+  duplicate key pg_type_typname_nsp_index — a concurrent-CREATE-TYPE race in
+  the suite's beforeAll migration self-bootstrap on the empty api-job service
+  DB (why the loss lands on THIS suite repeatedly while the other first-wave
+  bootstrappers survive is not fully explained; the fix removes the window for
+  everyone). Structural fix: ci.yml api job pre-runs
+  `npm run migration:run` on one connection before `npm test`, so no suite
+  ever bootstraps concurrently; fresh-DB chain coverage stays with the two
+  db-bootstrap jobs. Spec docstring + ci.yml comments record the cause;
+  verification gate = the fix push's api job must go GREEN.)
 - [ ] Perf: statement truth for the DRIVER inbox poll — repeat the
   session-214 method on `GET /driver/orders` (the 10s loop every driver
   portal rides; `orders/driver-orders.controller.ts`), same three targets
