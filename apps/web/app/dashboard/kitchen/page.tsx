@@ -557,6 +557,15 @@ export default function KitchenDisplayPage() {
         // never the localized copy (session-159 rule). It renders in the
         // header zone, OUTSIDE the loadFailed gate, so a fresh order is
         // announced even if a lane refetch blipped.
+        // Phase 30 #1 (session 218): the row is now ACTIONABLE — one Link
+        // spans it (single tab stop, whole row is the hit target) deep-linking
+        // the owner to the inbox slice that owns acceptance: the pending tab
+        // of THIS restaurant (a created order is `pending` and is accepted on
+        // /dashboard, never here). Ground truth: /dashboard opens on filter
+        // 'all' with the first owned restaurant, so both halves ride the URL
+        // and the dashboard adopts them on mount. The keyboard ring is the
+        // ONE global :focus-visible rule in globals.css (session-117 contract
+        // — no focus:outline-none variant, no new utility classes).
         <div
           data-testid="kitchen-new-order-cue"
           data-order-code={cueCode}
@@ -564,8 +573,21 @@ export default function KitchenDisplayPage() {
           role="status"
           className="mt-4 flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800"
         >
-          <span aria-hidden>🔔</span>
-          {tc('kitchenNewOrderCue', { code: cueCode })}
+          <Link
+            data-testid="kitchen-cue-open"
+            href={
+              selectedId
+                ? `/dashboard?status=pending&restaurant=${selectedId}`
+                : '/dashboard?status=pending'
+            }
+            className="flex w-full items-center justify-between gap-2"
+          >
+            <span className="flex flex-1 items-center gap-2">
+              <span aria-hidden>🔔</span>
+              {tc('kitchenNewOrderCue', { code: cueCode })}
+            </span>
+            <span className="font-black text-sky-700">{tc('kitchenCueOpen')}</span>
+          </Link>
         </div>
       )}
       {syncIssue && <p className="mt-3 text-xs font-semibold text-amber-700" role="status">{t('syncIssueBoard', { message: syncIssue })}</p>}

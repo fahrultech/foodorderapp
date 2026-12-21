@@ -185,6 +185,29 @@ export default function DashboardPage() {
 
   const isOwnerish = user?.role === 'owner' || user?.role === 'admin';
 
+  // --- deep-link adoption (session 218, Phase 30 #1) ---
+  // The kitchen new-order cue links here as /dashboard?status=pending
+  // &restaurant=<id>: the pending slice of the room that just got the order
+  // is the view that OWNS acceptance (the dashboard opens on 'all' + the
+  // first owned restaurant by default — ground-truthed, not assumed).
+  // Adopted ONCE on mount via the register-page URLSearchParams idiom
+  // (useSearchParams would demand a Suspense restructure of this page),
+  // BEFORE the async restaurant load resolves, so the load's functional
+  // setSelectedId keeps a param-seeded restaurant and the first inbox
+  // fetch already rides the adopted tab. Invalid/garbage values are inert:
+  // unknown statuses never become a tab (the membership check below and
+  // the FILTER_TABS guard here own that).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get('status');
+    if (wanted && (FILTER_TABS as string[]).includes(wanted)) {
+      setFilter(wanted as Filter);
+      setPage(1);
+    }
+    const rid = params.get('restaurant');
+    if (rid) setSelectedId(rid);
+  }, []);
+
   // --- load the owner's restaurants once per session ---
   useEffect(() => {
     if (status !== 'signedIn' || !isOwnerish) return;
@@ -194,7 +217,12 @@ export default function DashboardPage() {
       if (!alive) return;
       if (res.ok) {
         setRestaurants(res.data);
-        setSelectedId((cur) => cur ?? res.data[0]?.id ?? null);
+        // Selection-safe (kitchen idiom, session 218): a deep-link-seeded
+        // id survives only when the owner actually owns that restaurant —
+        // a stale/garbage ?restaurant= falls back to the first one.
+        setSelectedId((cur) =>
+          cur && res.data.some((r) => r.id === cur) ? cur : res.data[0]?.id ?? null,
+        );
         setError(null);
       } else if (res.kind === 'error') {
         setError(t('restaurantsLoadError', { message: res.message }));
