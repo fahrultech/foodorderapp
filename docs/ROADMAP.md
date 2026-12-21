@@ -2199,15 +2199,17 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
 ## Phase 29 — Receipt-budget intermittent, driver-inbox statement truth, floor entries & kitchen new-order cue (opened 2026-12-21, Phase 28 exhausted; from the Test / Perf / Ops / Product evergreen loops)
 
 - [ ] Test: close the OPEN `receipt-statement-budget.http.spec.ts`
-  intermittent — sessions 203/213 record it (CI red with EVERY real-DB test
-  failing while the CI-wiring test passes; the connection-shape hypothesis —
-  spec-side DataSource boot leg failing to connect under runner conditions —
-  was never confirmed because job logs are 403 anonymously). On the next red
-  FIRST harvest the annotation feed (jest-detail annotations, session-203
-  channel) to capture the actual error TEXT, then build the CI-shape local
-  arm that reproduces it (CI=true env replica, fresh empty DB, lockfile-mirror
-  untouched); land the fix in the spec's boot leg or convert the pin to a
-  skip-with-reason ONLY with the root cause written down. No blind retries.
+  intermittent — sessions 203/213/214 record it (CI red with EVERY real-DB
+  test failing while the CI-wiring test passes; reproduced TWICE on
+  byte-identical `apps/api` code). Session 214 harvested the first jest-detail
+  names (both budget pins) and established the old extractor could not publish
+  a hook-throw error text — the grep was WIDENED (thrown:/Error:/FATAL/Caused
+  by) in the same push, so the NEXT red carries the verbatim mechanism.
+  Evidence-first close: read the widened annotations, then build the local arm
+  that reproduces the named error (214's green arms already ruled out plain
+  fresh-DB migration races at 2 workers; runner shape is 4-core — worker-count
+  or memory pressure stays a suspect). Land the fix in the spec's boot leg; no
+  blind retries.
 - [ ] Perf: statement truth for the DRIVER inbox poll — repeat the
   session-214 method on `GET /driver/orders` (the 10s loop every driver
   portal rides; `orders/driver-orders.controller.ts`), same three targets

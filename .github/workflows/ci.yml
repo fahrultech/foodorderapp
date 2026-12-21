@@ -98,8 +98,14 @@ jobs:
           set -e
           if [ "$ec" -ne 0 ]; then
             # Error annotations cap near 10 per job — lead with the FIRST
-            # failing blocks (name + assertion diff), then suite names.
-            awk '/●/{n++} n>=1 && n<=2' /tmp/jest.log | grep -E '●|Expected|Received|Exceeded timeout' | head -8 | while IFS= read -r ln; do
+            # failing blocks (name + assertion diff OR thrown error line),
+            # then suite names. Session-214 widening: the session-183/203
+            # token set (●|Expected|Received|Exceeded timeout) published
+            # ONLY the two test-name lines on run 50720492178 — a hook-throw
+            # failure (beforeAll connection/bootstrap class) carries neither
+            # Expected nor Received, so the error TEXT was lost even with the
+            # channel live. `thrown|Error|FATAL|Caused` now name it.
+            awk '/●/{n++} n>=1 && n<=2' /tmp/jest.log | grep -E '●|Expected|Received|Exceeded timeout|thrown:|Error:|FATAL|Caused by' | head -10 | while IFS= read -r ln; do
               echo "::error title=jest-detail::${ln:0:180}"
             done
             grep -E '^FAIL ' /tmp/jest.log | head -2 | while IFS= read -r ln; do
