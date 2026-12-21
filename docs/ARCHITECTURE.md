@@ -666,7 +666,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   board. The existing Socket.IO restaurant room wakes debounced board refetches;
   a wake-up received while an action is in flight is remembered and flushed
   afterwards, a 10s poll covers feed outages, and stale pre-action responses
-  are discarded.
+  are discarded. Since session 217 the push rung ALSO cues: the feed hook
+  forwards the socket EVENT NAME (`order.created` vs `order.updated` — the
+  payload status cannot split them, a driver assignment on a pending order
+  emits updated-with-pending) and the board flashes a transient alert row on
+  `order.created` for the watched restaurant — auto-dismissing, re-armed in
+  place (never stacked) by a second arrival, deferred through the same busy/
+  hidden window the silent refetch defers in, and cleared on restaurant
+  switch. The cue is push-only by contract: the polling fallback has no event
+  stream, and lane membership never learns of an unaccepted order.
 - **The kitchen badge ages off the lane's own write-once stamp** (session 213)
   — each card carries a minutes-in-lane pill computed from
   `confirmedAt`/`preparingAt`/`deliveringAt` for the lane it sits in (never

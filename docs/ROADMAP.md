@@ -2238,7 +2238,7 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   302-orders scale: no seq scans, all cache-resident; composite
   (driverId, createdAt) index recorded as the future lever, declined now per
   session-150 no-overfit rule. Docs-only (`git diff apps/api`/`apps/web` = 0).)
-PLACEHOLDER a machine check so a
+- [x] Ops: floor the audited statement counts — add a machine check so a
   future edit cannot silently regress the inbox trio measured in session 214
   (4/3/12): extend `ops/perf-check.sh`'s scratch rig with a query-logger
   bracket leg over `GET /restaurants/:id/orders` (the session-214 harness
@@ -2265,7 +2265,7 @@ PLACEHOLDER a machine check so a
   to the jest shape); the session-171 honesty trio proven locally:
   fresh-empty-DB self-bootstrap 8/8, CI=true-no-URL RED, no-URL-no-CI
   skipped. +1 suite / +8 tests (133->134, 2134->2142).)
-- [ ] Product: kitchen new-order cue — a fresh order landing while the board
+- [x] Product: kitchen new-order cue — a fresh order landing while the board
   is open currently changes lane counts with no attention signal (WS/SSE
   silently re-renders cards; push fan-out only reaches opted-in devices, and
   the board has no cue at all for the owner staring at it). Add a transient
@@ -2275,6 +2275,57 @@ PLACEHOLDER a machine check so a
   message inserts, honors the busy-order guard (same `pollIsStaleVsAction`
   window the silent refetch skips), auto-dismisses (matchMedia gate if it
   needs viewport furniture — session-83 rule), page-local bundle A/B pre-fund.
+  (2026-12-21, session 217; the cue SHIPPED: `order.created` pushed over the
+  WS feed lands a transient sky-row on the open board (testid +
+  data-order-code + data-dismiss-ms anchors, zero localized-copy pins;
+  second created RE-ARMS the single row). Event NAME is the created-vs-updated
+  oracle — the hook now forwards it (status=pending is NOT one: a driver
+  assignment on a pending order emits order.updated with pending, verified in
+  the API guard). Busy/hidden deferral mirrors the missedSyncRef window
+  exactly, flushed via the action-settle effect + visibilitychange; cue dies
+  on restaurant switch. EN/ID keys via surgical one-line inserts ("Just in:
+  {code}" / "Baru masuk: {code}", collision grep clean in both locales).
+  Bundle: IN-PATH cold A/B measured uniform +2 (1-key catalog leg) + 239
+  page-local on kitchen — all 19 rows adopted prior+delta, local gate green
+  +2..+15. e2e: 2 new specs (created/dismiss/updated-negative/busy-hold/
+  re-arm legs + ID copy leg), full suite 235 green x2 fresh seeds. The
+  polling-fallback arm is honestly out of contract: no event stream exists
+  there (recorded in DEVLOG).)
+
+## Phase 30 — Cue follow-through, degradation pin, driver mirror & docs-hygiene gate (opened 2026-12-21, Phase 29 exhausted; from the Product / Test / Ops / UX evergreen loops)
+
+- [ ] Product: make the kitchen cue ACTIONABLE — the session-217 row is
+  informational; a click (and a keyboard-visible affordance) should deep-link
+  the owner to the inbox view that owns acceptance (the dashboard's pending
+  slice — ground-truth whether `/dashboard` opens on pending by default or
+  needs a filter param FIRST, same premise-staleness rule as session 103).
+  Testid-pinned legs on the existing spec file, page-local bundle A/B,
+  focus-visible contract rides session-117 globals.css rule (no bare
+  focus:outline-none).
+- [ ] Test: pin the cue's DEGRADATION contract — in the zz-feed-degradation
+  family (or the new cue spec) sabotage the WS and prove the board still
+  refreshes via the poll rung while NO cue row ever appears (the push-only
+  clause recorded in ARCHITECTURE). Rides the existing chunk-abort/route
+  harness (references/portal-feed-islands.md); the pin protects the next
+  session from "fixing" the gap by cueing on diffs.
+- [ ] Product: driver-portal new-assignment cue — mirror session 217 on
+  `/driver`: a transient row when the DRIVER room receives an event that
+  ASSIGNS work (payload status alone cannot split assignment-wake from any
+  other update — same event-KIND oracle now exists on onEvent; check whether
+  the driver needs more than kind, e.g. driverIds on the payload, and record
+  the honest answer). Collision grep first, EN/ID PortalStates keys, page-
+  local A/B, auto-dismiss reuses the kitchen window constant's SHAPE (per-
+  surface value allowed).
+- [ ] Ops: machine-gate the ROADMAP/DEVLOG DOC INTEGRITY class — session 216
+  shipped a checkbox header SWALLOWED into "PLACEHOLDER a machine check"
+  (the patch tool's fuzzy anchor consuming an adjacent line — DEVLOG-prepend
+  pitfall generalized). Add an ops selftest (node --test on the existing
+  ops-selftests CI line): every Phase item line matches the checkbox regex,
+  no line starts with a stray non-markdown token ("PLACEHOLDER", orphan
+  continuation before any list opener), and DEVLOG `## ` entries are
+  session-number monotonic. Cheap, loud, prevents the twice-observed silent
+  class.
+
 
 ## Completed
 

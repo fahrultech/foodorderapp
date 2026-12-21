@@ -815,25 +815,38 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145511 |
-| `/dashboard/analytics` | 143423 |
-| `/dashboard/kitchen` | 144072 |
-| `/dashboard/menu` | 143900 |
-| `/dashboard/reviews` | 141790 |
-| `/driver` | 142833 |
-| `/admin` | 142806 |
-| `/account` | 140449 |
-| `/addresses` | 140493 |
-| `/favorites` | 139724 |
-| `/login` | 138905 |
-| `/register` | 139591 |
-| `/` | 136517 |
-| `/restaurants/[id]` | 139591 |
-| `/cart` | 140046 |
-| `/checkout` | 143132 |
-| `/map` | 137875 |
-| `/orders/[id]` | 150968 |
-| `/orders/my` | 146591 |
+| `/dashboard` | 145513 |
+| `/dashboard/analytics` | 143425 |
+| `/dashboard/kitchen` | 144313 |
+| `/dashboard/menu` | 143902 |
+| `/dashboard/reviews` | 141792 |
+| `/driver` | 142835 |
+| `/admin` | 142808 |
+| `/account` | 140451 |
+| `/addresses` | 140495 |
+| `/favorites` | 139726 |
+| `/login` | 138907 |
+| `/register` | 139593 |
+| `/` | 136519 |
+| `/restaurants/[id]` | 139593 |
+| `/cart` | 140048 |
+| `/checkout` | 143134 |
+| `/map` | 137877 |
+| `/orders/[id]` | 150970 |
+| `/orders/my` | 146593 |
+
+Session-217 adoption (kitchen new-order cue, Phase 29 #4): IN-PATH
+stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured a
+UNIFORM +2 B on all NINETEEN rows (one short Portal key x two locales riding
+the shared message-catalog chain — the session-132 class at its lowest ever
+leg) PLUS +239 B page-local on `/dashboard/kitchen` (241 total: the cue row,
+the created-kind gate in the feedEvent callback, and the deferred-flush
+machinery fold into the kitchen page chunk; the lib/use-order-feed.ts and
+lib/ws-feed.ts edits ride the LAZY island chunk and the type-only ws-feed
+export adds zero first-load bytes). Zero new Tailwind combos (every cue class
+was already compiled app-wide). Adopted rows = prior budget + the exact
+measured per-row delta, keeping every local margin byte-intact; a CI
+re-measure of a few bytes is one documented re-adopt cycle if it lands.
 
 Session-213 kitchen adoption (page-local, IN-PATH A/B): the lane-aging badge
 touched `app/dashboard/kitchen/page.tsx` + two new Portal message keys. The
