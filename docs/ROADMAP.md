@@ -2221,13 +2221,23 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   ever bootstraps concurrently; fresh-DB chain coverage stays with the two
   db-bootstrap jobs. Spec docstring + ci.yml comments record the cause;
   verification gate = the fix push's api job must go GREEN.)
-- [ ] Perf: statement truth for the DRIVER inbox poll — repeat the
+- [x] Perf: statement truth for the DRIVER inbox poll — repeat the
   session-214 method on `GET /driver/orders` (the 10s loop every driver
   portal rides; `orders/driver-orders.controller.ts`), same three targets
   (eager-join-free count arm, exactly-one IN batch, no pagination round
   trips). Session 144 pinned the count shape by fake repo; this records the
   LIVE numbers per page-size + the concurrent-arms case; NO-CHANGE with
   numbers is an acceptable outcome.
+  (2026-12-21, session 215; ALL THREE HOLD live — shape is 3 statements, one
+  CHEAPER than the owner's 4 (no projection-gate: JWT subject is the scope):
+  probe (DISTINCT ids, both LEFT JOINs, inline LIMIT/OFFSET) + ONE IN(50)
+  batch + join-free COUNT(1) (INDEX ONLY, 0.13 ms); 2 on empty pages (batch
+  skipped); bursts sum exactly (7=3+2+2 seed, 9=3x3 inflated, no concurrency
+  tax); 304 pays full 3; stale-etag replay answers 200 fresh bytes. Two
+  independent runs reproduced all 18 windows identically; EXPLAIN at
+  302-orders scale: no seq scans, all cache-resident; composite
+  (driverId, createdAt) index recorded as the future lever, declined now per
+  session-150 no-overfit rule. Docs-only (`git diff apps/api`/`apps/web` = 0).)
 - [ ] Ops: floor the audited statement counts — add a machine check so a
   future edit cannot silently regress the inbox trio measured in session 214
   (4/3/12): extend `ops/perf-check.sh`'s scratch rig with a query-logger

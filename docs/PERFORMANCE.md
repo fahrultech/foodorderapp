@@ -2160,6 +2160,64 @@ count, sub-millisecond absolute at realistic lane sizes (91 rows), at the cost
 of hand-replicating TypeORM's eager hydration (the session-144/146 design chose
 find+eager deliberately; session-150 no-overfit rule closes the case).
 
+## Driver inbox poll-loop statement audit — December 21, 2026 (session 215, Phase 29 #2)
+
+Session-214's method applied to `GET /driver/orders` — the 10 s portal poll the
+driver page rides (`page=1&limit=50` is its real shape). Session 144 pinned the
+3-statement shape by fake repo; this records the LIVE numbers per page size plus
+the concurrent case. Two independent full-rig runs (separate scratch DBs on the
+38-migration chain, separate driver uuids), 18 marker windows, counts identical
+run-to-run. The three roadmap targets: eager-join-free count arm, exactly-one IN
+batch, no pagination round trips. Verdict: ALL THREE HOLD, NO-CHANGE with
+numbers — and the driver poll is ONE statement CHEAPER than the owner inbox (3
+vs 4): the assignment scope comes from the JWT subject, so no restaurant
+projection-gate statement exists on this route.
+
+| Arm (windowed) | stmts | reading |
+| --- | --- | --- |
+| default page (no params, limit=20) | 3 | probe + batch + count |
+| portal arm `page=1&limit=50` | 3 | constant seed vs +300-orders |
+| status lane `?status=preparing&limit=50` | 3 | `= $2` rides probe AND count |
+| page=2 (non-empty) / `limit=1` | 3 | `LIMIT 50 OFFSET 50` inlines into the probe |
+| page past the end / status with zero rows | 2 | TypeORM SKIPS the batch on 0 ids |
+| concurrent 3-request burst | 3x sum | seed window 7 (=3+2+2 composition), inflated 9 (=3x3) — no concurrency tax |
+| `If-None-Match` replay -> 304, 0 bytes | 3 | handler re-runs — bytes collapse only |
+| stale etag replay after the data changed | 3 | answered 200 with fresh bytes — stale-304 structurally impossible |
+
+Statement shapes as logged (inflated portal arm): [1] `SELECT DISTINCT` ids
+probe — the inner select embeds BOTH the eager `order_items` LEFT JOIN and the
+explicit `restaurants` LEFT JOIN, `ORDER BY createdAt DESC, id` + top-N sort,
+`LIMIT/OFFSET` inlined (only `$1 = driverId` parameterized); [2] the batch —
+ONE statement, ONE `IN (50 uuids)`, embedding both joins (the 50 page rows
+hydrate items + restaurant in a single pass); [3] single-table
+`SELECT COUNT(1) FROM "orders" "o" WHERE "o"."driverId" = $1 [AND "o"."status" = $2]`
+— zero join tokens (session-144's fake-repo pin verified live).
+
+EXPLAIN (ANALYZE, BUFFERS) at inflated scale (302 orders / 604 items for the
+driver, literals bound into the logged shapes): unfiltered probe 1,221 shared
+hits, 1.47 ms (`IDX_orders_driverId` Index Scan -> per-order items Bitmap via
+`IDX_order_items_orderId` -> HashAggregate dedupe -> top-N sort); status-arm
+probe 322 hits, 0.57 ms; batch 310 hits, 0.59 ms (same driverId index +
+`id = ANY` filter + restaurant PK loops); count arm 9 hits, 0.13 ms — INDEX
+ONLY on `IDX_orders_driverId`. No seq scans anywhere; all cache-resident.
+
+Steady-state loop cost: one driver portal poll = 3 statements -> 18/min per
+open portal (the page's second 10 s leg, `GET /driver/summary`, is a single
+aggregate on its own route). Cheapest of the three portal polls: driver 3 <
+owner dashboard 4 < kitchen refresh burst 12 per update.
+
+Honest delta vs session 214's owner numbers: `IDX_orders_driverId` is
+single-column, so the probe's fanout spans ALL orders ever assigned to the
+driver (1,221 buffer hits at 302 assignments vs the owner lane's 287 at ~91),
+and the batch scans the driver segment with an `id = ANY` filter rather than a
+PK-only plan. Both stay sub-millisecond at demo scale. Declined optimizations
+(recorded with reasons): a composite `(driverId, createdAt)` index would kill
+the sort but leaves the statement count at 3; `loadEagerRelations:false` + a
+hand-rolled batch — same shape at 302 rows, sub-ms absolute — would
+hand-replicate TypeORM eager hydration (session-150 no-overfit rule). If a
+driver's assignment history ever reaches the thousands, the composite index is
+the zero-code-change lever; measured, not applied.
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:
