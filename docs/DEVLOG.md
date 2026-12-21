@@ -28,6 +28,15 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+**CI follow-up (same day, live):** run 50781428021 on f25749c — ALL FIVE
+jobs GREEN first-try: Web (both re-adopted rows — dashboard 145585, kitchen
+144393 — held with zero re-adopt cycles and no uniform wobble, the
+session-213 no-pre-fund shape confirmed again), E2E (237 including the two
+new deep-link legs on the runner shape), API, and both fresh-Postgres drift
+legs. Phase 30 #1 CLOSED machine-verified end to end.
+
+---
+
 ## 2026-12-21 17:02 — Session 217 — Phase 29 #4 closed: the kitchen board now FLASHES a transient new-order cue on the WS `order.created` event — the roadmap's standing complaint ("a fresh order landing while the board is open changes lane counts with no attention signal") is gone for the push rung. Wire-truth first: the feed event NAME is the only honest created-vs-updated oracle — the payload cannot carry it (a driver assignment on a still-pending order emits `order.updated` WITH status pending; the API guard blocks only completed/cancelled reassignments, verified in `orders.service.changeDriver`), so `lib/use-order-feed.ts` now forwards the socket event name as the second `onEvent` argument (additive: the dashboard/driver/tracking consumers ignore it, zero behavior change there). The page-side contract: cue lands within the push window (debounce-free — it is state, not a fetch); a second created RE-ARMS the same single row instead of stacking; the dismiss window rides `data-dismiss-ms` so the e2e pin follows the constant; and the busy-order guard mirrors the missedSyncRef discipline exactly — an event arriving while a status action is in flight or the tab is hidden queues into a one-slot ref and flushes when the window clears (no DOM insert under a tap in flight, session-168 class). Anchors are testid + `data-order-code`, never localized copy: the collision grep ran FIRST across e2e + both catalogs ("Just in" / "Baru masuk" occur nowhere else; the dashboard-only `badgeNewAria`/`announceNew` live on another route). No matchMedia gate: the cue is board furniture for every viewport, not mobile-only. (Web + e2e + docs; `git diff apps/api` = 0 lines.)
 
 **Built:**
