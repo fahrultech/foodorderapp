@@ -28,6 +28,14 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+**CI follow-up (same day, live):** run 50767192816 on e8c27c9 — ALL FIVE
+jobs GREEN first-try: Web (the uniform +2 / kitchen +241 adoption held with
+zero re-adopt cycles), E2E (235 including the two new cue specs on the
+runner shape), API, and both fresh-Postgres drift legs. Phase 29 #4 CLOSED
+machine-verified end to end; Phase 29 fully ticked, Phase 30 open.
+
+---
+
 ## 2026-12-21 16:40 — Session 216 — Phase 29 #3 closed: the session-214/215 poll-loop statement AUDITS are now machine-enforced FLOORS — a new real-DataSource HTTP spec rides the session-171 counter rig over the REAL routes and fails every push the moment a portal read regresses. This closes the gap both audit DEVLOGs recorded ("nothing in npm test fails if someone flips a read back"). Floors pinned per window: owner inbox 4 (portal `page=1&limit=50` AND the no-param default), owner genuinely-empty page 3 with a hard "no IN-batch statement exists" rule, kitchen 3-lane Promise.all burst 12 with per-class 3/3/3/3 (the concurrency-tax claim, made order-insensitive because parallel windows interleave), driver inbox 3, driver empty 2. The load-bearing design decision: the eager-join-count regression class is COUNT-INVISIBLE when it swaps 1:1 (session 144's `repo.count` emits ONE `COUNT(DISTINCT) LEFT JOIN order_items` statement), so every arm ALSO carries SQL-shape pins — positional arm classes plus `not JOIN` on the group/count arms — and the suite proves the counter can see the distinction: CONTROL 1 pins the old eager `findOne` pair at exactly 2 (liveness), CONTROL 2 measures the resurrection shape VERBATIM on the real repo (count with the eager join: 1 statement, COUNT(DISTINCT + LEFT JOIN tokens present; the same count with `loadEagerRelations:false`: 1 statement, join-free). (API test + docs; `git diff apps/api` beyond the new spec = 0 lines.)
 
 **Built:**
