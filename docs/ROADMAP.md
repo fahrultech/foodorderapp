@@ -2238,7 +2238,7 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   302-orders scale: no seq scans, all cache-resident; composite
   (driverId, createdAt) index recorded as the future lever, declined now per
   session-150 no-overfit rule. Docs-only (`git diff apps/api`/`apps/web` = 0).)
-- [ ] Ops: floor the audited statement counts — add a machine check so a
+PLACEHOLDER a machine check so a
   future edit cannot silently regress the inbox trio measured in session 214
   (4/3/12): extend `ops/perf-check.sh`'s scratch rig with a query-logger
   bracket leg over `GET /restaurants/:id/orders` (the session-214 harness
@@ -2247,6 +2247,24 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   datastatement-jest-rig template). Whichever shape lands, it must FAIL red
   on a deliberately resurrected eager-join count (negative control) and
   selftest under `node --test` on the CI ops-selftests line.
+  (2026-12-21, session 216; the JEST-SPEC shape landed —
+  `apps/api/src/orders/inbox-statement-floor.http.spec.ts` rides the
+  session-171 counter rig over the REAL routes and pins floors 4 (owner
+  portal + default page), 3 (owner empty, batch must not exist), 12 (kitchen
+  3-lane burst, per-class 3/3/3/3), 3 (driver page) and 2 (driver empty);
+  every window carries count AND shape pins — the `not JOIN` rule on the
+  group/count arms is load-bearing because a 1:1 eager-join swap is
+  count-invisible. In-spec CONTROL 2 measures the resurrection verbatim
+  (`repo.count({where})` on the eager entity emits COUNT(DISTINCT) + LEFT
+  JOIN "order_items") proving the counter sees the join token; CONTROL 1
+  pins counter liveness (eager findOne = 2). LIVE negative control: joining
+  `o.items` into the GROUP BY arm turned the suite RED on exactly the owner
+  page + burst pins while the response data stayed byte-identical — the
+  silent class named. CI enforcement rides the api job's `npm test` on
+  EVERY push (chosen over the perf-check scheduled leg; ops-selftests N/A
+  to the jest shape); the session-171 honesty trio proven locally:
+  fresh-empty-DB self-bootstrap 8/8, CI=true-no-URL RED, no-URL-no-CI
+  skipped. +1 suite / +8 tests (133->134, 2134->2142).)
 - [ ] Product: kitchen new-order cue — a fresh order landing while the board
   is open currently changes lane counts with no attention signal (WS/SSE
   silently re-renders cards; push fan-out only reaches opted-in devices, and

@@ -2218,6 +2218,25 @@ hand-replicate TypeORM eager hydration (session-150 no-overfit rule). If a
 driver's assignment history ever reaches the thousands, the composite index is
 the zero-code-change lever; measured, not applied.
 
+### Machine floor (session 216, Phase 29 #3)
+
+Both audits above are now machine-enforced: `apps/api/src/orders/inbox-statement-floor.http.spec.ts`
+rides the session-171 real-datastatement counter rig (the DataSource logger
+sees every wire statement) and pins, on the REAL routes, the exact per-window
+floors 4 (owner portal-shape page, gate/probe/batch/GROUP-BY by position), 3
+(owner empty page — no IN-batch may exist), 12 (kitchen 3-lane Promise.all
+burst, per-class 3/3/3/3 — no concurrency tax), 3 (driver page: probe with
+both LEFT JOINs, one IN-batch, join-free COUNT(1)) and 2 (driver empty page).
+Because a resurrected eager-joined count is count-INVISIBLE when it swaps 1:1,
+every arm also carries a shape pin (`not JOIN` on the group/count arms);
+CONTROL 2 measures session 144's resurrection verbatim — `repo.count({where})`
+on the eager entity, proving `COUNT(DISTINCT) LEFT JOIN "order_items"` is
+visible to the counter — and the live negative control (temporarily joining
+`o.items` into the GROUP BY arm) turned this suite red on exactly the shape
+pins. Honesty gates match the template suite: CI without `DATABASE_URL` goes
+red rather than skipping; fresh-empty-DB CI-shape arm green. The suite runs in
+every api-job push via `npm test`.
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:
