@@ -815,9 +815,9 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145513 |
+| `/dashboard` | 145585 |
 | `/dashboard/analytics` | 143425 |
-| `/dashboard/kitchen` | 144313 |
+| `/dashboard/kitchen` | 144393 |
 | `/dashboard/menu` | 143902 |
 | `/dashboard/reviews` | 141792 |
 | `/driver` | 142835 |
@@ -834,6 +834,21 @@ measures them (the session-177 doctrine).
 | `/map` | 137877 |
 | `/orders/[id]` | 150970 |
 | `/orders/my` | 146593 |
+
+Session-218 adoption (kitchen cue actionable deep-link, Phase 30 #1):
+IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)
+measured a PURELY PAGE-LOCAL growth: `/dashboard` +72 B (the mount deep-link
+adoption effect + the selection-safe restaurant membership guard fold into
+the dashboard page chunk) and `/dashboard/kitchen` +80 B (the cue Link wrapper,
+href derivation, and CTA span) with the SEVENTEEN other rows byte-identical
+(d=0). The one-key x two-locale Portal addition stayed below the shared-chain
+gzip floor — the session-213 shape, whose no-uniform page-local adoption
+held green through five following CI runs — so no band-top pre-fund this
+session; a CI uniform wobble would cost one documented re-adopt cycle. Zero
+new Tailwind combos (flex/w-full/justify-between/gap-2/flex-1/text-sky-700/
+font-black all already compiled app-wide). Adopted rows = prior budget +
+exact measured delta; local margins +9/+4 land inside the established
++4..+18 band.
 
 Session-217 adoption (kitchen new-order cue, Phase 29 #4): IN-PATH
 stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured a

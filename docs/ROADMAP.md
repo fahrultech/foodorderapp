@@ -2294,7 +2294,7 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
 
 ## Phase 30 — Cue follow-through, degradation pin, driver mirror & docs-hygiene gate (opened 2026-12-21, Phase 29 exhausted; from the Product / Test / Ops / UX evergreen loops)
 
-- [ ] Product: make the kitchen cue ACTIONABLE — the session-217 row is
+- [x] Product: make the kitchen cue ACTIONABLE — the session-217 row is
   informational; a click (and a keyboard-visible affordance) should deep-link
   the owner to the inbox view that owns acceptance (the dashboard's pending
   slice — ground-truth whether `/dashboard` opens on pending by default or
@@ -2302,6 +2302,14 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   Testid-pinned legs on the existing spec file, page-local bundle A/B,
   focus-visible contract rides session-117 globals.css rule (no bare
   focus:outline-none).
+  (2026-12-21, session 218; premise grounded: `/dashboard` opens on 'all' +
+  the FIRST owned restaurant and read no params — so the cue Link carries
+  `?status=pending&restaurant=<id>` and the dashboard adopts both once on
+  mount (register-page URLSearchParams idiom; selection-safe membership
+  check falls garbage back). Row = ONE tab stop wearing the global
+  :focus-visible ring; one `Portal.kitchenCueOpen` key x2 locales. Page-local
+  IN-PATH A/B: dashboard +72, kitchen +80, 17 rows d=0; full suite 237 passed
+  TWICE on fresh seeds, all four cue legs green first try.)
 - [ ] Test: pin the cue's DEGRADATION contract — in the zz-feed-degradation
   family (or the new cue spec) sabotage the WS and prove the board still
   refreshes via the poll rung while NO cue row ever appears (the push-only

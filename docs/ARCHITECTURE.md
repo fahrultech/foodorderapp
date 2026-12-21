@@ -675,6 +675,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   hidden window the silent refetch defers in, and cleared on restaurant
   switch. The cue is push-only by contract: the polling fallback has no event
   stream, and lane membership never learns of an unaccepted order.
+  Since session 218 the cue is ACTIONABLE: the row is ONE `next/link` block
+  (single tab stop, global `:focus-visible` ring) pointing at
+  `/dashboard?status=pending&restaurant=<id>` — the inbox slice that owns
+  acceptance. The owner dashboard adopts both query params ONCE on mount
+  (URLSearchParams idiom from the register page; the async restaurant load's
+  selection-safe `setSelectedId` updater keeps a param-seeded id only when
+  the owner actually owns that restaurant; unknown `status` values never
+  become a tab). Deep-link params are pure ENTRY-STATE: later manual tab or
+  restaurant changes always win, and no effect re-reads the URL afterwards.
 - **The kitchen badge ages off the lane's own write-once stamp** (session 213)
   — each card carries a minutes-in-lane pill computed from
   `confirmedAt`/`preparingAt`/`deliveringAt` for the lane it sits in (never
