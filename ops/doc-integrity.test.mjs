@@ -1,5 +1,11 @@
 // Session 221 (Phase 30 #4): selftests for ops/doc-integrity.mjs — the
-// ROADMAP/DEVLOG doc-integrity gate. Browser-free, stdlib only, rides the CI
+// ROADMAP/DEVLOG doc-integrity gate. Session 223 (Phase 31 #2) grew it with
+// the R4 phase-contiguity and D4 wall-clock classes — every new rule keeps
+// the same discipline: a NEGATIVE fixture reproducing the corruption it
+// exists to catch (R4: a swallowed `## Phase` heading, the exact session-216
+// class; D4: the session-93 impossible stamp found live during the
+// MEASURE-BEFORE-ENFORCE probe), plus the shape that must STAY legal (ties).
+// Browser-free, stdlib only, rides the CI
 // "Ops script selftests" node --test line next to dynamic-guard.
 // Dead-gate doctrine (session 75): every rule gets a NEGATIVE fixture that
 // reproduces the observed corruption shape — session-216's swallowed
@@ -29,7 +35,7 @@ const CLEAN_ROADMAP = `# ROADMAP
 
 > Rules: work top-down.
 
-## Phase 1 — demo phase
+## Phase 0 — demo phase
 
 - [x] API: something shipped
   with an indented continuation note
@@ -37,12 +43,14 @@ const CLEAN_ROADMAP = `# ROADMAP
 - [ ] Ops: an open item
   (2026-12-22, session 9; close note rides a paren line)
 
-## Phase 2 — fenced sample must not fire
+## Phase 1 — fenced sample must not fire
 
 - [ ] Test: a code sample below
   \`\`\`bash
   echo this word-start line is inside a fence
   \`\`\`
+
+## Phase 2 — empty tail anchor
 
 ## Completed
 
@@ -76,8 +84,8 @@ test('R2: session-216 shape — header swallowed into stray column-0 prose', () 
 
 test('R2: content line directly under a heading (wrapped section title) fires', () => {
   const src = CLEAN_ROADMAP.replace(
-    '## Phase 2 — fenced sample must not fire',
-    '## Phase 2 — fenced sample must not\n& fire (opened 2026-12-22 from the loops)'
+    '## Phase 1 — fenced sample must not fire',
+    '## Phase 1 — fenced sample must not\n& fire (opened 2026-12-22 from the loops)'
   );
   assert.deepEqual(rulesOf(checkRoadmap(src).issues), ['R2']);
 });
@@ -89,8 +97,8 @@ test('R2: dash-glued wrap line (-evergreen loops) fires', () => {
 
 test('R3: indented continuation before any bullet in its section fires', () => {
   const src = CLEAN_ROADMAP.replace(
-    '## Phase 2 — fenced sample must not fire\n',
-    '## Phase 2 — fenced sample must not fire\n\n  orphan note before any bullet\n'
+    '## Phase 1 — fenced sample must not fire\n',
+    '## Phase 1 — fenced sample must not fire\n\n  orphan note before any bullet\n'
   );
   assert.deepEqual(rulesOf(checkRoadmap(src).issues), ['R3']);
 });
@@ -104,8 +112,32 @@ test('preface + Completed exemption: title rules and date bullets never gated', 
 });
 
 test('DEAD-GATE: a roadmap with no checkbox phase bullets fails loudly', () => {
-  const { issues } = checkRoadmap('# ROADMAP\n\n## Phase 1 — empty section\n\n## Completed\n\n- 2026-10-17 — fine\n');
+  const { issues } = checkRoadmap('# ROADMAP\n\n## Phase 0 — empty section\n\n## Completed\n\n- 2026-10-17 — fine\n');
   assert.deepEqual(rulesOf(issues), ['DEAD-GATE']);
+});
+
+test('R4: swallowed MIDDLE phase heading fires a gap at the next one (session-216 class, externalized)', () => {
+  // The live-corruption shape: the heading line vanishes (fuzzy-anchor
+  // swallow) while its bullets survive at the bottom of the previous
+  // section — bullets stay clean, only the number ledger screams.
+  const src = CLEAN_ROADMAP.replace('\n## Phase 1 — fenced sample must not fire\n', '\n');
+  const { issues } = checkRoadmap(src);
+  assert.deepEqual(rulesOf(issues), ['R4']);
+  assert.match(issues[0].detail, /phase 1 is missing between Phase 0 and Phase 2|missing/);
+});
+
+test('R4: swallowed FIRST phase heading fires the 0-anchor (pure density would pass silently)', () => {
+  const src = CLEAN_ROADMAP.replace('## Phase 0 — demo phase\n\n', '');
+  const { issues } = checkRoadmap(src);
+  assert.deepEqual(rulesOf(issues), ['R4']);
+  assert.match(issues[0].detail, /must start at Phase 0/);
+});
+
+test('R4: a re-opened duplicate phase number fires non-ascending', () => {
+  const src = CLEAN_ROADMAP.replace('## Phase 2 — empty tail anchor', '## Phase 0 — reopened by mistake');
+  const { issues } = checkRoadmap(src);
+  assert.deepEqual(rulesOf(issues), ['R4']);
+  assert.match(issues[0].detail, /must strictly ascend/);
 });
 
 const CLEAN_DEVLOG = `# DEVLOG
@@ -173,6 +205,21 @@ test('D3: swallowed-header shape — a gap in the session ledger fires', () => {
 test('D3: duplicate number without a follow-up marker fires', () => {
   const src = CLEAN_DEVLOG.replace('Session 3 follow-up — CI repair leg', 'Session 3 — silent duplicate');
   assert.ok(rulesOf(checkDevlog(src).issues).includes('D3'));
+});
+
+test('D4: the session-93 shape — an entry stamped NEWER than the one above fires', () => {
+  // Numbers stay newest-first (D2 quiet, the ledger order is right); only the
+  // wall-clock of ONE header is impossible — exactly the corrupted-stamp class
+  // the repair session found live on the real ledger (20:52 on an entry
+  // committed at 19:47).
+  const src = CLEAN_DEVLOG.replace('## 2026-12-20 16:00 — Session 2', '## 2026-12-23 16:00 — Session 2');
+  const { issues } = checkDevlog(src);
+  assert.deepEqual(rulesOf(issues), ['D4']);
+});
+
+test('D4: same-minute ties are legal (follow-up stamped above its session)', () => {
+  const src = CLEAN_DEVLOG.replace('## 2026-12-21 17:02 — Session 3 follow-up', '## 2026-12-21 18:35 — Session 3 follow-up');
+  assert.deepEqual(checkDevlog(src).issues, []);
 });
 
 test('S: a DEVLOG line LEADING with PLACEHOLDER fires (mid-line mention does not)', () => {

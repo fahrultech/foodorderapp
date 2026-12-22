@@ -2373,7 +2373,7 @@
   live: a poll-diff cue probe on the built tree fails the leg at exactly the
   post-materialization count veto (Expected 0, Received 1), reverted +
   rebuilt before the full-suite arms; suite 240 -> 241.)
-- [ ] Ops: grow the doc-integrity gate (session 221) — two more classes,
+- [x] Ops: grow the doc-integrity gate (session 221) — two more classes,
   MEASURE BEFORE ENFORCING like session 177's probe discipline:
   (a) ROADMAP phase-header contiguity (numbers strictly ascending and dense,
   so a swallowed `## Phase` heading goes loud — ground-truth today's file
@@ -2381,6 +2381,18 @@
   (the session-number rule is today's proxy — check whether any historical
   entry violates wall-clock order BEFORE turning it on; a violation becomes
   a documented exception or a repair).
+  (2026-12-22, session 223; shipped as R4 + D4 in `ops/doc-integrity.mjs`.
+  Ground truths, live before enforcing: R4 = 32 `## Phase` headers, dense
+  0..31, zero violations — and the rule ANCHORS at Phase 0 because a
+  swallowed FIRST heading leaves a silently dense 1..31 run (its own fixture
+  arm). D4 probe over the whole 225-header ledger found exactly ONE
+  violation: the Session 93 header stamped 20:52 by a commit authored
+  19:47:32 (a55ba18) — an impossible self-contradiction — REPAIRED to the
+  git author-time (session-34 restore precedent), not excepted. Real-file
+  red-first: all four corruption shapes (middle swallow, first swallow,
+  duplicate number, late stamp) fire exactly the new verdicts at the right
+  lines. Selftests 16 -> 21 arms green incl. the clean-env CI-shape repro;
+  no product-surface changes, R4/D4 ride the existing ops-selftests CI line.)
 - [ ] UX: the cue family's focus/tab-order stability contract is pinned only
   for the busy-deferral case (sessions 217/220) — pin the FOCUS case: with
   keyboard focus parked mid-page (e.g. the kitchen lane filter tabs), a cue

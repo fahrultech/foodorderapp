@@ -27,6 +27,13 @@
 //     R3  no ORPHAN continuation: an indented (2+ spaces) line must follow at
 //         least one bullet since its section heading — continuation text
 //         before any list opener means the opener was swallowed;
+//     R4  (session 223) PHASE-HEADER CONTIGUITY: `## Phase N` headings must
+//         form a dense strictly-ascending run starting at Phase 0 — a
+//         swallowed heading anywhere in the file (any number) surfaces as a
+//         gap, and a mis-numbered or re-opened duplicate surfaces as a
+//         non-ascending step. Measured before enforced: today's file is
+//         0..31, 32 headers, zero violations; non-phase `## ` headings
+//         (e.g. `## Evergreen seeds...`) inside the span stay exempt.
 //     S   no line may LEAD with the stray token `PLACEHOLDER` (the literal
 //         shape both observed corruptions took); checked in BOTH files.
 //   DEVLOG:
@@ -37,7 +44,15 @@
 //         ledger; a swallowed header or a mis-prepended entry breaks it);
 //     D3  the ledger must be GAPLESS over 1..max, and a repeated number is
 //         only legal when the later header contains `follow-up` — this is the
-//         rule that caught the missing session 34 on its very first run.
+//         rule that caught the missing session 34 on its very first run;
+//     D4  (session 223) WALL-CLOCK companion of D2: the header date+time must
+//         also be NON-INCREASING top-to-bottom (ties legal — same-minute
+//         follow-ups). Measured before enforced: exactly ONE historical
+//         violation, the Session 93 header stamped 20:52 by a commit made at
+//         19:47 (self-contradictory: an entry cannot be stamped after its own
+//         commit); REPAIRED to the commit's author-time rather than excepted,
+//         the session-34 precedent.
+
 //
 // Code fences are tracked in the ROADMAP walk so a future fenced sample
 // inside a Phase section never fires R1/R2/R3.
@@ -76,7 +91,10 @@ const STRAY_COLUMN0 = (line) => !STRUCTURAL.test(line) && (/^[A-Za-z0-9]/.test(l
 // is legitimate UI prose (a DEVLOG line about form placeholders starts with
 // it today) and must not fire.
 const STRAY_TOKEN = /^\s*PLACEHOLDER\b/;
-const DEVLOG_HEADER = /^## (\d{4}-\d{2}-\d{2}) \d{2}:\d{2} \W+Session (\d+)/;
+// R4 (session 223): `## Phase N` heading collector. \d+ is greedy and the
+// guard requires a non-digit (or EOL) after it, so "Phase 31 —" captures 31.
+const PHASE_HDR = /^## Phase (\d+)(?:\D|$)/;
+const DEVLOG_HEADER = /^## (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \W+Session (\d+)/;
 
 function issue(file, line, rule, detail) {
   return { file, line, rule, detail };
@@ -93,6 +111,7 @@ export function checkRoadmap(text, file = 'docs/ROADMAP.md') {
   let bulletsSeen = false;
   let prevHeading = false;
   let gatedBullets = 0;
+  const phases = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const ln = i + 1;
@@ -102,7 +121,13 @@ export function checkRoadmap(text, file = 'docs/ROADMAP.md') {
     if (firstHeading === -1 || i < firstHeading || i >= spanEnd) continue;
     if (FENCE.test(line)) { fenced = !fenced; continue; }
     if (fenced) continue;
-    if (line.startsWith('## ')) { bulletsSeen = false; prevHeading = true; continue; }
+    if (line.startsWith('## ')) {
+      bulletsSeen = false;
+      prevHeading = true;
+      const pm = PHASE_HDR.exec(line);
+      if (pm) phases.push({ n: Number(pm[1]), ln });
+      continue;
+    }
     if (!line.trim()) { prevHeading = false; continue; }
     if (prevHeading && !BULLET.test(line) && !FENCE.test(line)) {
       issuesOut.push(issue(file, ln, 'R2', `content line directly under a section heading — wrapped section title? ${line.slice(0, 70)}`));
@@ -127,8 +152,34 @@ export function checkRoadmap(text, file = 'docs/ROADMAP.md') {
   }
   if (firstHeading === -1 || gatedBullets === 0) {
     issuesOut.push(issue(file, 1, 'DEAD-GATE', 'no gated Phase bullets found — the walk is broken, not the doc'));
+  } else if (phases.length === 0) {
+    issuesOut.push(issue(file, 1, 'DEAD-GATE', 'no `## Phase N` headings in the gated span — the R4 walk is broken, not the doc'));
   }
-  return { issues: issuesOut, stats: { gatedBullets, spanEnd } };
+  // R4: dense strictly-ascending phase run anchored at 0. An empty collection
+  // is DEAD-GATE territory (handled above), never a vacuous pass.
+  if (phases.length > 0 && phases[0].n !== 0) {
+    issuesOut.push(issue(file, phases[0].ln, 'R4', `phase ledger must start at Phase 0 — first heading is "Phase ${phases[0].n}" (swallowed Phase 0 heading?)`));
+  }
+  for (let k = 1; k < phases.length; k++) {
+    const prev = phases[k - 1];
+    const cur = phases[k];
+    if (cur.n === prev.n) {
+      issuesOut.push(issue(file, cur.ln, 'R4', `duplicate "Phase ${cur.n}" heading (after the one on line ${prev.ln}) — numbers must strictly ascend`));
+    } else if (cur.n < prev.n) {
+      issuesOut.push(issue(file, cur.ln, 'R4', `Phase ${cur.n} appears after Phase ${prev.n} — numbers must strictly ascend (mis-numbered heading?)`));
+    } else if (cur.n > prev.n + 1) {
+      issuesOut.push(issue(file, cur.ln, 'R4', `phase ${prev.n + 1} is missing between Phase ${prev.n} and Phase ${cur.n} — swallowed heading?`));
+    }
+  }
+  return {
+    issues: issuesOut,
+    stats: {
+      gatedBullets,
+      spanEnd,
+      phases: phases.length,
+      lastPhase: phases.length ? phases[phases.length - 1].n : -1,
+    },
+  };
 }
 
 /** Gate the DEVLOG: returns { issues, stats } for the markdown text. */
@@ -148,13 +199,19 @@ export function checkDevlog(text, file = 'docs/DEVLOG.md') {
       issuesOut.push(issue(file, ln, 'D1', `entry header lacks "YYYY-MM-DD HH:MM ... Session N": ${line.slice(0, 70)}`));
       continue;
     }
-    seq.push({ n: Number(m[2]), ln, line });
+    seq.push({ n: Number(m[3]), ts: `${m[1]} ${m[2]}`, ln, line });
   }
   if (seq.length === 0) {
     issuesOut.push(issue(file, 1, 'DEAD-GATE', 'no DEVLOG entry headers matched — the walk is broken, not the doc'));
     return { issues: issuesOut, stats: {} };
   }
   for (let k = 1; k < seq.length; k++) {
+    // D4: wall-clock companion of D2 — independent verdict, may co-fire with
+    // D2/D3 on the same pair (a mis-prepended entry usually breaks both).
+    // Lexicographic compare of "YYYY-MM-DD HH:MM" is chronological by design.
+    if (seq[k].ts > seq[k - 1].ts) {
+      issuesOut.push(issue(file, seq[k].ln, 'D4', `entry stamped ${seq[k].ts} sits below ${seq[k - 1].ts} — the ledger is newest-first by date+time too (the session-93 stamp shape)`));
+    }
     if (seq[k].n > seq[k - 1].n) {
       issuesOut.push(issue(file, seq[k].ln, 'D2', `session ${seq[k].n} appears below session ${seq[k - 1].n} — the ledger must be newest-first`));
     } else if (seq[k].n === seq[k - 1].n &&
@@ -201,7 +258,8 @@ function main() {
     console.error(`${i.file}:${i.line}: [${i.rule}] ${i.detail}`);
   }
   console.log(
-    `doc-integrity: ROADMAP gated bullets=${result.roadmap.stats.gatedBullets} · ` +
+    `doc-integrity: ROADMAP gated bullets=${result.roadmap.stats.gatedBullets} ` +
+    `phases=${result.roadmap.stats.phases} (0..${result.roadmap.stats.lastPhase}) · ` +
     `DEVLOG entries=${result.devlog.stats.entries} sessions 1..${result.devlog.stats.max} · ` +
     `issues=${result.issues.length}`
   );
