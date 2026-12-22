@@ -4,6 +4,28 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-22 16:30 — Session 221 — Phase 30 exhausted: the ROADMAP/DEVLOG doc-integrity class is now MACHINE-GATED — `ops/doc-integrity.mjs` + 16 selftest arms wired on the CI ops-selftests line — and the gate paid for itself before this session wrote a single repair: its FIRST run against the untouched files published 13 live findings, including a THIRD instance of the swallowed-header class nobody had noticed in seven weeks. (Ops/docs only; zero app-source diff — `git diff apps/api apps/web` = 0 lines.)
+
+**Built:**
+
+- `ops/doc-integrity.mjs` — zero-dep analyzer + CLI, exit ladder 0/1/2 (alert-scan doctrine), dead-gate doctrine (session 75: an empty walk FAILS, it never passes vacuously). Rules: ROADMAP gated span (first `## ` heading .. `## Completed`, so the title preface and the Completed date-bullets stay exempt) — R1 every bullet must be a checkbox item; R2 no stray column-0 prose (word- or dash-glued line start, AND any content line directly under a section heading — the wrapped-`## Phase`-title shape found today) with code-fence tracking; R3 no indented continuation before its section's first bullet. DEVLOG — D1 every `## ` header carries `YYYY-MM-DD HH:MM ... Session N` (tolerates the shipped follow-up variants and the bare-number old-style headers); D2 session numbers NON-INCREASING top-to-bottom (follow-up legs repeat theirs — that is the ledger's shipped shape, so the marker is required on adjacent duplicates); D3 the ledger must be GAPLESS over 1..max — this is the rule that caught the missing session 34. Shared — S: no line may LEAD with the uppercase stray token (case-sensitive on purpose: a DEVLOG line about form placeholders legitimately starts with the lowercase word today and must not fire).
+- `ops/doc-integrity.test.mjs` — 16 arms: clean green fixtures per file (house style must not fire), one negative arm per rule reproducing the OBSERVED shape (the session-216 "PLACEHOLDER a machine check" swallow — R2, R3 and S all light up together, proving the corruption is un-missable; the `-evergreen loops)` dash-glued wrap; the under-heading wrap; an out-of-order entry; a gap; an unmarked duplicate; a mid-line mention NOT firing), a real-repo enforcement arm (runs the gate on `docs/` on every CI push), and a spawnSync CLI leg proving the exit ladder end to end.
+- CI wiring: `ops/doc-integrity.test.mjs` appended to the api job's ops-selftests `node --test` line in `.github/workflows/ci.yml`; WORKFLOW.md step 7 now names the gate as the docs-edit self-check.
+- REPAIRS the gate demanded: (1) ROADMAP — 10 wrapped column-0 continuation lines folded into their 5 section headings (Phase 23/24/25/27/28; python pass over the gated span, text byte-preserved, just single-lined); (2) DEVLOG — the `## 2026-10-27 09:43 — Session 34 — ParseUUIDPipe sweep...` header restored BYTE-FROM-HISTORY (`git show 87851ad:docs/DEVLOG.md`) at a unique three-line anchor — commit 384b7b9's session-35 prepend had consumed it, leaving 34's full body orphaned under the separator with zero downstream complaints since November. This is the same patch-tool swallow that session 216 recorded, now proven to be a THIRD-party already-victim, and exactly why D3 exists.
+
+**Verified:**
+
+- Gate red-first, LIVE: first run on the untouched repo printed 13 findings (8 R2 + the session-34 gap + 4 pre-tuning verdicts — three follow-up-pair orientations that motivated the either-side marker rule, one legit lowercase placeholder line that motivated case-sensitivity). After the repairs: issues=0; summary line `gated bullets=236 · DEVLOG entries=223 sessions 1..220` (236 counts the 4 new Phase 31 items; 223 includes the restored 34 header).
+- `node --test ops/doc-integrity.test.mjs` 16/16 pass (fixtures + enforcement + CLI ladder in one run).
+- CI-shape repro of the WHOLE ops-selftests line (session-153 discipline): `env -i HOME=... PATH=... node --test` over all EIGHT files exits 0 on this host — the new file cannot ENOENT or TMPDIR-break the runner leg.
+- Sanitizer scan: every added line in the diff + the two untracked ops files codepoint-checked — zero U+2026 masks, zero asterisk-mask sequences, zero literal backslash-u sequences; `git diff --check` clean; both new files parse (node import) and ran from disk.
+- No app source, entity, migration, lockfile, message-catalog or endpoint touched: jest / builds / live smoke / drift gate / e2e / bundle table all N/A (docs+ops-only increment, session 177/203 precedent). ROADMAP/DEVLOG/WORKFLOW are the only content files; the gate re-ran GREEN after the tick, Phase 31 open, and this entry's prepend (self-verifying: the same swallow class this entry closes would go CI-red on this very push).
+
+**Left for next sessions:** Phase 31 #1-#4 (driver-cue degradation pin; doc-integrity gate growth: phase-header contiguity + DEVLOG wall-clock order, MEASURE BEFORE ENFORCING; cue focus-stability contract with premise-check-first; per-assignment detail surface as the precondition for an actionable driver cue). Optional, honestly NOT taken: making the S rule also reject wrapped prose that merely CONTAINS the uppercase token (today's quote of the class in this very item text would then be self-indicted — line-start is the observed corruption shape). Confirm this push's CI goes green — the enforcement legs are the API job (ops-selftests step with the new file) and, untouched-but-still-running, Web/E2E.
+
+
+---
+
 ## 2026-12-22 15:24 — Session 220 — Phase 30 #3 closed: `/driver` now mirrors the kitchen transient cue for NEW ASSIGNMENTS — the honest wire answer to the roadmap's payload question came out first: on the driver room NEITHER the event kind NOR a driverIds payload can split an assignment-wake (created never routes there — no driverId exists at create; and `changeDriver` fans ONE IDENTICAL `order.updated` to BOTH the previous and the next driver, so the array never says which side of the swap I am). The client inbox snapshot IS the oracle: an event whose orderId is ABSENT from the loaded page = "work arrived" — cue; present = a repaint — never cue. Zero API changes; the trigger-only payload doctrine holds untouched. (Web + e2e + docs; `git diff apps/api` = 0 lines.)
 
 **Built:**
@@ -12643,6 +12665,7 @@ timer OR schedules the endpoint call — both examples are ready under `ops/`.
 
 ---
 
+## 2026-10-27 09:43 — Session 34 — ParseUUIDPipe sweep: malformed uuid route params answer 400
 
 **Built:** Roadmap Phase 4 "API: reject malformed uuid route params with 400"
 (the 500-gap session 33 surfaced while smoke-testing backups).

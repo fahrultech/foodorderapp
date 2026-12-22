@@ -1490,9 +1490,7 @@
   fixtures, 0 writes in iterations); jest 126/2031 unchanged, zero product
   diff; Phase 23 opened with the guest-arm gate fold as its first item.
 
-## Phase 23 — Guest-arm gate, read folds & portal focus completion (opened
-2026-12-07, Phase 22 exhausted; from the Ops / Perf / UX / Test / Product
-evergreen loops)
+## Phase 23 — Guest-arm gate, read folds & portal focus completion (opened 2026-12-07, Phase 22 exhausted; from the Ops / Perf / UX / Test / Product evergreen loops)
 
 - [x] Ops: fold the GUEST read arm into the scheduled gate — perf-check.sh
   runs the write ladder only; add `ops/load-test-guest.js` as a second
@@ -1576,9 +1574,7 @@ evergreen loops)
   ten rows byte-identical, /orders/[id] +21 and /orders/my +20 page-local,
   both adopted (165906 / 146400), local gate +44..+58 on all 12; drift N/A.
 
-## Phase 24 — Receipt claim depth, guest-arm buy-again leg & busy-disabled
-wrap (opened 2026-12-09, Phase 23 exhausted; from the Product / Test / UX /
-Perf / Ops evergreen loops)
+## Phase 24 — Receipt claim depth, guest-arm buy-again leg & busy-disabled wrap (opened 2026-12-09, Phase 23 exhausted; from the Product / Test / UX / Perf / Ops evergreen loops)
 
 - [x] Product: claim-a-receipt upgrade — a magic-link guest who opens
   `/orders/[id]?rt=` (or verifies by email) gets a "save this order" rung:
@@ -1764,9 +1760,7 @@ Perf / Ops evergreen loops)
   the registry); k6 write ladder GREEN 29/205 baseline shape + guest arm
   GREEN — envelope/rows/counters unchanged; drift N/A, web untouched.)
 
-## Phase 25 — Claim depth for signed-in viewers, seam boot guards, hydration audit
-& form-lock verdict (opened 2026-12-11, Phase 24 exhausted; from the Product /
-Ops / Perf / UX evergreen loops)
+## Phase 25 — Claim depth for signed-in viewers, seam boot guards, hydration audit & form-lock verdict (opened 2026-12-11, Phase 24 exhausted; from the Product / Ops / Perf / UX evergreen loops)
 
 - [x] Product: receipt claim for ALREADY-signed-in viewers — session 187
   landed the register-flow adoption and HID the claim card for signed-in
@@ -2021,9 +2015,7 @@ Ops / Perf / UX evergreen loops)
   silent-revert ratchet; full e2e 216->219 green x2 fresh-seed + timing
   gate x2; API untouched.)
 
-## Phase 27 — Card window picker, knob-pair sanity, island-boundary parity
-& feed-flip depth ✅ complete 2026-12-18 (opened 2026-12-18, Phase 26
-exhausted; from the Product / Ops / UX / Test-coverage evergreen loops)
+## Phase 27 — Card window picker, knob-pair sanity, island-boundary parity & feed-flip depth ✅ complete 2026-12-18 (opened 2026-12-18, Phase 26 exhausted; from the Product / Ops / UX / Test-coverage evergreen loops)
 
 - [x] Product: cancel-reason card window picker — session 201 shipped the
   `days` query closed-range wired client-side but UI-unused (both pages take
@@ -2113,9 +2105,7 @@ exhausted; from the Product / Ops / UX / Test-coverage evergreen loops)
   and 2/2 on the exact shipped bytes. e2e-only: web bundle delta ZERO, no
   A/B or table edit; API untouched.)
 
-## Phase 28 — Static guard-gate, analytics runtime leg, ladder symmetry,
-kitchen lane aging & inbox statement truth (opened 2026-12-18, Phase 27
-exhausted; from the Ops / Test / Product / Perf evergreen loops)
+## Phase 28 — Static guard-gate, analytics runtime leg, ladder symmetry, kitchen lane aging & inbox statement truth (opened 2026-12-18, Phase 27 exhausted; from the Ops / Test / Product / Perf evergreen loops)
 
 - [x] Ops: static CI gate for unguarded `dynamic()` sites — session 208's
   named leftover: the island-boundary rule is currently pinned behaviorally
@@ -2341,7 +2331,7 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   arrived". Zero API changes. Page-local IN-PATH A/B: /driver +234, 18
   rows d=0, re-adopted 142835 -> 143069; full suite 240 passed TWICE on
   fresh seeds (RED control live: gate removed — veto line went red).
-- [ ] Ops: machine-gate the ROADMAP/DEVLOG DOC INTEGRITY class — session 216
+- [x] Ops: machine-gate the ROADMAP/DEVLOG DOC INTEGRITY class — session 216
   shipped a checkbox header SWALLOWED into "PLACEHOLDER a machine check"
   (the patch tool's fuzzy anchor consuming an adjacent line — DEVLOG-prepend
   pitfall generalized). Add an ops selftest (node --test on the existing
@@ -2350,7 +2340,57 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   continuation before any list opener), and DEVLOG `## ` entries are
   session-number monotonic. Cheap, loud, prevents the twice-observed silent
   class.
+  (2026-12-22, session 221; shipped as `ops/doc-integrity.mjs` (R1-R3 + stray token +
+  D1-D3 + dead-gate, exit ladder 0/1/2 like alert-scan) with 16 selftest arms
+  on the ops-selftests CI line. FIRST RUN SAID PROOF before any repair: 13
+  live findings - 8 wrapped column-0 section-title lines across 5 `## Phase`
+  headings (folded to single lines; 2 more `&`-prefixed wrap lines fixed with
+  the same pass; the gate now also rejects ANY content line directly under a
+  heading) and, via the gap rule, a THIRD instance of the class nobody had
+  noticed: commit 384b7b9's session-35 prepend had swallowed the `## Session
+  34` DEVLOG header, orphaning its body under the separator since November.
+  Header restored byte-from-history via python; entries 222 -> 223, ledger
+  gapless 1..220, issues 0.)
 
+
+## Phase 31 — Cue degradation parity, gate growth, focus truth & floor extension (opened 2026-12-22, Phase 30 exhausted; from the Test / Ops / UX / Product evergreen loops)
+
+- [ ] Test: the `/driver` cue's DEGRADATION pin — session 220 named it
+  backlog-material: the cue is push-only BY CONSTRUCTION on this surface
+  (`feedEvent` is the only showCue call site) and only that structural fact
+  guards it from a future session "fixing the gap" by cueing on poll diffs.
+  A sabotage leg mirroring zz-feed-degradation's fourth test: WS constructor
+  sabotaged, prove the driver inbox STILL refreshes on the poll rung AND no
+  cue row is ever INSERTED (MutationObserver cue-INSERT counter +
+  instantaneous count() snapshots per session-219's oracle — never a polling
+  negative). Read references/portal-feed-islands.md first; e2e-only
+  expected, so no bundle obligation.
+- [ ] Ops: grow the doc-integrity gate (session 221) — two more classes,
+  MEASURE BEFORE ENFORCING like session 177's probe discipline:
+  (a) ROADMAP phase-header contiguity (numbers strictly ascending and dense,
+  so a swallowed `## Phase` heading goes loud — ground-truth today's file
+  first); (b) DEVLOG entry headers should also be date+time NON-INCREASING
+  (the session-number rule is today's proxy — check whether any historical
+  entry violates wall-clock order BEFORE turning it on; a violation becomes
+  a documented exception or a repair).
+- [ ] UX: the cue family's focus/tab-order stability contract is pinned only
+  for the busy-deferral case (sessions 217/220) — pin the FOCUS case: with
+  keyboard focus parked mid-page (e.g. the kitchen lane filter tabs), a cue
+  INSERT then auto-dismiss must never move focus or shift the Tab cycle when
+  it completes (the row is header-zone furniture above the walk). Premise
+  check FIRST (session-103 rule): read the two cue render sites and the
+  existing legs; if an insert provably cannot affect activeElement (no
+  autofocus anywhere in the row), the honest deliverable is a single
+  regression leg + an ARCHITECTURE note, not a fix.
+- [ ] Product: per-assignment detail surface for drivers (the precondition
+  session 220 named before the `/driver` cue can go actionable): today the
+  cue row is informational because the inbox IS the page — a deep link needs
+  a target. Smallest honest slice: a `/driver/[orderId]` read view (pickup +
+  dropoff + items + contact rung through the existing receipt-proof ladder)
+  reachable from the assignment card, THEN the cue row becomes a link
+  mirroring session 218. Ground the proof ladder before building
+  (references/receipt-envelope-truths.md); expect API read + web + e2e +
+  page-local bundle A/B.
 
 ## Completed
 

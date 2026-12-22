@@ -18,7 +18,7 @@ through this exact routine.
      endpoint/page with `curl`.
 6. Commit with conventional commits (`feat: …`, `fix: …`, `test: …`, `docs: …`,
    `refactor: …`, `chore: …`). Small focused commits are fine — 1–2 commits per session.
-7. Append an entry to `docs/DEVLOG.md` (date, time slot, what/why, verification done)
+7. Append an entry to `docs/DEVLOG.md` (after any doc edits, `node ops/doc-integrity.mjs` must exit 0 — the session-221 gate catches swallowed headers on the spot) (date, time slot, what/why, verification done)
    and tick the item in `docs/ROADMAP.md` (or add sub-items if partially done).
    Commit the docs together with, or right after, the code.
 8. `git push origin master`
