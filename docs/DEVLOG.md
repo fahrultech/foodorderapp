@@ -9144,7 +9144,7 @@ the k6 write profile.
 - Receipt/checkout document `<title>`s still come from the global metadata.
 
 ---
-## 2026-11-14 20:52 — Session 93 — Localization leftovers: portal titles, menu/analytics/history chrome, TrafficPanel (Web, Phase 8)
+## 2026-11-14 19:47 — Session 93 — Localization leftovers: portal titles, menu/analytics/history chrome, TrafficPanel (Web, Phase 8)
 
 **Built:**
 
