@@ -23,6 +23,11 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 **Left for next sessions:** Phase 31 #2-#4 (doc-integrity gate growth with MEASURE-BEFORE-ENFORCE discipline; the cue family's FOCUS-stability contract with premise-check-first; per-assignment detail surface as the precondition for an actionable driver cue). Harness notes learned this session (now also in the skill): a foreground full-suite launch is still capped at ~420 s on this platform (session-180 lesson RE-confirmed — the killed shell took the runner with it this time; always background=true + poll), and `check-fixture-timings.mjs` resolves its history file RELATIVE to cwd — run it from `e2e/` or a stray root-level history JSONL appears (deleted; gate was healthy either way). Confirm this push's CI goes green — the E2E job is this session's enforcement leg (no budget rows changed).
 
+**CI follow-up (same day, live):** run 51034796913 on 58a8cd1
+- ALL FIVE jobs GREEN first-try: E2E (241 including the new driver
+degradation leg on the runner shape), Web, API, and both fresh-Postgres
+drift legs. Phase 31 #1 CLOSED machine-verified end to end.
+
 ---
 
 ## 2026-12-22 16:30 — Session 221 — Phase 30 exhausted: the ROADMAP/DEVLOG doc-integrity class is now MACHINE-GATED — `ops/doc-integrity.mjs` + 16 selftest arms wired on the CI ops-selftests line — and the gate paid for itself before this session wrote a single repair: its FIRST run against the untouched files published 13 live findings, including a THIRD instance of the swallowed-header class nobody had noticed in seven weeks. (Ops/docs only; zero app-source diff — `git diff apps/api apps/web` = 0 lines.)
