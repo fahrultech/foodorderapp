@@ -22,6 +22,12 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 **Left for next sessions:** Confirm this push's CI goes green — ops-selftests is this session's enforcement leg. Phase 31 #3-#4 (the cue family's FOCUS-stability contract with premise-check-first; per-assignment driver detail surface as the precondition for an actionable cue). Gate growth honestly NOT taken: strictly-DECREASING stamps (legal same-minute ties would reject — the ledger ships them today) and ROADMAP bullet-count monotonicity (counts legitimately drop when sections move to Completed; not a corruption signal).
 
+**CI follow-up (same day, live):** run 51047068486 (run 336) on ba1d7b4
+- ALL FIVE jobs GREEN first-try: API — including the 21-arm ops-selftests
+line on the runner's clean env AND the grown gate's real-repo leg — Web, both
+fresh-Postgres drift legs, and E2E (241, untouched by this push, zero
+product-surface lines). Phase 31 #2 CLOSED machine-verified end to end.
+
 ## 2026-12-22 18:40 — Session 222 — Phase 31 #1 closed: the `/driver` cue's push-only contract is now MACHINE-PINNED — zz-feed-degradation gained a fifth leg that sabotages the WS constructor on `/driver`, proves a bare owner assignment STILL materializes its inbox card on the 10s poll tick, and proves via the session-219 observer oracle that NO cue row is ever INSERTED for the whole degraded leg — the driver-surface twin of session 219's kitchen pin, guarding the rule against a future session "fixing the feed-gap" by cueing on poll diffs. The session also graduated the cue-observer rig from its two spec-local copies into ONE source in helpers/fixtures.ts (all three call sites now import it). (E2E + docs; `git diff apps/web apps/api` = 0 lines.)
 
 **Built:**
