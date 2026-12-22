@@ -820,7 +820,7 @@ measures them (the session-177 doctrine).
 | `/dashboard/kitchen` | 144393 |
 | `/dashboard/menu` | 143902 |
 | `/dashboard/reviews` | 141792 |
-| `/driver` | 142835 |
+| `/driver` | 143069 |
 | `/admin` | 142808 |
 | `/account` | 140451 |
 | `/addresses` | 140495 |
@@ -834,6 +834,18 @@ measures them (the session-177 doctrine).
 | `/map` | 137877 |
 | `/orders/[id]` | 150970 |
 | `/orders/my` | 146593 |
+
+Session-220 adoption (driver new-assignment cue, Phase 30 #3): IN-PATH
+stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured a
+PURELY PAGE-LOCAL growth: `/driver` +234 B (the cue state trio, the
+first-appearance gate in feedEvent, the busy/hidden deferral + flush
+effects, and the cue row fold into the driver page chunk) with the
+EIGHTEEN other rows byte-identical (d=0). The one PortalStates key x two
+locales again stayed below the shared-chain gzip floor — the session-213/218
+no-uniform shape — so no band-top pre-fund. Zero new Tailwind combos (the
+cue row reuses the kitchen cue's exact class string). `/driver` re-adopted
+142835 -> 143069 (= prior budget + measured delta, local margin +14 inside
+the established band).
 
 Session-218 adoption (kitchen cue actionable deep-link, Phase 30 #1):
 IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)

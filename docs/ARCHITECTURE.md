@@ -689,6 +689,25 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   the owner actually owns that restaurant; unknown `status` values never
   become a tab). Deep-link params are pure ENTRY-STATE: later manual tab or
   restaurant changes always win, and no effect re-reads the URL afterwards.
+- **The driver cue splits on SNAPSHOT MEMBERSHIP, not on kind** (session 220,
+  Phase 30 #3). `/driver` mirrors the transient-cue shape (single re-armed
+  row, `data-dismiss-ms` advertised window, busy/hidden deferral, push-only)
+  but the ORACLE is different, and the session's honest answer to the
+  payload-shape question is recorded here: on the driver room the event kind
+  cannot split an assignment-wake (a fresh `order.created` NEVER routes to a
+  driver room — no driverId exists at create) and putting `driverIds` into
+  the payload would not either — `changeDriver` fans ONE IDENTICAL
+  `order.updated` to BOTH the previous and the next driver's rooms, so the
+  array never says which side of the swap I am. What DOES separate them is
+  the client's own inbox snapshot: the driver room only receives events for
+  orders whose assignment or status just moved, so an event whose orderId is
+  ABSENT from the loaded page is exactly "work arrived" — cue; present is a
+  repaint — never cue. The row is INFORMATIONAL by design (unlike the
+  kitchen cue's deep link): the assignment card lands inside this very page
+  on the same event's refetch. Accepted edge, honestly recorded: with >50
+  open assignments an older order can slide off page 1 and its next status
+  event would false-cue once. Push-only carries over by construction — the
+  cue fires only inside `onEvent`, never on a poll diff.
 - **The kitchen badge ages off the lane's own write-once stamp** (session 213)
   — each card carries a minutes-in-lane pill computed from
   `confirmedAt`/`preparingAt`/`deliveringAt` for the lane it sits in (never

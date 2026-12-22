@@ -2325,7 +2325,7 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   in the leg's header). RED control live: a cue-on-poll-diff probe in
   fetchBoard's silent arm made the leg fail on the instant count; probe
   reverted. Full suite 238 passed TWICE on fresh seeds.)
-- [ ] Product: driver-portal new-assignment cue — mirror session 217 on
+- [x] Product: driver-portal new-assignment cue — mirror session 217 on
   `/driver`: a transient row when the DRIVER room receives an event that
   ASSIGNS work (payload status alone cannot split assignment-wake from any
   other update — same event-KIND oracle now exists on onEvent; check whether
@@ -2333,6 +2333,14 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   the honest answer). Collision grep first, EN/ID PortalStates keys, page-
   local A/B, auto-dismiss reuses the kitchen window constant's SHAPE (per-
   surface value allowed).
+  (2026-12-22, session 220; honest answer RECORDED: kind is useless here
+  (created never fans to a driver room) and driverIds-in-payload would not
+  tell me which side of a swap I am (one identical order.updated goes to
+  BOTH rooms) — the discriminator is SNAPSHOT MEMBERSHIP: an event
+  whose orderId is absent from the loaded inbox page is exactly "work
+  arrived". Zero API changes. Page-local IN-PATH A/B: /driver +234, 18
+  rows d=0, re-adopted 142835 -> 143069; full suite 240 passed TWICE on
+  fresh seeds (RED control live: gate removed — veto line went red).
 - [ ] Ops: machine-gate the ROADMAP/DEVLOG DOC INTEGRITY class — session 216
   shipped a checkbox header SWALLOWED into "PLACEHOLDER a machine check"
   (the patch tool's fuzzy anchor consuming an adjacent line — DEVLOG-prepend
