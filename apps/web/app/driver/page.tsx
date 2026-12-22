@@ -10,8 +10,26 @@ import { authedCall } from '@/lib/authed-call';
 import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS, pollIsStaleVsAction } from '@/lib/live-sync';
 import dynamic from 'next/dynamic';
 import LazyFeedBoundary from '@/components/LazyFeedBoundary';
-import { feedTransport } from '@/lib/ws-feed';
+import { feedTransport, type FeedEventPayload } from '@/lib/ws-feed';
 import { PortalLoadFailed, PortalOffline } from '@/components/PortalOffline';
+
+// Session 220 (Phase 30 #3): the new-assignment cue — the driver-surface
+// mirror of session 217's kitchen cue. Same SHAPE, per-surface value allowed.
+// Wire truth (honest answer to the roadmap question): on the DRIVER room
+// neither the event KIND nor a driverIds payload can split an assignment-wake
+// from other updates. `order.created` NEVER routes to a driver room (a fresh
+// order has no driver), and `changeDriver` fans one IDENTICAL order.updated
+// to BOTH the previous and the next driver's rooms — carrying driverIds in
+// the payload would not tell me which side of the swap I am. What DOES
+// separate the cases is the client's own inbox snapshot: the driver room
+// only receives events for orders whose assignment or status just moved, so
+// an event for an order NOT in my loaded list is exactly "work arrived".
+// (Edge, accepted honestly: with >50 open assignments an older order can
+// slide off page 1 and its status update would false-cue once — demo-scale
+// impossible, and the trigger-only payload doctrine stays intact.)
+// The cue stays PUSH-ONLY by construction — it fires only inside onEvent,
+// never on the poll diff — mirroring the session-219 kitchen contract.
+const CUE_DISMISS_MS = 8_000;
 
 const NEXT_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; labelKey: string }>> = {
   preparing: { to: 'delivering', labelKey: 'actionStartDelivery' },
@@ -75,6 +93,13 @@ export default function DriverPage() {
   // inbox ships with, mirrored here — a silent repaint of the status pill
   // after a push event or a ladder action is invisible to assistive tech.
   const [announcement, setAnnouncement] = useState('');
+  // New-assignment cue (session 220): the code currently flashed, plus the
+  // deferred-arrival slot mirroring missedSyncRef (a cue pushed while an
+  // action is in flight or the tab is hidden queues, never inserts under a
+  // tap) — the exact kitchen machinery from session 217.
+  const [cueCode, setCueCode] = useState<string | null>(null);
+  const cueTimerRef = useRef<number | null>(null);
+  const pendingCueRef = useRef<string | null>(null);
   const lastActionAtRef = useRef(0);
   const syncTimerRef = useRef<number | null>(null);
   const missedSyncRef = useRef(false);
@@ -168,6 +193,30 @@ export default function DriverPage() {
     }, PUSH_SYNC_DEBOUNCE_MS);
   }, [busyOrderId, fetchOrders]);
 
+  // Cue machinery (session 220), mirroring the kitchen page: showCue RE-ARMS
+  // the single dismiss timer so back-to-back assignments keep one row alive
+  // instead of stacking; the timer teardown rides the unmount effect below
+  // (no room switch exists on this surface — the driver's kitchen-counterpart
+  // clearCue has no call site here).
+  const showCue = useCallback((code: string) => {
+    if (cueTimerRef.current != null) window.clearTimeout(cueTimerRef.current);
+    setCueCode(code);
+    cueTimerRef.current = window.setTimeout(() => {
+      cueTimerRef.current = null;
+      setCueCode(null);
+    }, CUE_DISMISS_MS);
+  }, []);
+  // A held cue flushes exactly like the missed sync does: once the action
+  // settles and the tab is visible again (no DOM insert under a tap in
+  // flight — session-168 class).
+  useEffect(() => {
+    if (!busyOrderId && pendingCueRef.current && !document.hidden) {
+      const code = pendingCueRef.current;
+      pendingCueRef.current = null;
+      showCue(code);
+    }
+  }, [busyOrderId, showCue]);
+
   useEffect(() => {
     if (!busyOrderId && missedSyncRef.current && !document.hidden) {
       missedSyncRef.current = false;
@@ -178,13 +227,32 @@ export default function DriverPage() {
   useEffect(
     () => () => {
       if (syncTimerRef.current != null) window.clearTimeout(syncTimerRef.current);
+      if (cueTimerRef.current != null) window.clearTimeout(cueTimerRef.current);
     },
     [],
   );
 
+  // Feed event (session 220): every wake-up still rides the debounced silent
+  // refetch; the NEW half is the first-appearance cue — the event's order,
+  // absent from the loaded inbox snapshot, IS the assignment wake (kind and
+  // payload cannot split it; see the CUE_DISMISS_MS rationale above).
+  const feedEvent = useCallback(
+    (payload: FeedEventPayload) => {
+      requestSync();
+      const snap = pageRef.current;
+      if (!snap) return; // inbox not loaded yet: the first paint shows it — no cue
+      if (snap.items.some((item) => item.id === payload.orderId)) return; // known order: a repaint, not new work
+      if (document.hidden || busyOrderId) {
+        pendingCueRef.current = payload.code;
+        return;
+      }
+      showCue(payload.code);
+    },
+    [requestSync, busyOrderId, showCue],
+  );
   const feedHandlers = useMemo(
-    () => ({ onReady: requestSync, onEvent: requestSync }),
-    [requestSync],
+    () => ({ onReady: requestSync, onEvent: feedEvent }),
+    [requestSync, feedEvent],
   );
   // Session 204: the WS feed hook rides a lazy island (WsIsland in the JSX
   // below); this page only keeps the relayed wsUp for the polling gate.
@@ -196,14 +264,21 @@ export default function DriverPage() {
       if (!wsUp && !document.hidden && !busyOrderId) void fetchOrders('silent');
     }, POLL_INTERVAL_MS);
     const visible = () => {
-      if (!document.hidden) requestSync();
+      if (!document.hidden) {
+        requestSync();
+        if (pendingCueRef.current && !busyOrderId) {
+          const code = pendingCueRef.current;
+          pendingCueRef.current = null;
+          showCue(code);
+        }
+      }
     };
     document.addEventListener('visibilitychange', visible);
     return () => {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [status, isDriver, live, wsUp, busyOrderId, fetchOrders, requestSync]);
+  }, [status, isDriver, live, wsUp, busyOrderId, fetchOrders, requestSync, showCue]);
 
   async function advance(order: Order, next: { to: OrderStatus; labelKey: string }) {
     if (busyOrderId) return;
@@ -335,6 +410,28 @@ export default function DriverPage() {
       ) : null}
 
       {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700" role="alert">{error}</p>}
+      {cueCode && (
+        // New-assignment cue (session 220) — the driver mirror of the kitchen
+        // row. role=status announces it politely to AT; the code rides
+        // data-order-code so e2e pins the anchor, never the localized copy
+        // (session-159 rule). Informational by design (unlike the kitchen
+        // cue's session-218 deep link): the assignment card lands INSIDE
+        // this very page on the same event's refetch — there is no other
+        // surface to route the courier to. Renders in the header zone,
+        // OUTSIDE the loadFailed gate, so a fresh job is announced even if
+        // a list refetch blipped. Every Tailwind token is already compiled
+        // app-wide (the kitchen cue uses the identical combo).
+        <div
+          data-testid="driver-new-job-cue"
+          data-order-code={cueCode}
+          data-dismiss-ms={CUE_DISMISS_MS}
+          role="status"
+          className="mt-4 flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800"
+        >
+          <span aria-hidden>🛵</span>
+          {t('driverCueAssigned', { code: cueCode })}
+        </div>
+      )}
       {syncIssue && <p className="mt-3 text-xs font-semibold text-amber-700" role="status">{t('syncIssueList', { message: syncIssue })}</p>}
 
       {loading && !page ? (

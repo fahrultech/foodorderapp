@@ -148,6 +148,7 @@
     "loadFailedTitle": "Couldn\u2019t load this view.",
     "driverEmptyTitle": "No deliveries assigned",
     "driverEmptyBody": "New assignments will appear here automatically.",
+    "driverCueAssigned": "Assigned to you: {code}",
     "kitchenQuietLane": "No orders in this lane",
     "kitchenAllClearTitle": "All clear \u2014 no active prep right now",
     "kitchenAllClearBody": "New orders land on this board automatically.",
