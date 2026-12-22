@@ -2,8 +2,10 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import {
   API,
+  armCueObserver,
   bearer,
   createOrder,
+  cueInserts,
   loginToken,
   payOrder,
   signInUi,
@@ -51,11 +53,14 @@ import {
  * the data path is untouched while the feed is down.
  *
  * Legs 1-3 (sessions 209/212): read-only (no orders, no registrations),
- * three UI logins riding the config's raised auth bucket. Leg 4 (session
- * 219, Phase 30 #2) is deliberately the file's first state-consuming arm:
- * pinning the cue's push-only contract REQUIRES a real `order.created`
- * broadcast against a dead socket; it pays, accepts, then cancels its
- * single order in finally (cue-spec state-honesty idiom).
+ * three UI logins riding the config's raised auth bucket. Legs 4-5 (sessions
+ * 219/222, Phase 30 #2 + Phase 31 #1) are the state-consuming arms: pinning
+ * a cue's push-only contract REQUIRES a real broadcast against a dead
+ * socket. Leg 4 pays + accepts + cancels ONE kitchen order; leg 5 cancels
+ * ONE driver-bound order after a single assignment (no payment needed — the
+ * driver inbox read is scoped to driverId alone, so a bare assignment on a
+ * pending order is enough to make the card materialize on the poll tick).
+ * Same zz-* sort position, same finally-cancel state-honesty idiom.
  * The zz-* prefix keeps these behind the seed-absolute specs. Distinct failure
  * class from zz-portal-feed-split: there the chunk NEVER loads (boundary +
  * fallback rung); here the chunk loads, the hook runs, and the socket itself
@@ -271,23 +276,9 @@ test('kitchen poll rung refreshes the board while the WS sabotage keeps the cue 
 
     // Never-appears witness: count cue ROW INSERTIONS for the whole leg.
     // (A transient cue would auto-dismiss inside a polling assertion's own
-    // retry window — see the header note — so this observer is the pin.)
-    await page.evaluate(() => {
-      const state = window as unknown as { __cueInserts?: number };
-      state.__cueInserts = 0;
-      const isCue = (n: Node) =>
-        n instanceof Element &&
-        (n.matches('[data-testid="kitchen-new-order-cue"]') ||
-          n.querySelector('[data-testid="kitchen-new-order-cue"]') !== null);
-      const observer = new MutationObserver((records) => {
-        for (const record of records) {
-          for (const node of Array.from(record.addedNodes)) {
-            if (isCue(node)) state.__cueInserts = (state.__cueInserts ?? 0) + 1;
-          }
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-    });
+    // retry window — see the header note — so this observer is the pin.
+    // Rig graduated to helpers/fixtures.ts with session 222.)
+    await armCueObserver(page, '[data-testid="kitchen-new-order-cue"]');
 
     // --- order.created fires while the push rung is dead.
     const order = await createOrder(request, fx, {
@@ -317,9 +308,127 @@ test('kitchen poll rung refreshes the board while the WS sabotage keeps the cue 
     await page.waitForTimeout(1_500);
     expect(await cue.count()).toBe(0);
     expect(await page.getByTestId('kitchen-cue-open').count()).toBe(0);
-    expect(
-      await page.evaluate(() => (window as unknown as { __cueInserts?: number }).__cueInserts ?? -1),
-    ).toBe(0);
+    expect(await cueInserts(page)).toBe(0);
+    // The refresh never fakes the push rung.
+    await expect(pill).toHaveAttribute('data-feed-transport', 'poll');
+  } finally {
+    if (createdId) {
+      expect([200, 409]).toContain(
+        await advanceStatus(request, ownerToken, fx.restaurantId, createdId, 'cancelled'),
+      );
+    }
+    await ctx.close();
+  }
+});
+
+/**
+ * Session 222 (Phase 31 #1) — the DRIVER cue's degradation pin, the mirror of
+ * leg 4 for the second cue surface. ARCHITECTURE records the rule the same
+ * way session-220 shipped it: the `/driver` cue "fires only inside onEvent,
+ * never on the poll diff" — push-only BY CONSTRUCTION (feedEvent is the only
+ * showCue call site in apps/web/app/driver/page.tsx). Only that structural
+ * fact guards the contract, exactly the session-219 motivation: a future
+ * session "fixing the feed-gap" by cueing on poll diffs would violate the
+ * rule while every existing leg stayed green (zz-driver-new-job-cue proves
+ * the ws rung; runFlipLeg's driver leg proves the fall but creates no
+ * orders). This leg pins both halves against a dead socket:
+ *
+ * - the inbox DOES stay live on the poll rung: an order created and then
+ *   OWNER-ASSIGNED server-side materializes its `driver-order-<code>` card
+ *   purely via the 10s interval fetch (bounded 16s window, one full tick +
+ *   slack — same arithmetic as leg 4; HTTP_CACHE_TTL_SEC=0 on the suite
+ *   boot keeps every tick honest);
+ * - the cue NEVER appears: the observer counts `driver-new-job-cue`
+ *   INSERTIONS for the whole leg (instantaneous count() snapshots at each
+ *   checkpoint — never a polling negative, session-219 class), and the pill
+ *   still reads `poll` at the end.
+ *
+ * The healthy-feed baseline lives in zz-driver-new-job-cue.spec.ts: an
+ * assignment cues in <1s on the ws rung, so the silence windows here are
+ * the contract, not timing luck. No payment leg: the driver inbox is scoped
+ * to driverId alone (findForDriver — no status gate), so the bare assignment
+ * is already a visible arrival. Fixture cost: 3 API logins + 1 UI login +
+ * 1 order, cancelled in finally. The `__feedWsAttempts` >= 2 witness is
+ * load-bearing exactly as in runFlipLeg — without it this whole arm could
+ * be a merely-idle island.
+ */
+test('driver inbox refreshes on the poll rung while the WS sabotage keeps the assignment cue silent', async ({
+  browser,
+  request,
+}) => {
+  const ctx = await sabotageContext(browser);
+  const ownerToken = await loginToken(request, 'owner@foodorder.app');
+  const demoToken = await loginToken(request, 'demo@foodorder.app');
+  const driverToken = await loginToken(request, 'driver@foodorder.app');
+  // JWT sub decode, same 2-line idiom as zz-delivery-states.spec.ts.
+  const driver = JSON.parse(
+    Buffer.from(driverToken.split('.')[1], 'base64url').toString(),
+  ).sub as string;
+  const fx = await warungFixture(request);
+  const page = await ctx.newPage();
+  let createdId: string | null = null;
+  try {
+    await signInUi(page, 'driver@foodorder.app', { goto: '/login?next=/driver' });
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Driver deliveries' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('driver-summary')).toBeVisible({ timeout: 10_000 });
+
+    // Degraded-rung landing + island-really-tried witness (session-209
+    // doctrine): a bare `poll` would also be an idle island's answer.
+    const pill = page.locator('[data-feed-transport]');
+    await expect(pill).toHaveAttribute('data-feed-transport', 'poll', { timeout: 10_000 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as unknown as { __feedWsAttempts?: number }).__feedWsAttempts ?? 0,
+          ),
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThanOrEqual(2);
+
+    const cue = page.getByTestId('driver-new-job-cue');
+    await armCueObserver(page, '[data-testid="driver-new-job-cue"]');
+
+    // --- created leg: even on a HEALTHY feed this order sends NOTHING to a
+    // driver room (no driverId exists yet — session-220 wire truth), so the
+    // silence here is the baseline, not the contract half.
+    const order = await createOrder(request, fx, {
+      token: demoToken,
+      customerName: 'Driver Degradation Tester',
+      contactEmail: 'driver-degraded@example.com',
+    });
+    createdId = order.id;
+    await page.waitForTimeout(1_500);
+    expect(await cue.count()).toBe(0);
+    expect(await cueInserts(page)).toBe(0);
+
+    // --- assignment: the healthy feed cues THIS event in <1s
+    // (zz-driver-new-job-cue) — under sabotage no event arrives at all, so
+    // the cue must stay silent while the card waits for the poll tick.
+    const assign = await request.patch(
+      `${API}/restaurants/${fx.restaurantId}/orders/${order.id}/driver`,
+      { headers: bearer(ownerToken), data: { driverId: driver } },
+    );
+    expect(assign.status(), await assign.text()).toBe(200);
+    await page.waitForTimeout(1_800);
+    expect(await cue.count()).toBe(0);
+    expect(await cueInserts(page)).toBe(0);
+
+    // --- poll-rung arrival: the card may ONLY materialize through the
+    // 10s interval fetch while the feed is sabotaged.
+    await expect(page.getByTestId(`driver-order-${order.code}`)).toBeVisible({
+      timeout: 16_000,
+    });
+
+    // --- cue-on-poll-diff veto: the row just MATERIALIZED via a silent
+    // fetchOrders tick; a contract-violating diff-cue would be INSERTED
+    // (observer) and still mid-window here (instant count).
+    await page.waitForTimeout(1_500);
+    expect(await cue.count()).toBe(0);
+    expect(await cueInserts(page)).toBe(0);
     // The refresh never fakes the push rung.
     await expect(pill).toHaveAttribute('data-feed-transport', 'poll');
   } finally {

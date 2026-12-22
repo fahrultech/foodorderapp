@@ -37,8 +37,10 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import {
   API,
   WEB,
+  armCueObserver,
   bearer,
   createOrder,
+  cueInserts,
   holdRoute,
   loginToken,
   payOrder,
@@ -104,32 +106,10 @@ async function driverId(request: APIRequestContext, token: string): Promise<stri
   return id;
 }
 
-/** Never-appears witness (session-219 class): count cue ROW INSERTIONS for
- *  the whole leg — a polling toHaveCount(0) RETRIES over an auto-dismissing
- *  transient cue and eats the violation. Backed by instantaneous count()
- *  snapshots at each checkpoint. */
-async function armCueObserver(page: import('@playwright/test').Page): Promise<void> {
-  await page.evaluate((sel) => {
-    const state = window as unknown as { __cueInserts?: number };
-    state.__cueInserts = 0;
-    const isCue = (n: Node) =>
-      n instanceof Element && (n.matches(sel) || n.querySelector(sel) !== null);
-    const observer = new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of Array.from(record.addedNodes)) {
-          if (isCue(node)) state.__cueInserts = (state.__cueInserts ?? 0) + 1;
-        }
-      }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }, CUE_SELECTOR);
-}
-
-async function cueInserts(page: import('@playwright/test').Page): Promise<number> {
-  return page.evaluate(
-    () => (window as unknown as { __cueInserts?: number }).__cueInserts ?? -1,
-  );
-}
+// The never-appears witness lives in helpers/fixtures.ts since session 222
+// (armCueObserver / cueInserts — session-219 class, one source for the
+// whole cue family: a polling toHaveCount(0) retries over an auto-dismissing
+// transient cue and EATS the violation).
 
 async function openDriverPage(page: import('@playwright/test').Page) {
   await signInUi(page, 'driver@foodorder.app', { goto: '/login?next=/driver' });
@@ -160,7 +140,7 @@ test.describe('driver new-assignment cue (session 220)', () => {
     const created: string[] = [];
 
     await openDriverPage(page);
-    await armCueObserver(page);
+    await armCueObserver(page, CUE_SELECTOR);
 
     try {
       // --- created-unassigned leg: the driver room receives NOTHING for a

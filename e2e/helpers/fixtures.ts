@@ -120,6 +120,44 @@ export function holdRoute(
 }
 
 // ---------------------------------------------------------------------------
+// cue-observer rig (session 219 recipe; session 222 graduated it from the
+// two spec-local copies into ONE source) — the never-appears witness
+// ---------------------------------------------------------------------------
+
+/**
+ * Count EVERY insertion of a transient cue row for the whole leg. A polling
+ * toHaveCount(0) retries inside its own timeout, so an auto-dismissing cue
+ * vanishes before the assert settles — the retry window EATS the violation
+ * (session-219 live-proven: the first draft went green over a real probe).
+ * This observer is the pin; pair it with instantaneous `count()` snapshots
+ * at each checkpoint. The counter resets on arm, so arm AFTER navigation
+ * settles and BEFORE the events under test.
+ */
+export async function armCueObserver(page: Page, selector: string): Promise<void> {
+  await page.evaluate((sel) => {
+    const state = window as unknown as { __cueInserts?: number };
+    state.__cueInserts = 0;
+    const isCue = (n: Node) =>
+      n instanceof Element && (n.matches(sel) || n.querySelector(sel) !== null);
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of Array.from(record.addedNodes)) {
+          if (isCue(node)) state.__cueInserts = (state.__cueInserts ?? 0) + 1;
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }, selector);
+}
+
+/** Read the observer counter. -1 = never armed — a harness bug, never a pass. */
+export async function cueInserts(page: Page): Promise<number> {
+  return page.evaluate(
+    () => (window as unknown as { __cueInserts?: number }).__cueInserts ?? -1,
+  );
+}
+
+// ---------------------------------------------------------------------------
 // API fixtures
 // ---------------------------------------------------------------------------
 
