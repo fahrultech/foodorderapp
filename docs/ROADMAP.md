@@ -2355,7 +2355,7 @@
 
 ## Phase 31 — Cue degradation parity, gate growth, focus truth & floor extension (opened 2026-12-22, Phase 30 exhausted; from the Test / Ops / UX / Product evergreen loops)
 
-- [ ] Test: the `/driver` cue's DEGRADATION pin — session 220 named it
+- [x] Test: the `/driver` cue's DEGRADATION pin — session 220 named it
   backlog-material: the cue is push-only BY CONSTRUCTION on this surface
   (`feedEvent` is the only showCue call site) and only that structural fact
   guards it from a future session "fixing the gap" by cueing on poll diffs.
@@ -2364,7 +2364,15 @@
   cue row is ever INSERTED (MutationObserver cue-INSERT counter +
   instantaneous count() snapshots per session-219's oracle — never a polling
   negative). Read references/portal-feed-islands.md first; e2e-only
-  expected, so no bundle obligation.
+  expected, so no bundle obligation. (2026-12-22, session 222; fifth leg in
+  `zz-feed-degradation.spec.ts` rides the shared `sabotageContext` + the
+  cue-observer rig graduated to ONE source in `helpers/fixtures.ts`
+  (armCueObserver/cueInserts, now imported by all three cue call sites); no
+  payment fixture — a bare owner assignment on a pending order already
+  materializes its `driver-order-<code>` card on the 10s tick. RED control
+  live: a poll-diff cue probe on the built tree fails the leg at exactly the
+  post-materialization count veto (Expected 0, Received 1), reverted +
+  rebuilt before the full-suite arms; suite 240 -> 241.)
 - [ ] Ops: grow the doc-integrity gate (session 221) — two more classes,
   MEASURE BEFORE ENFORCING like session 177's probe discipline:
   (a) ROADMAP phase-header contiguity (numbers strictly ascending and dense,

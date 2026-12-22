@@ -707,7 +707,12 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   on the same event's refetch. Accepted edge, honestly recorded: with >50
   open assignments an older order can slide off page 1 and its next status
   event would false-cue once. Push-only carries over by construction — the
-  cue fires only inside `onEvent`, never on a poll diff.
+  cue fires only inside `onEvent`, never on a poll diff. Machine-pinned
+  since session 222: with the WS constructor sabotaged on `/driver`, an
+  owner assignment MUST materialize its card through the 10s poll tick
+  while a MutationObserver proves NO cue row is ever inserted
+  (`e2e/tests/zz-feed-degradation.spec.ts` driver poll-rung cue leg; the
+  RED control is a poll-diff cue probe, which the leg catches).
 - **The kitchen badge ages off the lane's own write-once stamp** (session 213)
   — each card carries a minutes-in-lane pill computed from
   `confirmedAt`/`preparingAt`/`deliveringAt` for the lane it sits in (never

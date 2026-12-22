@@ -4,6 +4,27 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-22 18:40 — Session 222 — Phase 31 #1 closed: the `/driver` cue's push-only contract is now MACHINE-PINNED — zz-feed-degradation gained a fifth leg that sabotages the WS constructor on `/driver`, proves a bare owner assignment STILL materializes its inbox card on the 10s poll tick, and proves via the session-219 observer oracle that NO cue row is ever INSERTED for the whole degraded leg — the driver-surface twin of session 219's kitchen pin, guarding the rule against a future session "fixing the feed-gap" by cueing on poll diffs. The session also graduated the cue-observer rig from its two spec-local copies into ONE source in helpers/fixtures.ts (all three call sites now import it). (E2E + docs; `git diff apps/web apps/api` = 0 lines.)
+
+**Built:**
+
+- `e2e/helpers/fixtures.ts` — new shared section: `armCueObserver(page, selector)` + `cueInserts(page)` (the session-219 never-appears witness: counts every cue-row INSERTION for the whole leg because a polling negative retries over an auto-dismissing transient and EATS the violation; -1 read = never armed, a harness bug never a pass).
+- `e2e/tests/zz-feed-degradation.spec.ts` — fifth leg: sabotageContext + driver UI login -> pill lands `poll` with the `__feedWsAttempts` >= 2 island-really-tried witness (session-209 doctrine); observer armed; created baseline (1.5s silence — even a healthy feed sends NOTHING to a driver room pre-assignment, session-220 wire truth); owner assign (200 pin) then a real 1.8s window — the healthy feed cues THIS event in <1s (zz-driver-new-job-cue), so silence is the contract not timing luck; `driver-order-<code>` materializes inside the 16s poll-tick window (HTTP_CACHE_TTL_SEC=0 boot keeps ticks honest); post-materialization cue-on-poll-diff veto (instant count + observer 0 + kitchen-style `driver-summary` untouched); pill still `poll` at the end; order cancelled in finally ([200,409] state-honesty contract). No payment fixture: the driver inbox is scoped to `driverId` alone (findForDriver, no status gate) so a bare assignment is already a visible arrival — the cheapest honest degraded-write proof in the family. Header amended: legs 4-5 are now the state-consuming arms.
+- `e2e/tests/zz-driver-new-job-cue.spec.ts` — local armCueObserver/cueInserts copies replaced by the fixtures import (behavior-identical, call sites unchanged).
+- `docs/ARCHITECTURE.md` — the session-220 driver-cue bullet now names the machine pin + the RED control; `docs/ROADMAP.md` — Phase 31 #1 ticked; this entry.
+
+**Verified:**
+
+- RED control, LIVE, on the NEW gate: a poll-diff cue probe (`setCueCode` on unseen ids inside fetchOrders' silent arm, web rebuilt) failed the leg at exactly the post-materialization count veto (Expected 0, Received 1, spec line 430); probe reverted via `git checkout --`, rebuilt, final tree grep-verified probe-free.
+- Targeted arms on the HEAD build: zz-feed-degradation 5/5 (1.2m — refactored leg 4 included), zz-driver-new-job-cue 2/2 (20.9s — refactored rig included).
+- FULL Playwright suite TWICE on fresh seeds (240 -> 241 tests with the new leg): run 1 — 241 passed, 7.1 m wall, exit 0, new leg green FIRST TRY (22.8 s); run 2 (re-seed + the :4000 survivor killed and a fresh boot on the config env ladder, session-144 discipline) — 241 passed, 7.1 m, exit 0, new leg green FIRST TRY again (22.8 s). Both fixture-timing gate runs OK (40 labels, trend merged).
+- API surface untouched: jest/drift/live-smoke N/A; no entity/migration/lockfile/message-catalog changes; no new endpoints -> query-surface registry and swagger contract unaffected; `git diff --stat apps/web apps/api` empty. Bundle table untouched by construction; gate on the final build: ALL 19 rows within budget.
+- Sanitizer scan: every added diff line codepoint-checked — zero U+2026 masks, zero asterisk-mask sequences, zero literal backslash-u; `git diff --check` clean; doc-integrity gate issues=0 after the ROADMAP tick + this prepend.
+
+**Left for next sessions:** Phase 31 #2-#4 (doc-integrity gate growth with MEASURE-BEFORE-ENFORCE discipline; the cue family's FOCUS-stability contract with premise-check-first; per-assignment detail surface as the precondition for an actionable driver cue). Harness notes learned this session (now also in the skill): a foreground full-suite launch is still capped at ~420 s on this platform (session-180 lesson RE-confirmed — the killed shell took the runner with it this time; always background=true + poll), and `check-fixture-timings.mjs` resolves its history file RELATIVE to cwd — run it from `e2e/` or a stray root-level history JSONL appears (deleted; gate was healthy either way). Confirm this push's CI goes green — the E2E job is this session's enforcement leg (no budget rows changed).
+
+---
+
 ## 2026-12-22 16:30 — Session 221 — Phase 30 exhausted: the ROADMAP/DEVLOG doc-integrity class is now MACHINE-GATED — `ops/doc-integrity.mjs` + 16 selftest arms wired on the CI ops-selftests line — and the gate paid for itself before this session wrote a single repair: its FIRST run against the untouched files published 13 live findings, including a THIRD instance of the swallowed-header class nobody had noticed in seven weeks. (Ops/docs only; zero app-source diff — `git diff apps/api apps/web` = 0 lines.)
 
 **Built:**
