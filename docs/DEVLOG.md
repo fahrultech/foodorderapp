@@ -23,6 +23,12 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 **Left for next sessions:** Phase 31 #1-#4 (driver-cue degradation pin; doc-integrity gate growth: phase-header contiguity + DEVLOG wall-clock order, MEASURE BEFORE ENFORCING; cue focus-stability contract with premise-check-first; per-assignment detail surface as the precondition for an actionable driver cue). Optional, honestly NOT taken: making the S rule also reject wrapped prose that merely CONTAINS the uppercase token (today's quote of the class in this very item text would then be self-indicted — line-start is the observed corruption shape). Confirm this push's CI goes green — the enforcement legs are the API job (ops-selftests step with the new file) and, untouched-but-still-running, Web/E2E.
 
+**CI follow-up (same day, live):** run 51011432058 on 94c1cf9
+- ALL FIVE jobs GREEN first-try: API (ops-selftests now runs the doc-integrity
+gate on every push - the enforcement arm holds on the runner shape), BOTH
+fresh-Postgres drift legs, Web, E2E. Phase 30 CLOSED and the doc-integrity
+class machine-gated end to end.
+
 
 ---
 
