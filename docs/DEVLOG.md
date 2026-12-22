@@ -24,6 +24,13 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 **Left for next sessions:** Phase 30 #4 (machine-gate the ROADMAP/DEVLOG doc-integrity class — checkbox-regex walk, stray-token sweep, DEVLOG session-number monotonicity, on the ops-selftests CI line). Optional follow-ups honestly NOT taken: making the driver cue actionable (nothing to deep-link — the inbox IS this page; revisit if a per-assignment detail surface lands), and a poll-rung degradation pin for `/driver` (the cue is push-only by construction here — `feedEvent` is the ONLY showCue call site; a sabotage leg mirroring zz-feed-degradation's fourth test would externalize that structural fact, backlog-material). Confirm this push's CI goes green — the enforcement legs are Web (the re-adopted `/driver` row) and E2E (240).
 
+**CI follow-up (same day, live):** run 50999978232 on 3aeaa4b
+- ALL FIVE jobs GREEN first-try: Web (the re-adopted `/driver` 143069
+held with zero re-adopt cycles and no uniform wobble, the session-213
+no-pre-fund shape confirmed a fifth time), E2E (240 including the two
+new cue legs on the runner shape), API, and both fresh-Postgres drift
+legs. Phase 30 #3 CLOSED machine-verified end to end.
+
 ---
 
 ---
