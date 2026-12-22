@@ -2310,12 +2310,21 @@ exhausted; from the Ops / Test / Product / Perf evergreen loops)
   :focus-visible ring; one `Portal.kitchenCueOpen` key x2 locales. Page-local
   IN-PATH A/B: dashboard +72, kitchen +80, 17 rows d=0; full suite 237 passed
   TWICE on fresh seeds, all four cue legs green first try.)
-- [ ] Test: pin the cue's DEGRADATION contract — in the zz-feed-degradation
+- [x] Test: pin the cue's DEGRADATION contract — in the zz-feed-degradation
   family (or the new cue spec) sabotage the WS and prove the board still
   refreshes via the poll rung while NO cue row ever appears (the push-only
   clause recorded in ARCHITECTURE). Rides the existing chunk-abort/route
   harness (references/portal-feed-islands.md); the pin protects the next
   session from "fixing" the gap by cueing on diffs.
+  (2026-12-22, session 219; fourth leg in zz-feed-degradation reuses
+  sabotageContext + the session-209 `__feedWsAttempts`>=2 island witness,
+  creates/pays/accepts ONE order and cancels it in finally. Never-appears
+  oracle = MutationObserver cue-INSERT counter + instantaneous count()
+  snapshots (a polling toHaveCount(0) RETRIES over a transient cue — the
+  first RED-control run went green exactly that way; the lesson is pinned
+  in the leg's header). RED control live: a cue-on-poll-diff probe in
+  fetchBoard's silent arm made the leg fail on the instant count; probe
+  reverted. Full suite 238 passed TWICE on fresh seeds.)
 - [ ] Product: driver-portal new-assignment cue — mirror session 217 on
   `/driver`: a transient row when the DRIVER room receives an event that
   ASSIGNS work (payload status alone cannot split assignment-wake from any

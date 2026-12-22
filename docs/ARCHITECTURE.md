@@ -674,7 +674,12 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   place (never stacked) by a second arrival, deferred through the same busy/
   hidden window the silent refetch defers in, and cleared on restaurant
   switch. The cue is push-only by contract: the polling fallback has no event
-  stream, and lane membership never learns of an unaccepted order.
+  stream, and lane membership never learns of an unaccepted order. Machine-
+  pinned since session 219: with the WS constructor sabotaged on the kitchen
+  board, a created+paid+accepted order MUST materialize its card through the
+  10s poll tick while a MutationObserver proves NO cue row is ever inserted
+  (`e2e/tests/zz-feed-degradation.spec.ts` poll-rung cue leg; the RED control
+  is a cue-on-poll-diff probe, which the leg catches).
   Since session 218 the cue is ACTIONABLE: the row is ONE `next/link` block
   (single tab stop, global `:focus-visible` ring) pointing at
   `/dashboard?status=pending&restaurant=<id>` — the inbox slice that owns
