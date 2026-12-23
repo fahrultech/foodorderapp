@@ -22,6 +22,11 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 **Left for next sessions:** Phase 31 #4 (Product: per-assignment `/driver/[orderId]` detail surface — the precondition session 220 named before the driver cue can go actionable; expect API read + web + e2e + page-local bundle A/B, receipts ladder first). Honestly NOT taken: a driver-surface twin leg — the driver row contains ZERO focusable elements so it can never shift the Tab cycle, its insert-neighborhood is the same React reconciliation class already pinned on the richer kitchen surface, and session 222 already pinned the driver push-only contract; adding it would be a near-vacuous assertion pair. Also not taken: asserting the cycle WHILE the cue is visible (that stop's contract is session-218's keyboard leg). Confirm this push's CI goes green — the E2E job (242) is this session's enforcement leg (no budget rows changed).
 
+**CI follow-up (same day, live):** run 51226301328 on af9337f
+- ALL FIVE jobs GREEN first-try: E2E (242 including the new
+focus-stability leg on the runner shape), Web, API, and both
+fresh-Postgres drift legs. Phase 31 #3 CLOSED machine-verified end to end.
+
 ## 2026-12-22 19:30 — Session 223 — Doc-integrity gate grows R4 (ROADMAP phase-header contiguity anchored at Phase 0) + D4 (DEVLOG wall-clock non-increasing) — both classes MEASURED live BEFORE enforcing, which surfaced and REPAIRED a real impossible historical stamp (Session 93). (Ops + docs; zero product-surface lines.)
 
 **Built:**
