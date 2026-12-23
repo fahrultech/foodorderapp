@@ -24,6 +24,18 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 **Left for next sessions:** Phase 31 exhausts with this tick — open Phase 32 from the WORKFLOW evergreen loops (Test/Product/Ops/UX seeds; natural seeds from this session: the detail page rides NO live feed (point-in-time read — a status move while parked is silently stale; the transient-cue family already owns the machinery), the maps anchors are external links (an in-app route map from pickup to drop-off would reuse session-159's Leaflet machinery), and the second-driver foreign-404 leg is jest/live-smoke-pinned only (an e2e twin needs a second courier account). Confirm this push's CI: the web job goes RED ON PURPOSE on the budget-1 probe row — adopt `/driver/[orderId]` band-top from its `bundle-budget` annotation and re-push (session-177 cycle); the other four jobs must be green first-try (the E2E job is now 245).
 
+**CI follow-up (same day, live):** run 51297051075 on 44e6dc1
+- Web job went RED EXACTLY on the planned probe: the sole failure annotation
+  `bundle-budget /driver/[orderId] measured=140494 budget=1`; the same run's
+  notices re-confirmed every re-adopted row on the runner (margins +4..+10).
+  Band-top adopted: 140,494 (CI) vs 140,495 (local cold) -> table row
+  140495 (local-led, 1 B above — the band-top rule, never pre-guess down).
+  API + both fresh-Postgres drift legs GREEN first-try (assignment read
+  touched no schema — the drift pair proves it mechanically), and the E2E
+  job completed GREEN on the runner shape with the three new
+  zz-driver-detail legs in its inventory. ALL FIVE jobs accounted: the only
+  red was the planned probe row, closed by this adopt commit.
+
 ## 2026-12-23 10:30 — Session 224 — Phase 31 #3 closed: the cue family's FOCUS-STABILITY contract is machine-pinned on the kitchen surface — premise check came out CLEAN (no autofocus anywhere), so the honest deliverable was the pin, not a fix — and the RED control proved the leg live against an injected mount-choreography focus steal. (E2E + docs; `git diff apps/web apps/api` = 0 lines.)
 
 **Built:**

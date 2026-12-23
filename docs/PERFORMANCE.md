@@ -821,7 +821,7 @@ measures them (the session-177 doctrine).
 | `/dashboard/menu` | 143953 |
 | `/dashboard/reviews` | 141842 |
 | `/driver` | 143210 |
-| `/driver/[orderId]` | 1 |
+| `/driver/[orderId]` | 140495 |
 | `/admin` | 142850 |
 | `/account` | 140493 |
 | `/addresses` | 140537 |
@@ -848,8 +848,11 @@ established band, session-220 shape). The NEW row `/driver/[orderId]` ships
 at budget 1 as the session-177 DELIBERATE RED PROBE: its first CI leg lands
 in the red run's `bundle-budget /driver/[orderId] measured=` annotation (the
 row leads its section so the ~10-error cap never swallows it); the follow-up
-adopts band-top (max of the CI leg vs the local cold-build measurement
-140,495 B) — one documented cycle, no pre-guess.
+ADOPTED band-top: run 51297051075 (web job 158462323182) measured the CI leg
+at 140,494 B — 1 B under the local cold-build 140,495 — so the table carries
+the local-led band-top 140495; the same run's notices re-confirmed every
+re-adopted row on the runner (margins +4..+10, session-179 pair-mapping by
+budget number). ADOPTED (session-225 follow-up).
 
 Session-220 adoption (driver new-assignment cue, Phase 30 #3): IN-PATH
 stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured a
