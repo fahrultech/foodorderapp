@@ -33,11 +33,20 @@
  * falls back to the All tab and an unknown ?restaurant= never survives the
  * owned-list membership check.
  *
+ * Session 224 (Phase 31 #3) adds the FOCUS-STABILITY leg: with keyboard
+ * focus parked mid-page (a card action button, BELOW the header zone where
+ * the cue row inserts), a cue INSERT and its auto-dismiss must never move
+ * activeElement and the real-Tab cycle must be back to its baseline the
+ * moment the row completes. Premise check ran FIRST (session-103 rule):
+ * zero .focus() call sites in either cue render — the row ships no
+ * autofocus — so the deliverable is a regression pin, not a fix.
+ *
  * State honesty: every order created here is CANCELLED in finally (pending
  * orders never join a prep lane; cancels restore stock through the
  * restock-on-cancel ledger, so later specs see the seed shape). The spec
  * sorts zz-* — after the seed-absolute admin/owner-analytics pins.
- * Fixture costs: 1 payment (bucket-shared tail), 1 UI login per test.
+ * Fixture costs: 1 payment (bucket-shared tail; +1 in the focus-stability
+ * test for its confirmed-anchor card), 1 UI login per test.
  */
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import {
@@ -292,6 +301,117 @@ test.describe('kitchen new-order cue (session 217)', () => {
         expect([200, 409]).toContain(res.status());
       }
     }
+  });
+
+  /** Session 224 (Phase 31 #3): the cue's FOCUS-STABILITY contract. The
+   *  premise check ran FIRST (session-103 rule): grep shows ZERO .focus()
+   *  call sites in either cue render — the row ships no autofocus — so an
+   *  insert above a parked focus is a regression RISK, not a known defect,
+   *  and the honest deliverable is this pin. Parked anchor: my own paid +
+   *  confirmed order's card button (mid-page, strictly below the header
+   *  zone where the cue row mounts; the kitchen board has no lane filter
+   *  tabs — the roadmap's suggestion, corrected against the real markup).
+   *  The Tab cycle is walked with REAL presses anchored on the skip link
+   *  (session-120: programmatic focus only starts the walk here, phantom
+   *  body stops are filtered, the skip link is the wrap sentinel) and the
+   *  baseline is captured AFTER the anchor order's own created-cue has
+   *  drained its advertised window — otherwise A's link would ride the
+   *  baseline and the completion veto would be rigged. */
+  test('cue insert + auto-dismiss never moves focus or shifts the tab cycle', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    const ownerToken = await loginToken(request, 'owner@foodorder.app');
+    const demoToken = await loginToken(request, 'demo@foodorder.app');
+    const fx = await warungFixture(request);
+    const created: string[] = [];
+    const cue = page.getByTestId('kitchen-new-order-cue');
+
+    // Identity ladder: id > data-testid > aria-label > tag+text prefix.
+    // Every kitchen walkable carries one of the first three except the
+    // header/footer text links, whose fallback is static copy.
+    const activeId = () =>
+      page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || el === document.body) return null;
+        return (
+          el.id ||
+          el.dataset.testid ||
+          el.getAttribute('aria-label') ||
+          `${el.tagName.toLowerCase()}:${(el.textContent || '')
+            .trim()
+            .replace(/\s+/g, ' ')
+            .slice(0, 32)}`
+        );
+      });
+
+    const walkCycle = async (): Promise<string[]> => {
+      await page.getByTestId('skip-link').focus();
+      const stops: string[] = [];
+      for (let i = 0; i < 150; i += 1) {
+        await page.keyboard.press('Tab');
+        const id = await activeId();
+        if (id === null) continue; // phantom body stop at the document edge
+        if (id === 'skip-link' && stops.length > 0) return stops; // wrapped
+        stops.push(id);
+      }
+      throw new Error('tab-cycle walk never wrapped at the skip-link sentinel');
+    };
+
+    await openWarungKitchen(page, 'owner@foodorder.app');
+
+    // Anchor order: paid + owner-confirmed (the session-44 gate ships ON,
+    // and the confirmed lane is where the card's button lives).
+    const orderA = await createOrder(request, fx, {
+      token: demoToken,
+      customerName: 'Cue Focus Anchor',
+      contactEmail: 'cue-focus-a@example.com',
+    });
+    created.push(orderA.id);
+    await expect(cue).toBeVisible({ timeout: 5_000 });
+    await expect(cue).toHaveAttribute('data-order-code', orderA.code);
+    const dismissMs = Number(await cue.getAttribute('data-dismiss-ms'));
+    expect(Number.isFinite(dismissMs)).toBeTruthy();
+    await expect(cue).toBeHidden({ timeout: dismissMs + 3_000 });
+
+    await payOrder(request, demoToken, orderA.id);
+    await patchStatus(request, ownerToken, fx.restaurantId, orderA.id, 'confirmed');
+    await expect(page.getByTestId('kitchen-lane-confirmed')).toContainText(orderA.code, {
+      timeout: 5_000,
+    });
+    const parkBtn = page.getByTestId(`kitchen-card-${orderA.code}`).getByRole('button');
+    await expect(parkBtn).toBeVisible();
+
+    const baseline = await walkCycle();
+    // Dead-gate doctrine (session 221): a cycle walk that captured the page
+    // is substantial; an empty/stub walk would make every veto vacuous.
+    expect(baseline.length).toBeGreaterThanOrEqual(12);
+
+    await parkBtn.focus();
+    const parked = await activeId();
+    expect(parked).toBe(await parkBtn.evaluate((el) => el.getAttribute('aria-label')));
+
+    // The cue trigger: a fresh guest created event for the watched room.
+    const orderB = await createOrder(request, fx, {
+      customerName: 'Cue Focus Trigger',
+      contactEmail: 'cue-focus-b@example.com',
+    });
+    created.push(orderB.id);
+    await expect(cue).toBeVisible({ timeout: 5_000 });
+    await expect(cue).toHaveAttribute('data-order-code', orderB.code);
+
+    // INSERT witness (instantaneous — a polling matcher could swallow a
+    // later steal): the row landed above the parked focus and moved nothing.
+    expect(await activeId()).toBe(parked);
+
+    await expect(cue).toBeHidden({ timeout: dismissMs + 3_000 });
+    await page.waitForTimeout(500); // removal settles through any refetch churn
+    expect(await cue.count()).toBe(0);
+    expect(await activeId()).toBe(parked); // DISMISS witness
+
+    const after = await walkCycle();
+    expect(after).toEqual(baseline); // the cycle is back to baseline on completion
   });
 
   test('garbage deep-link params stay inert on the dashboard', async ({ page }) => {
