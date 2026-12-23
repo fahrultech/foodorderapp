@@ -2393,7 +2393,7 @@
   duplicate number, late stamp) fire exactly the new verdicts at the right
   lines. Selftests 16 -> 21 arms green incl. the clean-env CI-shape repro;
   no product-surface changes, R4/D4 ride the existing ops-selftests CI line.)
-- [ ] UX: the cue family's focus/tab-order stability contract is pinned only
+- [x] UX: the cue family's focus/tab-order stability contract is pinned only
   for the busy-deferral case (sessions 217/220) — pin the FOCUS case: with
   keyboard focus parked mid-page (e.g. the kitchen lane filter tabs), a cue
   INSERT then auto-dismiss must never move focus or shift the Tab cycle when
@@ -2402,6 +2402,19 @@
   existing legs; if an insert provably cannot affect activeElement (no
   autofocus anywhere in the row), the honest deliverable is a single
   regression leg + an ARCHITECTURE note, not a fix.
+  (2026-12-23, session 224; premise check came out CLEAN — zero `.focus()`
+  call sites in either cue render, so NO product fix — the deliverable is
+  the pin. Fifth leg in `zz-kitchen-new-order-cue.spec.ts`: park focus on
+  the OWN paid+confirmed card button (kitchen ships no lane filter tabs —
+  corrected against the real markup; cards are the mid-page walkable),
+  baseline the REAL-Tab cycle via skip-link anchor + wrap sentinel (the
+  anchor order's own cue drained BEFORE baselining), then veto: activeElement
+  unchanged at INSERT and after removal, cue row DOM-count 0, re-walked
+  cycle EQUAL baseline. RED control live: a mount-choreography focus()
+  probe on the cue link failed the leg at exactly the insert witness
+  (Received: kitchen-cue-open), reverted before the green arms. Full e2e
+  suite green x2 on fresh seeds; zero app-source diff so bundle table,
+  jest, drift all N/A; ARCHITECTURE records the durable rule.)
 - [ ] Product: per-assignment detail surface for drivers (the precondition
   session 220 named before the `/driver` cue can go actionable): today the
   cue row is informational because the inbox IS the page — a deep link needs

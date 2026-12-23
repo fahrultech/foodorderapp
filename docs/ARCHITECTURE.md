@@ -713,6 +713,24 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   while a MutationObserver proves NO cue row is ever inserted
   (`e2e/tests/zz-feed-degradation.spec.ts` driver poll-rung cue leg; the
   RED control is a poll-diff cue probe, which the leg catches).
+- **Cue rows are focus-NEUTRAL furniture** (session 224, Phase 31 #3) — a
+  cue INSERT and its auto-dismiss must never move `document.activeElement`
+  nor shift the page's real-Tab cycle at completion, for keyboard users
+  parked anywhere below the header zone. Premise truth: NEITHER cue render
+  site calls `.focus()` — the row never autofocuses, and the kitchen link is
+  an ordinary tab stop (its visibility-window extra stop is the session-218
+  actionable contract, not a violation). The removal itself is the sharper
+  risk: the parked focus can NEVER live inside the row (a click on it
+  navigates away), but a dismiss while focus sits on the cue link would drop
+  activeElement to body — accepted by design, the row is transient by
+  contract. Machine-pinned on the richer (kitchen) surface: park focus on a
+  confirmed card button, walk the real-Tab cycle for a baseline (skip-link
+  anchor + wrap sentinel, phantom body stops filtered — session-120 idiom),
+  let a created cue insert and drain, then require (a) the parked identity
+  still active at insert, (b) still active after removal, and (c) the
+  re-walked cycle EQUAL to the baseline. RED control live: a mount-
+  choreography `focus()` probe on the cue link fails the leg at exactly the
+  insert witness (the same class busy-disabled-sweep caught for effects).
 - **The kitchen badge ages off the lane's own write-once stamp** (session 213)
   — each card carries a minutes-in-lane pill computed from
   `confirmedAt`/`preparingAt`/`deliveringAt` for the lane it sits in (never
