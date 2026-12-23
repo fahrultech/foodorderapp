@@ -2415,7 +2415,7 @@
   (Received: kitchen-cue-open), reverted before the green arms. Full e2e
   suite green x2 on fresh seeds; zero app-source diff so bundle table,
   jest, drift all N/A; ARCHITECTURE records the durable rule.)
-- [ ] Product: per-assignment detail surface for drivers (the precondition
+- [x] Product: per-assignment detail surface for drivers (the precondition
   session 220 named before the `/driver` cue can go actionable): today the
   cue row is informational because the inbox IS the page — a deep link needs
   a target. Smallest honest slice: a `/driver/[orderId]` read view (pickup +
@@ -2423,7 +2423,49 @@
   reachable from the assignment card, THEN the cue row becomes a link
   mirroring session 218. Ground the proof ladder before building
   (references/receipt-envelope-truths.md); expect API read + web + e2e +
-  page-local bundle A/B.
+  page-local bundle A/B. (2026-12-23, session 225; shipped — the proof rung
+  is the ASSIGNMENT, not the receipt ladder: `GET /driver/orders/:id` scopes
+  via the JWT subject (unknown/foreign/unassigned = byte-identical canonical
+  404), ONE statement via the session-169 QB pair embedding items +
+  restaurant; the web page keeps the session-91 state contract, reuses the
+  receipt `Common` money keys and renders maps anchors only on real
+  coordinate pairs; cue row + card code both link in (session-218 mirror,
+  outer cue anchors untouched); +10 jest (134/2152), live smoke 30/30 incl.
+  the 1-statement window and the 404-byte-identity cmp, e2e 242->245 green
+  x2 fresh-seed, both RED controls live, bundle rows re-adopted (+42..+50
+  uniform class, /driver +141 page-local) and the new route ships as the
+  session-177 budget-1 probe awaiting its CI-leg adopt.)
+
+## Phase 32 — Freshness, route truth & second-courier evidence (opened 2026-12-23, Phase 31 exhausted; from the Product / Test / Perf / Ops evergreen loops)
+
+- [ ] Product: the detail surface rides NO live feed — a status move (or an
+  unassign) while the courier parks on `/driver/[orderId]` is silently stale.
+  The transient-cue machinery (sessions 217/220) already owns the push
+  plumbing: wire the detail page onto the driver room so an event for the
+  ORDER UNDER VIEW refreshes it (and a lost assignment drops to the
+  not-found card — the API ladder already answers 404). Keep the read
+  point-in-time honest: re-fetch, never optimistic-patch. Read
+  references/transient-cue.md first; e2e leg via the sabotage-healthy pair;
+  bundle page-local A/B expected.
+- [ ] Test: the second-driver foreign-404 leg is jest- and live-smoke-pinned
+  only. Register a throwaway second courier in a zz-sorted spec, assign one
+  order to EACH, and pin from the UI: driver A opening B's id renders the
+  SAME not-found card as an unknown uuid (the no-oracle doctrine end to end
+  through the real guard chain), plus the cue never fires for the other
+  courier's assignment (snapshot-membership oracle, session-220).
+  Registration-count pins: follow session-131's zz-sort rule.
+- [ ] Perf: the driver detail page ships the whole receipt-money furniture
+  on first paint even though most visits are address-glances on the way to
+  the door. Measure (IN-PATH A/B) whether the items+money section earns its
+  bytes or should ride behind a disclosure; if the split wins, mirror the
+  session-90 code-split gate proof (served-HTML chunk-absence probe) and
+  mind the session-193 lazy-chunk uniform class before adopting budgets.
+- [ ] Ops: `/driver/[orderId]` is a NEW crawlable-shaped route living under
+  the robots-disallowed `/driver` prefix — verify by served header (curl the
+  live web app), not by file reading, and fold the check into the e2e
+  zz-sort SEO leg that already walks robots/sitemap invariants; extend the
+  check so a future public route under a disallowed prefix cannot hide
+  (assert the exact prefix list the robots.ts ships).
 
 ## Completed
 

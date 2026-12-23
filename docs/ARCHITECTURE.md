@@ -702,9 +702,10 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   the client's own inbox snapshot: the driver room only receives events for
   orders whose assignment or status just moved, so an event whose orderId is
   ABSENT from the loaded page is exactly "work arrived" — cue; present is a
-  repaint — never cue. The row is INFORMATIONAL by design (unlike the
-  kitchen cue's deep link): the assignment card lands inside this very page
-  on the same event's refetch. Accepted edge, honestly recorded: with >50
+  repaint — never cue. The row went ACTIONABLE in session 225 (Phase 31 #4)
+  once `/driver/[orderId]` gave the deep link a target: an inner Link
+  (`driver-cue-open`) routes straight to the detail surface, mirroring the
+  kitchen cue's session-218 shape. Accepted edge, honestly recorded: with >50
   open assignments an older order can slide off page 1 and its next status
   event would false-cue once. Push-only carries over by construction — the
   cue fires only inside `onEvent`, never on a poll diff. Machine-pinned
@@ -713,6 +714,25 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   while a MutationObserver proves NO cue row is ever inserted
   (`e2e/tests/zz-feed-degradation.spec.ts` driver poll-rung cue leg; the
   RED control is a poll-diff cue probe, which the leg catches).
+- **The driver detail read is ASSIGNMENT-scoped, never proof-laddered**
+  (session 225, Phase 31 #4). `GET /driver/orders/:id` is the deep-link
+  target behind the actionable cue and the the inbox card links
+  (`/driver/[orderId]`): the JWT subject IS the ownership predicate (id + driverId in
+  one WHERE), so unknown ids, foreign assignments and unassigned rows all
+  answer the BYTE-IDENTICAL canonical 404 — a courier can never probe which
+  orders exist elsewhere. The response is the order row with the two
+  embedded relations the job needs (restaurant = pickup, items = frozen
+  option/price snapshots) loaded in ONE statement via the session-169 QB
+  pair; the customer-facing `delivery` countdown embed stays receipt-only,
+  and driver reads NEVER attribute into the owner's per-restaurant traffic
+  buckets (deliberate absence from the session-125 opt-in list, mirroring
+  findForDriver). The web surface keeps the session-91 state contract
+  (skeleton / offline-vs-failure split) plus a SINGLE not-found card for
+  both 404 classes — the UI cannot render a distinction the API hides.
+  Maps anchors render ONLY on a real coordinate pair (session-160 rule).
+  Pinned by the jest http/service arms, the live smoke (statement budget +
+  404-byte-identity + role ladder) and `e2e/tests/zz-driver-detail.spec.ts`
+  (card link, direct URL, unknown uuid, actionable cue navigation, ID copy).
 - **Cue rows are focus-NEUTRAL furniture** (session 224, Phase 31 #3) — a
   cue INSERT and its auto-dismiss must never move `document.activeElement`
   nor shift the page's real-Tab cycle at completion, for keyboard users

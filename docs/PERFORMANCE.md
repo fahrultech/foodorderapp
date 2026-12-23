@@ -815,25 +815,41 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145585 |
-| `/dashboard/analytics` | 143425 |
-| `/dashboard/kitchen` | 144393 |
-| `/dashboard/menu` | 143902 |
-| `/dashboard/reviews` | 141792 |
-| `/driver` | 143069 |
-| `/admin` | 142808 |
-| `/account` | 140451 |
-| `/addresses` | 140495 |
-| `/favorites` | 139726 |
-| `/login` | 138907 |
-| `/register` | 139593 |
-| `/` | 136519 |
-| `/restaurants/[id]` | 139593 |
-| `/cart` | 140048 |
-| `/checkout` | 143134 |
-| `/map` | 137877 |
-| `/orders/[id]` | 150970 |
-| `/orders/my` | 146593 |
+| `/dashboard` | 145635 |
+| `/dashboard/analytics` | 143474 |
+| `/dashboard/kitchen` | 144443 |
+| `/dashboard/menu` | 143953 |
+| `/dashboard/reviews` | 141842 |
+| `/driver` | 143210 |
+| `/driver/[orderId]` | 1 |
+| `/admin` | 142850 |
+| `/account` | 140493 |
+| `/addresses` | 140537 |
+| `/favorites` | 139768 |
+| `/login` | 138957 |
+| `/register` | 139642 |
+| `/` | 136561 |
+| `/restaurants/[id]` | 139635 |
+| `/cart` | 140090 |
+| `/checkout` | 143184 |
+| `/map` | 137919 |
+| `/orders/[id]` | 151020 |
+| `/orders/my` | 146643 |
+
+Session-225 adoption (driver detail surface, Phase 31 #4): IN-PATH stash/pop
+A/B (CI-clean: .env.local aside, cold builds both arms) measured the message-
+catalog + lib/api edits as a UNIFORM class: +50 B on the ten portal/funnel
+rows and +42 B on the eight lighter storefront/admin rows (the new keys and
+the widened restaurant Pick ride the shared chain — session-132 class), while
+`/driver` additionally grew +91 PAGE-LOCAL (cue Link, card deep link, the
+id-carrying cue state pair) for +141 total. The nineteen existing rows were
+re-adopted prior-budget + measured delta (local margins +2..+15 inside the
+established band, session-220 shape). The NEW row `/driver/[orderId]` ships
+at budget 1 as the session-177 DELIBERATE RED PROBE: its first CI leg lands
+in the red run's `bundle-budget /driver/[orderId] measured=` annotation (the
+row leads its section so the ~10-error cap never swallows it); the follow-up
+adopts band-top (max of the CI leg vs the local cold-build measurement
+140,495 B) — one documented cycle, no pre-guess.
 
 Session-220 adoption (driver new-assignment cue, Phase 30 #3): IN-PATH
 stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured a
