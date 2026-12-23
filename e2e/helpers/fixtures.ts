@@ -279,3 +279,50 @@ export async function signInUi(
   await page.getByRole('button', { name: /^(Sign in|Masuk)$/ }).click();
   await expect(page).not.toHaveURL(/\/login(\?|#|$)/, { timeout: 20_000 });
 }
+
+// ---------------------------------------------------------------------------
+// feed WS sabotage — ONE rig, graduated from zz-feed-degradation (session 226)
+// ---------------------------------------------------------------------------
+
+/**
+ * Fresh browser context whose WebSocket constructor is a gated Proxy: every
+ * construction COUNTS (`__feedWsAttempts` — the "the island was ENABLED and
+ * really tried" witness, session 209 doctrine), and while
+ * `__feedWsBlocked === true` the construction THROWS, so the feed island
+ * degrades through the hook's connect_error ladder instead of crashing.
+ * Why a gated Proxy and not a plain replacement: engine.io-client 6.6.7
+ * captures the constructor ONCE at lazy-chunk module scope, so a later
+ * `window.WebSocket = original` reassignment would never reach the already
+ * imported feed chunk — the Proxy is what the module keeps, and the flag
+ * decides PER CONSTRUCTION, so the same page can fail, be repaired, and
+ * reconnect without a reload (a reload would re-run the init script and
+ * re-sabotage). The throw lands at BaseWS's try/catch around createSocket
+ * (verified in the dependency source) -> transport 'error' -> socket.io
+ * 'connect_error' -> scheduleRetry. Playwright serializes the init-script
+ * source; it must reference only globals.
+ */
+export async function sabotageFeedWs(browser: import('@playwright/test').Browser) {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => {
+    const state = window as unknown as {
+      __feedWsBlocked?: boolean;
+      __feedWsAttempts?: number;
+    };
+    state.__feedWsBlocked = true;
+    state.__feedWsAttempts = 0;
+    const Original = window.WebSocket;
+    const Broken = new Proxy(Original, {
+      construct(target, args) {
+        state.__feedWsAttempts = (state.__feedWsAttempts ?? 0) + 1;
+        if (state.__feedWsBlocked) {
+          throw new Error('WebSocket blocked by test');
+        }
+        return new (target as typeof WebSocket)(
+          ...(args as [string] | [string, string | string[]]),
+        );
+      },
+    });
+    window.WebSocket = Broken as unknown as typeof WebSocket;
+  });
+  return ctx;
+}

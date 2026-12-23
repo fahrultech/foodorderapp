@@ -10,6 +10,7 @@ import {
   payOrder,
   signInUi,
   warungFixture,
+  sabotageFeedWs as sabotageContext,
 } from '../helpers/fixtures';
 
 /**
@@ -66,33 +67,6 @@ import {
  * fallback rung); here the chunk loads, the hook runs, and the socket itself
  * is unreachable — the two arms together cover both ends of the ladder.
  */
-
-// Playwright serializes the init-script source; it must reference only globals.
-async function sabotageContext(browser: import('@playwright/test').Browser) {
-  const ctx = await browser.newContext();
-  await ctx.addInitScript(() => {
-    const state = window as unknown as {
-      __feedWsBlocked?: boolean;
-      __feedWsAttempts?: number;
-    };
-    state.__feedWsBlocked = true;
-    state.__feedWsAttempts = 0;
-    const Original = window.WebSocket;
-    const Broken = new Proxy(Original, {
-      construct(target, args) {
-        state.__feedWsAttempts = (state.__feedWsAttempts ?? 0) + 1;
-        if (state.__feedWsBlocked) {
-          throw new Error('WebSocket blocked by test');
-        }
-        return new (target as typeof WebSocket)(
-          ...(args as [string] | [string, string | string[]]),
-        );
-      },
-    });
-    window.WebSocket = Broken as unknown as typeof WebSocket;
-  });
-  return ctx;
-}
 
 // One flip-leg body shared by all three portals: sabotage -> degraded rung
 // (+attempts witness), repair -> paused (island disabled by design) -> ws

@@ -3,28 +3,48 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '@/lib/auth';
 import { api, formatPrice, optionRowLabels, ApiError, type Order, type OrderStatus } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
+import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS } from '@/lib/live-sync';
+import type { FeedEventPayload } from '@/lib/ws-feed';
+import LazyFeedBoundary from '@/components/LazyFeedBoundary';
 import { PortalLoadFailed, PortalOffline } from '@/components/PortalOffline';
 
 /**
- * Per-assignment DETAIL surface (Phase 31 #4, session 225). The roadmap's
- * precondition for the driver cue going actionable: a deep link needs a
- * target. One read, one column of cards — PICKUP (restaurant name/address/
- * pin), DROP-OFF (customer, address, phone, pin) and the frozen ITEM rows
- * with option snapshots + money, mirroring the receipt ladder's data, but
- * reached through the ASSIGNMENT rung: `GET /driver/orders/:id` answers the
- * canonical 404 for unknown ids AND foreign assignments alike, so the
- * not-found card below is deliberately the same shape either way (a courier
- * can never probe which orders exist elsewhere).
+ * Per-assignment DETAIL surface (Phase 31 #4, session 225; LIVE since
+ * session 226, Phase 32 #1). The roadmap's precondition for the driver cue
+ * going actionable: a deep link needs a target. One read, one column of
+ * cards — PICKUP (restaurant name/address/pin), DROP-OFF (customer, address,
+ * phone, pin) and the frozen ITEM rows with option snapshots + money,
+ * mirroring the receipt ladder's data, but reached through the ASSIGNMENT
+ * rung: `GET /driver/orders/:id` answers the canonical 404 for unknown ids
+ * AND foreign assignments alike, so the not-found card below is deliberately
+ * the same shape either way (a courier can never probe which orders exist
+ * elsewhere).
  *
  * State discipline mirrors the driver inbox (session 91 audit): skeleton
  * while loading; the offline card only for `down` failures; 404 is its own
- * honest card (not an error banner). No WS here — the read is point-in-time
- * and the inbox stays the live surface.
+ * honest card (not an error banner).
+ *
+ * FRESHNESS (session 226): the surface rides the driver room through the
+ * same lazy feed island as the inbox (session 204 split — a parked courier
+ * must not burn ~12 kB of socket machinery on first paint), and the contract
+ * is REFETCH-ONLY: an event whose orderId IS the viewed job triggers a
+ * debounced silent re-read (never an optimistic patch from the trigger-only
+ * payload — the row the API answers is the truth, same doctrine as the
+ * inbox's requestSync); `onReady` catch-up syncs after every (re)connect,
+ * and while the feed is down the 10s poll rung carries the page (gated on
+ * `!wsUp`, mirroring the transport ladder). Events for OTHER jobs never
+ * touch this view — the inbox is their surface. A lost assignment (swap or
+ * unassign) makes the re-read answer the SAME canonical 404, so the page
+ * honestly drops to the not-found card. Status moves repaint the pill AND
+ * announce into the polite live region with the inbox's existing
+ * announceMoved machinery (session 78/168: a silent repaint is invisible to
+ * assistive tech).
  */
 const STATUS_KEY: Record<OrderStatus, string> = {
   pending: 'statusPending',
@@ -33,6 +53,19 @@ const STATUS_KEY: Record<OrderStatus, string> = {
   delivering: 'statusDelivering',
   completed: 'driverDelivered',
   cancelled: 'statusCancelled',
+};
+
+// Announcement word map — the driver inbox's STATUS_CAP shape verbatim
+// (session 168 idiom), so `word*` keys resolve identically and NO new
+// catalog entries ride the shared message chunks (session-132 uniform
+// class avoided by construction).
+const STATUS_CAP: Record<OrderStatus, string> = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  preparing: 'Preparing',
+  delivering: 'Delivering',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
 };
 
 function formatTime(iso: string): string {
@@ -48,9 +81,14 @@ function mapsHref(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
 }
 
+// Lazy WS feed island (session 204) — see app/driver/page.tsx for the
+// split contract; the hook lives in components/PortalWsIsland.tsx.
+const WsIsland = dynamic(() => import('@/components/PortalWsIsland'));
+
 export default function DriverOrderDetailPage() {
   const { status, user, getAccessToken, logout } = useAuth();
   const t = useTranslations('Portal');
+  const ps = useTranslations('PortalStates');
   const c = useTranslations('Common');
   const params = useParams<{ orderId: string }>();
   const orderId = params?.orderId ?? '';
@@ -63,12 +101,27 @@ export default function DriverOrderDetailPage() {
   // Retry re-runs the loader (the established portal idiom), never a full
   // document reload.
   const [reloadKey, setReloadKey] = useState(0);
+  // Session 226 live-feed state (mirrors the inbox): a SILENT re-read that
+  // fails never blanks the card — the amber strip says so while the last
+  // good row stays on screen (session 91 contract).
+  const [syncIssue, setSyncIssue] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [wsUp, setWsUp] = useState(false);
+  // Mirrors for the async ladder: the debounced re-read must paint NOTHING
+  // for a job the courier navigated away from mid-flight, and the
+  // announce-diff needs the previous row without re-capturing state.
+  const orderRef = useRef<Order | null>(null);
+  orderRef.current = order;
+  const orderIdRef = useRef(orderId);
+  orderIdRef.current = orderId;
+  const syncTimerRef = useRef<number | null>(null);
+  const missedSyncRef = useRef(false);
 
-  useEffect(() => {
-    if (status !== 'signedIn' || !isDriver || !orderId) return;
-    let alive = true;
-    void (async () => {
-      setLoading(true);
+  const fetchDetail = useCallback(
+    async (mode: 'initial' | 'silent') => {
+      if (status !== 'signedIn' || !isDriver || !orderId) return;
+      const at = orderId;
+      if (mode === 'initial') setLoading(true);
       // The 404 test runs INSIDE the authedCall fn so the session-resilience
       // ladder (401 rotate/retry, sign-out) stays byte-identical to every
       // other portal surface (the PayButton 404 idiom, session 91 shape).
@@ -80,28 +133,118 @@ export default function DriverOrderDetailPage() {
           throw err;
         }
       });
-      if (!alive) return;
+      if (at !== orderIdRef.current) return; // navigated mid-flight: never cross-paint jobs
       if (result.ok) {
-        setLoading(false);
         if (result.data.gone) {
+          // Session 226: the SAME card for "never yours" and "just taken
+          // from you" — a mid-view unassign lands here via the re-read.
           setNotFound(true);
           setOrder(null);
-          return;
+        } else if (result.data.data) {
+          const fresh = result.data.data;
+          // REFETCH-ONLY doctrine: the event only wakes the read; every
+          // repaint below is the server's row, never payload-trust.
+          const prev = orderRef.current;
+          if (prev && prev.id === fresh.id && prev.status !== fresh.status) {
+            setAnnouncement(
+              t('announceMoved', {
+                code: fresh.code,
+                from: t(`word${STATUS_CAP[prev.status as OrderStatus]}`),
+                to: t(`word${STATUS_CAP[fresh.status as OrderStatus]}`),
+              }),
+            );
+          }
+          setNotFound(false);
+          setOrder(fresh);
+          setLoadFailed(null);
+          setSyncIssue(null);
         }
-        setNotFound(false);
-        setOrder(result.data.data);
-        setLoadFailed(null);
       } else if (result.kind === 'error') {
-        setLoading(false);
-        setLoadFailed({ down: result.down, message: result.message });
+        if (mode === 'silent') {
+          setSyncIssue(result.message);
+        } else {
+          setLoadFailed({ down: result.down, message: result.message });
+        }
       }
       // kind 'signedOut': the provider already cleared the session; the
       // gate card below re-renders on the status change.
-    })();
-    return () => {
-      alive = false;
+      if (mode === 'initial') setLoading(false);
+    },
+    // t is deliberately absent, exactly like the inbox's fetchOrders (the
+    // catalog only changes with a reload): keeping it out stops the loader
+    // identity from churning the effects that depend on it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [status, isDriver, orderId, getAccessToken, logout],
+  );
+
+  useEffect(() => {
+    void fetchDetail('initial');
+  }, [fetchDetail, reloadKey]);
+
+  const requestSync = useCallback(() => {
+    if (syncTimerRef.current != null) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      // A hidden tab defers (never burns reads on nobody) and flushes on
+      // return — the inbox's missedSyncRef discipline minus the busy gate
+      // (this surface is read-only: no action can be in flight under a tap).
+      if (document.hidden) {
+        missedSyncRef.current = true;
+        return;
+      }
+      void fetchDetail('silent');
+    }, PUSH_SYNC_DEBOUNCE_MS);
+  }, [fetchDetail]);
+
+  // Feed event (session 226): the driver room carries EVERY job that just
+  // moved — this view owns exactly one. Other orderIds are the inbox's
+  // business; an event for the viewed job is the wake-up this roadmap item
+  // exists for. (Wire truth from session 220: status moves AND both sides
+  // of every swap/unassign fan here; the payload is identity+status only —
+  // we filter on it but never render from it.)
+  const feedEvent = useCallback(
+    (payload: FeedEventPayload) => {
+      if (payload.orderId !== orderId) return;
+      requestSync();
+    },
+    [orderId, requestSync],
+  );
+  const feedHandlers = useMemo(
+    () => ({ onReady: requestSync, onEvent: feedEvent }),
+    [requestSync, feedEvent],
+  );
+
+  // Transport ladder (session 226): while the feed is down the 10s poll
+  // rung carries the page (wsUp gates it off on healthy push, exactly like
+  // the inbox); a deferred missed sync flushes when the tab returns. The
+  // island below mounts ONLY with the data view, so the whole ladder is
+  // inert on the gate/skeleton/not-found cards.
+  const hasOrder = order !== null;
+  useEffect(() => {
+    if (status !== 'signedIn' || !isDriver || !orderId || !hasOrder) return;
+    const interval = window.setInterval(() => {
+      if (!wsUp && !document.hidden) void fetchDetail('silent');
+    }, POLL_INTERVAL_MS);
+    const visible = () => {
+      if (!document.hidden && missedSyncRef.current) {
+        missedSyncRef.current = false;
+        requestSync();
+      }
     };
-  }, [status, isDriver, orderId, getAccessToken, logout, reloadKey]);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [status, isDriver, orderId, hasOrder, wsUp, fetchDetail, requestSync]);
+
+  // Timer teardown on unmount (inbox idiom).
+  useEffect(
+    () => () => {
+      if (syncTimerRef.current != null) window.clearTimeout(syncTimerRef.current);
+    },
+    [],
+  );
 
   if (status === 'loading') {
     return <div className="mx-auto h-56 max-w-4xl animate-pulse rounded-2xl bg-stone-100" aria-busy="true" />;
@@ -124,7 +267,7 @@ export default function DriverOrderDetailPage() {
         <p className="text-3xl" aria-hidden>🔑</p>
         <h1 className="mt-3 text-2xl font-extrabold">{t('driverAccessTitle')}</h1>
         <p className="mt-2 text-sm text-stone-500">{t('driverAccessBody')}</p>
-        <Link href="/" className="mt-6 inline-block rounded-xl border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">{t('backToRestaurants')}</Link>
+        <Link href="/" className="mt-6 inline-block rounded-xl border border-stone-300 px-5 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-100">{t('backToRestaurants')}</Link>
       </div>
     );
   }
@@ -151,6 +294,9 @@ export default function DriverOrderDetailPage() {
   if (notFound) {
     // The single honest card for BOTH unknown ids and foreign assignments —
     // the API cannot distinguish them on purpose (no-existence oracle).
+    // Since session 226 a MID-VIEW unassign lands here too: the feed event
+    // triggers a re-read, the re-read answers 404, the card replaces the
+    // job (the view never keeps painting a row the courier no longer owns).
     return (
       <div className="mx-auto max-w-lg">
         {back}
@@ -200,10 +346,33 @@ export default function DriverOrderDetailPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
+      <LazyFeedBoundary>
+        <WsIsland
+          enabled
+          driver
+          getAccessToken={getAccessToken}
+          handlers={feedHandlers}
+          onWsUp={setWsUp}
+        />
+      </LazyFeedBoundary>
       <div className="flex flex-wrap items-end justify-between gap-3">
         {back}
         <time dateTime={order.createdAt} className="text-xs text-stone-500">{t('assignedOrder', { time: formatTime(order.createdAt) })}</time>
       </div>
+      {/* Session 226 a11y (inbox idiom, sessions 78/168): a feed-driven
+          repaint of the status pill is invisible to assistive tech unless
+          announced. Always mounted; announcements land when its text
+          CHANGES. */}
+      <p
+        role="status"
+        aria-live="polite"
+        className="sr-only"
+        data-testid="driver-detail-live-region"
+        aria-label={t('liveRegionLabel')}
+      >
+        {announcement}
+      </p>
+      {syncIssue && <p className="mt-3 text-xs font-semibold text-amber-700" role="status">{ps('syncIssueList', { message: syncIssue })}</p>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <h1 data-testid="driver-detail-code" className="text-2xl font-extrabold">{t('detailTitle', { code: order.code })}</h1>
         <span data-testid="driver-detail-status" className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">{t(STATUS_KEY[orderStatus])}</span>
