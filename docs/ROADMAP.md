@@ -2438,7 +2438,7 @@
 
 ## Phase 32 — Freshness, route truth & second-courier evidence (opened 2026-12-23, Phase 31 exhausted; from the Product / Test / Perf / Ops evergreen loops)
 
-- [ ] Product: the detail surface rides NO live feed — a status move (or an
+- [x] Product: the detail surface rides NO live feed — a status move (or an
   unassign) while the courier parks on `/driver/[orderId]` is silently stale.
   The transient-cue machinery (sessions 217/220) already owns the push
   plumbing: wire the detail page onto the driver room so an event for the
@@ -2447,6 +2447,14 @@
   point-in-time honest: re-fetch, never optimistic-patch. Read
   references/transient-cue.md first; e2e leg via the sabotage-healthy pair;
   bundle page-local A/B expected.
+  (2026-12-23, session 226; REFETCH-ONLY wire-up: the detail page rides
+  the same lazy driver-room island as the inbox — viewed-order events wake
+  a debounced silent re-read, onReady catch-up syncs, the 10s poll rung
+  carries the feed-down case, a mid-view unassign re-read drops to the
+  canonical-404 card; announce + sync-issue copy ALL ride existing catalog
+  keys; +19 uniform / +1940 page-local adopted via IN-PATH A/B; 3 new e2e
+  legs incl. request-counter foreign-event negative and the sabotage/healthy
+  pair; the WS-sabotage rig graduated to ONE source in helpers/fixtures.ts.)
 - [ ] Test: the second-driver foreign-404 leg is jest- and live-smoke-pinned
   only. Register a throwaway second courier in a zz-sorted spec, assign one
   order to EACH, and pin from the UI: driver A opening B's id renders the

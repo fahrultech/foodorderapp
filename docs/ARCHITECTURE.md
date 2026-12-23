@@ -733,6 +733,23 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   Pinned by the jest http/service arms, the live smoke (statement budget +
   404-byte-identity + role ladder) and `e2e/tests/zz-driver-detail.spec.ts`
   (card link, direct URL, unknown uuid, actionable cue navigation, ID copy).
+  The surface went LIVE in session 226 (Phase 32 #1) and the contract is
+  REFETCH-ONLY: the same lazy feed island as the inbox (session-204 split)
+  rides the driver room, and an event whose orderId IS the viewed job wakes a
+  debounced silent re-read — never an optimistic patch from the trigger-only
+  payload (`onReady` catch-up syncs after every (re)connect; while the feed
+  is down the 10s poll rung carries the page, the same ladder as the inbox).
+  Events for OTHER jobs never touch the view — the inbox is their surface. A
+  mid-view unassign makes the re-read answer the SAME canonical 404, so the
+  page honestly drops to the not-found card rather than painting a job the
+  courier no longer owns; status moves additionally announce into the polite
+  live region with the inbox's existing `announceMoved` machinery (zero new
+  catalog keys). Machine-pinned by `e2e/tests/zz-driver-detail-live.spec.ts`
+  (healthy-push leg bounded at 6s — inside the 10s poll tick, so timing is
+  the push witness — unassign-to-card leg, request-counter negative for
+  foreign events, and the sabotage leg proving the poll rung + the
+  transport-independent row-diff announce; the WS-sabotage rig graduated to
+  ONE source in `e2e/helpers/fixtures.ts` since session 226).
 - **Cue rows are focus-NEUTRAL furniture** (session 224, Phase 31 #3) — a
   cue INSERT and its auto-dismiss must never move `document.activeElement`
   nor shift the page's real-Tab cycle at completion, for keyboard users

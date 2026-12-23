@@ -815,26 +815,38 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145635 |
-| `/dashboard/analytics` | 143474 |
-| `/dashboard/kitchen` | 144443 |
-| `/dashboard/menu` | 143953 |
-| `/dashboard/reviews` | 141842 |
-| `/driver` | 143210 |
-| `/driver/[orderId]` | 140495 |
-| `/admin` | 142850 |
-| `/account` | 140493 |
-| `/addresses` | 140537 |
-| `/favorites` | 139768 |
-| `/login` | 138957 |
-| `/register` | 139642 |
-| `/` | 136561 |
-| `/restaurants/[id]` | 139635 |
-| `/cart` | 140090 |
-| `/checkout` | 143184 |
-| `/map` | 137919 |
-| `/orders/[id]` | 151020 |
-| `/orders/my` | 146643 |
+| `/dashboard` | 145654 |
+| `/dashboard/analytics` | 143493 |
+| `/dashboard/kitchen` | 144462 |
+| `/dashboard/menu` | 143972 |
+| `/dashboard/reviews` | 141861 |
+| `/driver` | 143229 |
+| `/driver/[orderId]` | 142435 |
+| `/admin` | 142869 |
+| `/account` | 140512 |
+| `/addresses` | 140556 |
+| `/favorites` | 139787 |
+| `/login` | 138976 |
+| `/register` | 139661 |
+| `/` | 136580 |
+| `/restaurants/[id]` | 139654 |
+| `/cart` | 140109 |
+| `/checkout` | 143203 |
+| `/map` | 137938 |
+| `/orders/[id]` | 151039 |
+| `/orders/my` | 146662 |
+
+Session-226 adoption (driver detail LIVE feed, Phase 32 #1): IN-PATH stash/pop
+A/B (CI-clean: .env.local aside, cold builds both arms; the OLD arm printed
+the committed table EXACTLY on all twenty rows — the baseline was honest)
+measured the new dynamic-import registration as the session-193 lazy-chunk
+UNIFORM class: +19 B on ALL nineteen existing rows (the PortalWsIsland chunk
+already existed, yet the entry's map text grew the shared webpack runtime),
+while `/driver/[orderId]` grew +1940 (19 uniform + 1921 page-local: feed
+island mount, debounced re-read ladder, STATUS_CAP announce pair, poll rung).
+Every row re-adopted prior-budget + measured delta, per the split-is-never-
+table-safe doctrine; zero new message keys by construction (the announce and
+sync-issue copy ride the inbox catalog).
 
 Session-225 adoption (driver detail surface, Phase 31 #4): IN-PATH stash/pop
 A/B (CI-clean: .env.local aside, cold builds both arms) measured the message-
