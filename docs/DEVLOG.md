@@ -21,6 +21,24 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 - API surface untouched (`git diff apps/api` empty): jest/drift/live-smoke N/A; no new endpoints/@Query/DTOs (swagger + query-surface registries unaffected); NO messages-catalog change (zero-key rule held — no session-132 uniform class this time); no lockfiles; robots untouched.
 - Sanitizer scan: 547 added lines codepoint-checked — zero U+2026 masks, zero asterisk-mask sequences, zero backslash-u literals; `git diff --check` clean; `doc-integrity` issues=0.
 
+**CI follow-up (same day, live):** run 51316771794 on 4acff6b
+- E2E (248 incl. the three new legs) and BOTH fresh-Postgres drift legs
+GREEN first-try. Two planned-ratchet reds, fully diagnosed anonymously:
+(a) API job died at the ops-selftests step on the session-210 DYNAMIC-GUARD
+INVENTORY RATCHET — my detail-page WsIsland registration is the ELEVENTH
+guarded arm and the conscious ratchet demanded declaring it in the same
+session (no jest/build ran: the guard is step 5 of 8; zero API product
+code changed). The pin + the test title moved to eleven-arm, the REAL-TREE
+arm went green locally, and the FULL eight-file selftests line re-passed
+108/108. (b) Web job red on EXACTLY one row: bundle-budget annotation
+`measured=142437 budget=142435` — the CI leg 2 B above the local cold
+build on the detail row, squarely inside the documented band; the same
+run's notices re-confirmed all nineteen re-adopted rows (margins +5..+10,
+the +19 uniform pre-fund held board-wide). Band-top re-adopted to 142437
+(session-179/225 protocol: only the genuinely-over row moves); ARCHITECTURE
+'s unified-rule bullet now says eleven-arm. Gate re-passed on the local
+CI-shape .next (detail margin +2 B).
+
 **Left for next sessions:** Phase 32 #2 (Test: second-driver foreign-404 e2e twin) got CHEAPER from this session — the live-ladder + assignDriver idiom now lives in the zz-driver detail files; the new half is registering the throwaway courier (session-131 admin-count pins) and the snapshot-membership cue veto. Honest absences, by design: the detail page ships NO transport pill (nothing toggles the island; a pill would imply a pause control), and the not-found card is TERMINAL (no re-assignment wake — re-entering through the inbox restarts the ladder). CI expectation: the web job re-measures the twenty re-adopted rows; a +4..+10 runner wobble on re-adopted rows passes first-try (session-225 notices), only a genuinely-over row triggers the session-179 re-adopt cycle.
 
 ## 2026-12-23 17:40 — Session 225 — Phase 31 #4 closed (the roadmap's last open box): drivers get a per-assignment DETAIL surface — `GET /driver/orders/:id` + `/driver/[orderId]` — and the `/driver` cue row became ACTIONABLE exactly as sessions 220/224 pre-conditioned: the assignment JWT subject IS the proof rung (unknown id, foreign assignment and unassigned rows answer the BYTE-IDENTICAL canonical 404 — no existence oracle for other couriers' work), and the inbox card code now heads a deep link. (API + Web + e2e + docs.)

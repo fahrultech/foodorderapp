@@ -556,8 +556,10 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   in-file `<NAME>` render sites are not all inside `<LazyFeedBoundary>`
   regions — a declared-but-never-rendered name is a violation too (the
   cross-file escape), and a walk finding zero declarations fails as a
-  dead gate rather than passing vacuously. The ten-arm inventory is pinned
-  as a conscious ratchet; the behavioral sabotage legs stay the runtime
+  dead gate rather than passing vacuously. The eleven-arm inventory (the
+  session-226 detail-page WsIsland registration grew it from session 208's
+  ten) is pinned as a conscious ratchet; the behavioral sabotage legs stay
+  the runtime
   backstop (by-reference renders stay invisible to a tag scan). SESSION 211
   (Phase 28 #2) completed the runtime parity: `zz-lazy-arm-boundary` gained
   the OWNER analytics abort leg, so every boundary-wrapped panel family now

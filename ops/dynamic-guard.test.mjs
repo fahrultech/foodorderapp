@@ -186,7 +186,7 @@ test('CLI exits: 0 green, 1 violations, 2 broken rig', () => {
   }
 });
 
-test('REAL TREE: apps/web is green and carries exactly the shipped ten-arm inventory', () => {
+test('REAL TREE: apps/web is green and carries exactly the shipped eleven-arm inventory', () => {
   const res = scanTree(WEB_ROOT);
   assert.deepEqual(
     res.perFile.flatMap((f) => f.violations.map((v) => `${f.file}:${v.line} ${v.name} ${v.reason}`)),
@@ -204,6 +204,7 @@ test('REAL TREE: apps/web is green and carries exactly the shipped ten-arm inven
     'app/dashboard/analytics/page.tsx TrafficPanel',
     'app/dashboard/kitchen/page.tsx WsIsland',
     'app/dashboard/page.tsx WsIsland',
+    'app/driver/[orderId]/page.tsx WsIsland',
     'app/driver/page.tsx WsIsland',
     'components/OrderRouteMapView.tsx OrderRouteMap',
     'components/ReceiptBody.tsx OrderLiveFeed',
