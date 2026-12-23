@@ -4,6 +4,79 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-23 20:19 — Session 227 — Phase 32 #2 closed: the second-courier foreign-404 twin is now e2e-pinned — driver A opening courier B's order id renders the SAME not-found card as an unknown uuid (UI card text byte-equal, wire 404 bodies byte-equal, through the live guard chain), and a foreign courier's arrival cues NOTHING on A's armed inbox. (E2E + docs; `git diff apps/api apps/web` = 0 lines.)
+
+**Built:**
+
+- `e2e/tests/zz-driver-foreign-404.spec.ts` (new, 2 tests). The throwaway
+  second courier has no HTTP promotion path (none exists BY DESIGN — admin
+  is read-only), so the fixture registers through the public
+  `/auth/register` ladder, flips `role` on the row with the session-213
+  spec-side psql rig (process DATABASE_URL first, apps/api/.env fallback;
+  URL via child env, SQL via stdin), logs in FRESH so the new role rides
+  the JWT, and DELETEs the row in finally — every user FK is
+  CASCADE/SET NULL so the removal is total, and a pre-clean DELETE makes
+  the fixed email idempotent across aborted runs. Rig adaptation recorded
+  in a comment: session-213's `-q -A` shape prints the SELECT column
+  header and the "(1 row)" footer into the flip witness — this copy adds
+  `-t` (tuples-only), which lane-age never needed because its probes all
+  returned scalars it compared loosely.
+  Test 1 (UI no-oracle): own detail renders the full cards as the
+  non-vacuity control, B's id answers A with the honest not-found card and
+  its innerText is BYTE-EQUAL to the unknown-uuid card (zero detail
+  anchors either way); the wire pair is byte-equal too (foreign 404 body
+  === unknown 404 body through the live JwtAuthGuard + exact-role chain),
+  and the B-holds witness (B reads its own detail 200) kills the vacuous
+  "the assign silently failed" pass — an unassigned row would also 404.
+  Test 2 (cue room-scoping): the session-220/222 family rig — WS pill,
+  committed-snapshot anchor, graduated `armCueObserver` — B's arrival
+  inserts ZERO cues on A's page (a broadcast regression inserts here),
+  A's OWN arrival cues in the same window (rig-fires control, count 1),
+  the swap-IN from B to A legitimately re-arms the row to the new code,
+  and the known-order unassign leaves the observer delta frozen.
+  Sorts zz-driver-foreign AFTER both detail specs, BEFORE new-job-cue and
+  portal; self-contained + cleaned so no later spec counts the courier
+  (post-run DB truth: 1 driver again).
+
+**Verified:**
+
+- Targeted 2/2 green (first pass died on the rig's header/footer noise —
+  HARNESS bug, fixed with `-t`, re-green; no product code involved).
+- RED controls, LIVE, both product-shaped: (R1) dropping the service's
+  `driverId` scope line failed EXACTLY the foreign-404 assertion
+  (Expected 404, Received 200) with test 2 green; (R2) collapsing
+  `realtimeDriverRoom` into one shared room failed EXACTLY the foreign-
+  arrival cue-zero leg (cue count 1 on A) with test 1 green. Both probes
+  reverted `git checkout`-identical (api tree diff empty afterwards), dist
+  rebuilt from the clean tree, re-run 2/2 green.
+- FULL suite TWICE on fresh seeds: run 1 — 250 passed, 8.3 m (248 to 250:
+  exactly the two new legs); run 2 (the :4000 receipt-offline survivor
+  killed, re-seed, fresh config-env boot between arms, session-144/166
+  discipline) — 250 passed, 8.3 m; fixture-timing gate OK (41 labels, the
+  new `loginToken(zz-second-courier...)` leg at 95ms, 20 prior runs
+  merged), no stray history file at the repo root (session-222 rule: ran
+  from `e2e/`).
+- API surface untouched (`git diff apps/api` empty at the end): jest /
+  live-smoke / drift N/A; web app untouched: build, bundle table,
+  messages-catalog all N/A — the budget table rides untouched (session-224
+  zero-app-diff precedent); no new endpoints or `@Query` params (swagger +
+  query-surface registries unaffected); the dynamic-guard inventory needs
+  no move (no new `dynamic()` site).
+- Sanitizer scan: the new file + both doc diffs codepoint-checked — zero
+  U+2026 masks, zero asterisk-mask sequences, zero backslash-u literals;
+  `git diff --check` clean; `node ops/doc-integrity.mjs` issues=0.
+
+**Left for next sessions:** Phase 32 #3 (Perf: the detail page's
+items+money furniture behind a disclosure — IN-PATH A/B first, session-193
+lazy-chunk class if the split wins) and #4 (Ops: the `/driver/[orderId]`
+crawl-shape check by SERVED header + the exact disallowed-prefix list
+assert folded into the seo zz-leg). Honest absences, by design: the spec
+pins the SHIPPED behavior end-to-end (the UI distinction between the 404
+classes remains impossible — that is the doctrine); the seeded driver
+account is reused as courier A (no second seeded driver exists and none
+should ship); CI expectation: all five jobs green first-try (zero app
+diff; the e2e job simply gains two legs, 250 total).
+
 ## 2026-12-23 19:05 — Session 226 — Phase 32 #1 closed: `/driver/[orderId]` rides the LIVE driver room — the surface that shipped point-in-time in session 225 was silently stale for a parked courier; now an event for the ORDER UNDER VIEW wakes a debounced silent re-read (REFETCH-ONLY, never an optimistic patch), and a mid-view unassign drops to the canonical-404 card. (Web + e2e + docs; `git diff apps/api` = 0 lines.)
 
 **Built:**

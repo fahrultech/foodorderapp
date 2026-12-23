@@ -2455,13 +2455,25 @@
   keys; +19 uniform / +1940 page-local adopted via IN-PATH A/B; 3 new e2e
   legs incl. request-counter foreign-event negative and the sabotage/healthy
   pair; the WS-sabotage rig graduated to ONE source in helpers/fixtures.ts.)
-- [ ] Test: the second-driver foreign-404 leg is jest- and live-smoke-pinned
+- [x] Test: the second-driver foreign-404 leg is jest- and live-smoke-pinned
   only. Register a throwaway second courier in a zz-sorted spec, assign one
   order to EACH, and pin from the UI: driver A opening B's id renders the
   SAME not-found card as an unknown uuid (the no-oracle doctrine end to end
   through the real guard chain), plus the cue never fires for the other
   courier's assignment (snapshot-membership oracle, session-220).
   Registration-count pins: follow session-131's zz-sort rule.
+  (2026-12-23, session 227; `zz-driver-foreign-404.spec.ts` — the throwaway
+  courier is registered through the PUBLIC ladder and role-flipped with the
+  session-213 spec-side psql rig (no promotion route exists by design; the
+  row is deleted in finally, pre-clean makes the email idempotent); UI card
+  text byte-equal foreign-vs-unknown with the own-assignment render as the
+  non-vacuity control; wire pair byte-equal through the live guards; the cue
+  leg arms the observer on A's committed snapshot and pins foreign-arrival
+  ZERO inserts with the B-holds witness, the A-own-arrival rig-fires control,
+  a legitimate swap-IN cue, and a frozen delta across the known-order
+  unassign. RED controls: scope-line drop failed exactly the foreign-404
+  assertion; shared-driver-room sabotage failed exactly the cue-zero leg.
+  Full suite 248 to 250 green x2 on fresh seeds.)
 - [ ] Perf: the driver detail page ships the whole receipt-money furniture
   on first paint even though most visits are address-glances on the way to
   the door. Measure (IN-PATH A/B) whether the items+money section earns its
