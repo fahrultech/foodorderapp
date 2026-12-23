@@ -97,9 +97,9 @@ export default function DriverPage() {
   // deferred-arrival slot mirroring missedSyncRef (a cue pushed while an
   // action is in flight or the tab is hidden queues, never inserts under a
   // tap) — the exact kitchen machinery from session 217.
-  const [cueCode, setCueCode] = useState<string | null>(null);
+  const [cue, setCue] = useState<{ code: string; id: string } | null>(null);
   const cueTimerRef = useRef<number | null>(null);
-  const pendingCueRef = useRef<string | null>(null);
+  const pendingCueRef = useRef<{ code: string; id: string } | null>(null);
   const lastActionAtRef = useRef(0);
   const syncTimerRef = useRef<number | null>(null);
   const missedSyncRef = useRef(false);
@@ -198,12 +198,12 @@ export default function DriverPage() {
   // instead of stacking; the timer teardown rides the unmount effect below
   // (no room switch exists on this surface — the driver's kitchen-counterpart
   // clearCue has no call site here).
-  const showCue = useCallback((code: string) => {
+  const showCue = useCallback((next: { code: string; id: string }) => {
     if (cueTimerRef.current != null) window.clearTimeout(cueTimerRef.current);
-    setCueCode(code);
+    setCue(next);
     cueTimerRef.current = window.setTimeout(() => {
       cueTimerRef.current = null;
-      setCueCode(null);
+      setCue(null);
     }, CUE_DISMISS_MS);
   }, []);
   // A held cue flushes exactly like the missed sync does: once the action
@@ -211,9 +211,9 @@ export default function DriverPage() {
   // flight — session-168 class).
   useEffect(() => {
     if (!busyOrderId && pendingCueRef.current && !document.hidden) {
-      const code = pendingCueRef.current;
+      const held = pendingCueRef.current;
       pendingCueRef.current = null;
-      showCue(code);
+      showCue(held);
     }
   }, [busyOrderId, showCue]);
 
@@ -243,10 +243,13 @@ export default function DriverPage() {
       if (!snap) return; // inbox not loaded yet: the first paint shows it — no cue
       if (snap.items.some((item) => item.id === payload.orderId)) return; // known order: a repaint, not new work
       if (document.hidden || busyOrderId) {
-        pendingCueRef.current = payload.code;
+        // Session 225: the queued arrival carries the id too — the cue row
+        // is actionable now (deep link to the detail surface), and a flush
+        // after an unassign race could otherwise link to a null target.
+        pendingCueRef.current = { code: payload.code, id: payload.orderId };
         return;
       }
-      showCue(payload.code);
+      showCue({ code: payload.code, id: payload.orderId });
     },
     [requestSync, busyOrderId, showCue],
   );
@@ -267,9 +270,9 @@ export default function DriverPage() {
       if (!document.hidden) {
         requestSync();
         if (pendingCueRef.current && !busyOrderId) {
-          const code = pendingCueRef.current;
+          const held = pendingCueRef.current;
           pendingCueRef.current = null;
-          showCue(code);
+          showCue(held);
         }
       }
     };
@@ -410,26 +413,36 @@ export default function DriverPage() {
       ) : null}
 
       {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700" role="alert">{error}</p>}
-      {cueCode && (
+      {cue && (
         // New-assignment cue (session 220) — the driver mirror of the kitchen
         // row. role=status announces it politely to AT; the code rides
         // data-order-code so e2e pins the anchor, never the localized copy
-        // (session-159 rule). Informational by design (unlike the kitchen
-        // cue's session-218 deep link): the assignment card lands INSIDE
-        // this very page on the same event's refetch — there is no other
-        // surface to route the courier to. Renders in the header zone,
-        // OUTSIDE the loadFailed gate, so a fresh job is announced even if
-        // a list refetch blipped. Every Tailwind token is already compiled
-        // app-wide (the kitchen cue uses the identical combo).
+        // (session-159 rule). ACTIONABLE since session 225 (the mirror of
+        // the kitchen cue's session-218 deep link): /driver/[orderId] exists
+        // now, so the row routes the courier straight to the job card. The
+        // outer div keeps every existing pin anchor (testid, data-order-code,
+        // data-dismiss-ms); the Link adds the CTA, kitchen-style. Renders in
+        // the header zone, OUTSIDE the loadFailed gate, so a fresh job is
+        // announced even if a list refetch blipped. Every Tailwind token is
+        // already compiled app-wide (kitchen cue + kitchen cue-open combo).
         <div
           data-testid="driver-new-job-cue"
-          data-order-code={cueCode}
+          data-order-code={cue.code}
           data-dismiss-ms={CUE_DISMISS_MS}
           role="status"
           className="mt-4 flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800"
         >
-          <span aria-hidden>🛵</span>
-          {t('driverCueAssigned', { code: cueCode })}
+          <Link
+            data-testid="driver-cue-open"
+            href={`/driver/${cue.id}`}
+            className="flex w-full items-center justify-between gap-2"
+          >
+            <span className="flex flex-1 items-center gap-2">
+              <span aria-hidden>🛵</span>
+              {t('driverCueAssigned', { code: cue.code })}
+            </span>
+            <span className="font-black text-sky-700">{t('driverCueOpen')}</span>
+          </Link>
         </div>
       )}
       {syncIssue && <p className="mt-3 text-xs font-semibold text-amber-700" role="status">{t('syncIssueList', { message: syncIssue })}</p>}
@@ -470,7 +483,16 @@ export default function DriverPage() {
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-extrabold">{order.code}</h2>
+                    {/* Session 225: the code heads a deep link to the detail
+                        surface (pickup + drop-off + items + contact). A link,
+                        not a button — the card's action ladder stays the only
+                        button set, so the a11y pins (button count/names) ride
+                        untouched. */}
+                    <h2 className="text-lg font-extrabold">
+                      <Link href={`/driver/${order.id}`} data-testid={`driver-order-open-${order.code}`} className="hover:text-brand-700">
+                        {order.code}
+                      </Link>
+                    </h2>
                     <p className="mt-1 text-sm font-semibold text-stone-700">{order.restaurant?.name ?? tc('restaurantLabel')}</p>
                   </div>
                   <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">{tc(STATUS_KEY[orderStatus])}</span>

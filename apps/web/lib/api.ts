@@ -297,7 +297,7 @@ export interface Order {
    * tracking-page route map (session 159) reads them from here, so the card
    * costs NO extra API read; null/null = off the map = honest-note branch.
    */
-  restaurant?: Pick<Restaurant, 'id' | 'name' | 'imageUrl' | 'cuisine' | 'latitude' | 'longitude'>;
+  restaurant?: Pick<Restaurant, 'id' | 'name' | 'imageUrl' | 'cuisine' | 'address' | 'latitude' | 'longitude'>;
   createdAt: string;
   /**
    * Status-step timestamps for the tracking timeline (API's orders entity).
@@ -1074,6 +1074,11 @@ export const api = {
    *  pickup-to-drop-off lead seconds for the JWT-subject driver. */
   driverSummary: (accessToken: string) =>
     request<DriverSummary>(`/driver/summary`, { headers: bearer(accessToken) }),
+  /** Per-assignment DETAIL read (Phase 31 #4, `/driver/[orderId]`): 200 only
+   *  for the ASSIGNED courier — unknown ids and foreign assignments both
+   *  answer the canonical 404 (ApiError.status === 404), no existence oracle. */
+  driverOrderDetail: (accessToken: string, orderId: string) =>
+    request<Order>(`/driver/orders/${orderId}`, { headers: bearer(accessToken) }),
   /** Driver-owned forward edges: preparing→delivering→completed. */
   setDriverOrderStatus: (accessToken: string, orderId: string, status: OrderStatus) =>
     request<Order>(`/driver/orders/${orderId}/status?status=${status}`, {

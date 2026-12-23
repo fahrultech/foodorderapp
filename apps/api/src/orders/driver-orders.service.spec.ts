@@ -68,11 +68,24 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
     );
     return matched.slice(skip ?? 0, (skip ?? 0) + (take ?? matched.length));
   });
+  const qbs: any[] = [];
   const createQueryBuilder = jest.fn(() => {
     const params: Record<string, any> = {};
+    const joins: string[] = [];
     const qb: any = {
       select: jest.fn(() => qb),
+      // findDetailForDriver (Phase 31 #4): embeds are recorded so the spec
+      // can pin the ONE-statement two-join shape explicitly.
+      leftJoinAndSelect: jest.fn((rel: string, alias: string) => (joins.push(`${rel}->${alias}`), qb)),
       where: jest.fn((_sql: string, p: any) => (Object.assign(params, p), qb)),
+      andWhere: jest.fn((_sql: string, p: any) => (Object.assign(params, p), qb)),
+      getOne: jest.fn(async () =>
+        rows.find(
+          (row) =>
+            (params.id === undefined || row.id === params.id) &&
+            (params.driverId === undefined || row.driverId === params.driverId),
+        ) ?? null,
+      ),
       getRawOne: jest.fn(async () => ({
         cnt: String(
           rows.filter(
@@ -82,7 +95,9 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
           ).length,
         ),
       })),
+      joins,
     };
+    qbs.push(qb);
     return qb;
   });
   // Session 144 perf contract: findAndCount would re-join the eager items
@@ -111,7 +126,7 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
     undefined,
     users,
   );
-  return { service, findOne, find, createQueryBuilder, save, events, users };
+  return { service, findOne, find, createQueryBuilder, save, events, users, qbs };
 }
 
 describe('OrdersService.assignDriverForRestaurant', () => {
@@ -204,6 +219,59 @@ describe('OrdersService.findForDriver', () => {
       }),
     );
     expect(h.createQueryBuilder).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OrdersService.findDetailForDriver', () => {
+  // Phase 31 #4: the detail read rides the session-169 ONE-statement QB
+  // shape (explicit joins, no eager-relation round-trips) and the
+  // setStatusForDriver no-existence-oracle doctrine: unknown id,
+  // foreign assignment and unassigned rows all answer the BYTE-IDENTICAL
+  // canonical 404 — a courier can never probe which orders exist elsewhere.
+  const notFound = async (fn: () => unknown) => {
+    try {
+      await fn();
+      return 'NO-THROW';
+    } catch (e) {
+      return e;
+    }
+  };
+
+  it('returns the row via ONE query builder with exactly the items+restaurant embeds', async () => {
+    const h = build([order({ driverId: DRIVER_ID })]);
+    const result = await h.service.findDetailForDriver(ORDER_ID, DRIVER_ID);
+    expect(result.code).toBe('FO-DRVR');
+    expect(h.createQueryBuilder).toHaveBeenCalledTimes(1);
+    expect(h.qbs).toHaveLength(1);
+    const qb = h.qbs[0];
+    expect(qb.joins).toEqual(['order.items->driver_items', 'order.restaurant->driver_restaurant']);
+    expect(qb.getRawOne).not.toHaveBeenCalled();
+    expect(qb.getOne).toHaveBeenCalledTimes(1);
+  });
+
+  it('unknown id and foreign assignment answer the byte-identical canonical 404', async () => {
+    const unknown = await notFound(() => build([]).service.findDetailForDriver(ORDER_ID, DRIVER_ID));
+    const foreign = await notFound(() =>
+      build([order({ driverId: OTHER_DRIVER_ID })]).service.findDetailForDriver(ORDER_ID, DRIVER_ID),
+    );
+    expect(unknown).toBeInstanceOf(NotFoundException);
+    expect((unknown as NotFoundException).message).toBe('Order not found');
+    expect((foreign as NotFoundException).message).toBe((unknown as NotFoundException).message);
+    expect(JSON.stringify(foreign)).toBe(JSON.stringify(unknown));
+  });
+
+  it('an UNASSIGNED order (driverId NULL) is a 404 for every driver', async () => {
+    const e = await notFound(() => build([order()]).service.findDetailForDriver(ORDER_ID, DRIVER_ID));
+    expect(e).toBeInstanceOf(NotFoundException);
+  });
+
+  it('a non-uuid id is rejected before the repo sees it (direct-call guard)', async () => {
+    const h = build([order({ driverId: DRIVER_ID })]);
+    const e = await notFound(() => h.service.findDetailForDriver('not-a-uuid', DRIVER_ID));
+    expect(e).toBeInstanceOf(NotFoundException);
+    expect((e as NotFoundException).message).toBe('Order not found');
+    expect(h.createQueryBuilder).not.toHaveBeenCalled();
+    expect(h.find).not.toHaveBeenCalled();
   });
 });
 

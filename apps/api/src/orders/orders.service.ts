@@ -917,6 +917,45 @@ export class OrdersService {
   }
 
   /**
+   * Per-assignment DETAIL read (Phase 31 #4, the `/driver/[orderId]` surface).
+   * Driver-scoped exactly like every other rung of this controller: the JWT
+   * subject IS the ownership predicate (`id + driverId` in one WHERE), so an
+   * unknown id and a foreign courier's order answer the SAME canonical 404
+   * (`Order not found`) — the setStatusForDriver no-existence-oracle doctrine.
+   *
+   * The payload is the order row with the two embedded relations a courier
+   * needs to execute the job: `restaurant` (PICKUP: name, address, pin) and
+   * `items` (frozen name/price/option snapshots). DROP-OFF and contact ride
+   * the row itself (`deliveryAddress`, drop-off pin snapshot, `customerName`,
+   * `contactPhone`) — the same immutable columns the receipt read exposes,
+   * reached here through the assignment rung instead of the proof ladder.
+   *
+   * ONE statement (session 169 QB doctrine): an explicit leftJoinAndSelect
+   * pair on a QueryBuilder does not ride the eager-relation machinery, so the
+   * whole fan-out hydrates in a single round-trip — the same shape as
+   * `loadReceiptRow`. No `delivery` view here: that countdown is
+   * customer-facing polish (session 119), and a driver never needs their own
+   * name echoed back. No restaurant-bucket attribution either (session 125
+   * opt-in list): the driver surface is deliberately absent, mirroring
+   * `findForDriver` — courier reads never touch the OWNER's traffic view.
+   */
+  async findDetailForDriver(id: string, driverId: string) {
+    // Same guard shape as setStatusForDriver: the controller's UuidParam
+    // already answers 400 on the wire; this keeps direct callers honest
+    // (a junk id can never reach the driverId comparison as a plain string).
+    if (!isUuid(id)) throw new NotFoundException('Order not found');
+    const order = await this.orders
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.items', 'driver_items')
+      .leftJoinAndSelect('order.restaurant', 'driver_restaurant')
+      .where('order.id = :id', { id })
+      .andWhere('order.driverId = :driverId', { driverId })
+      .getOne();
+    if (!order) throw new NotFoundException('Order not found');
+    return order;
+  }
+
+  /**
    * Join-free total for the inbox/history lists (session 144). Plain repo
    * counts ride the eager `items` relation (LEFT JOIN order_items); a QueryBuilder
    * does NOT — proven live by the query logger, pinned by the perf contract spec.

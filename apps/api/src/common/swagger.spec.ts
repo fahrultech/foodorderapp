@@ -242,6 +242,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch'],
       ['/restaurants/{id}/orders/stream', 'get'],
       ['/driver/orders', 'get'],
+      ['/driver/orders/{id}', 'get'],
       ['/driver/orders/{id}/status', 'patch'],
       ['/driver/summary', 'get'],
       ['/restaurants/{id}/reviews', 'get'],
@@ -308,6 +309,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}/orders/stream', 'get'],
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch'],
       ['/driver/orders', 'get'],
+      ['/driver/orders/{id}', 'get'],
       ['/driver/orders/{id}/status', 'patch'],
       ['/driver/summary', 'get'],
       ['/reviews', 'post'],
@@ -488,6 +490,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch', 200, 'ref:OrderResponse'],
       ['/restaurants/{id}/orders/stream', 'get', 200, 'sse'],
       ['/driver/orders', 'get', 200, 'ref:PaginatedOrdersResponse'],
+      ['/driver/orders/{id}', 'get', 200, 'ref:OrderResponse'],
       ['/driver/orders/{id}/status', 'patch', 200, 'ref:OrderResponse'],
       ['/driver/summary', 'get', 200, 'ref:DriverSummaryResponse'],
       ['/restaurants/{id}/reviews', 'get', 200, 'ref:ReviewFeedResponse'],
@@ -519,7 +522,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}/usages', 'get', 200, 'ref:PromoUsageListResponse'],
       ['/search', 'get', 200, 'ref:SearchResultsResponse'],
     ];
-    expect(SUCCESS.length).toBe(90);
+    expect(SUCCESS.length).toBe(91);
     for (const [path, method, code, kind] of SUCCESS) {
       const res = doc.paths[P(path)]?.[method]?.responses?.[String(code)];
       if (!res) throw new Error(`${method} ${path}: no ${code} response documented`);
@@ -597,6 +600,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants/{id}/orders/{orderId}/driver', 'patch', [400, 401, 403, 404]],
       ['/restaurants/{id}/orders/stream', 'get', [400, 401, 403, 404]],
       ['/driver/orders', 'get', [400, 401, 403]],
+      ['/driver/orders/{id}', 'get', [400, 401, 403, 404]],
       ['/driver/orders/{id}/status', 'patch', [400, 401, 403, 404]],
       ['/driver/summary', 'get', [401, 403]],
       ['/restaurants/{id}/reviews', 'get', [400, 404]],

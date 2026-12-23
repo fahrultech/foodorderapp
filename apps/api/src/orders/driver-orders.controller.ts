@@ -35,6 +35,22 @@ export class DriverOrdersController {
     return this.service.findForDriver(user.sub, query);
   }
 
+  @Get(':id')
+  @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
+  @ApiOperation({
+    summary: 'Driver: read one assigned order in detail',
+    description:
+      'Exact DRIVER role required; the JWT subject is the scope. The response embeds `restaurant` (pickup) and `items` (frozen name/price/option snapshots); drop-off text, the immutable drop-off pin, `customerName` and `contactPhone` ride the row. Unknown ids and orders assigned to another courier answer the SAME 404 — no existence oracle. No `delivery` countdown block: that embed is customer-facing polish.',
+  })
+  @ApiOkResponse({ type: OrderResponse })
+  @ApiError(400, 'Malformed order id (UUID shape).')
+  @ApiError(401, 'Missing/invalid/expired access token.')
+  @ApiError(403, 'Valid token but role is not DRIVER (ADMIN does not bypass).')
+  @ApiError(404, 'Unknown order or order assigned to another driver.')
+  detail(@UuidParam('id') id: string, @CurrentUser() user: any) {
+    return this.service.findDetailForDriver(id, user.sub);
+  }
+
   @Patch(':id/status')
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
   @ApiOperation({

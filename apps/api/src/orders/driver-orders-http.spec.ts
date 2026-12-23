@@ -1,6 +1,6 @@
 import * as http from 'http';
 import { AddressInfo } from 'net';
-import { HttpStatus, INestApplication } from '@nestjs/common';
+import { HttpStatus, INestApplication, NotFoundException } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -65,6 +65,7 @@ async function boot() {
       status: OrderStatus.PREPARING,
     })),
     findForDriver: jest.fn(async () => ({ items: [], total: 0, page: 1, limit: 20 })),
+    findDetailForDriver: jest.fn(async (id) => ({ id })),
     setStatusForDriver: jest.fn(async (id, status) => ({ id, status })),
     driverSummary: jest.fn(async () => ({ date: '2026-11-30', deliveredJobs: 1, revenueCents: 4400, avgLeadSec: 1200 })),
     assertStreamAccess: jest.fn(),
@@ -93,6 +94,7 @@ async function boot() {
     service: service as unknown as {
       assignDriverForRestaurant: jest.Mock;
       findForDriver: jest.Mock;
+      findDetailForDriver: jest.Mock;
       setStatusForDriver: jest.Mock;
       driverSummary: jest.Mock;
     },
@@ -170,6 +172,45 @@ describe('driver assignment + driver order HTTP surface', () => {
       page: 2,
       limit: 5,
     });
+  });
+
+  it('driver detail answers 200 scoped to the JWT subject and embeds nothing else', async () => {
+    const res = await request(h.app, 'GET', `/api/driver/orders/${ORDER_ID}`, h.driver);
+    expect(res.status).toBe(HttpStatus.OK);
+    // The scope line: the service receives (path id, token subject) — the
+    // driverId can NEVER ride a query/body param on this surface.
+    expect(h.service.findDetailForDriver).toHaveBeenCalledWith(ORDER_ID, DRIVER_ID);
+    expect(h.service.findDetailForDriver).toHaveBeenCalledTimes(1);
+    expect(res.json).toEqual({ id: ORDER_ID });
+  });
+
+  it('driver detail rejects anonymous and every non-DRIVER role (ADMIN does not bypass)', async () => {
+    for (const token of [undefined, h.owner, h.admin, h.customer]) {
+      const res = await request(h.app, 'GET', `/api/driver/orders/${ORDER_ID}`, token);
+      expect(res.status).toBe(token ? HttpStatus.FORBIDDEN : HttpStatus.UNAUTHORIZED);
+      expect(res.json.error.code).toBe(token ? 'FORBIDDEN' : 'UNAUTHORIZED');
+    }
+    expect(h.service.findDetailForDriver).not.toHaveBeenCalled();
+  });
+
+  it('driver detail runs guards BEFORE the uuid pipe (session-175 wire truth)', async () => {
+    // Anonymous malformed uuid: the guard answers 401 — no shape oracle pre-auth.
+    const anon = await request(h.app, 'GET', '/api/driver/orders/not-a-uuid');
+    expect(anon.status).toBe(HttpStatus.UNAUTHORIZED);
+    expect(h.service.findDetailForDriver).not.toHaveBeenCalled();
+    // Driver bearer malformed uuid: the pipe answers the 400 envelope.
+    const shaped = await request(h.app, 'GET', '/api/driver/orders/not-a-uuid', h.driver);
+    expect(shaped.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(shaped.json.error.code).toBe('BAD_REQUEST');
+    expect(shaped.json.error.message).toMatch(/uuid/i);
+    expect(h.service.findDetailForDriver).not.toHaveBeenCalled();
+  });
+
+  it('driver detail surfaces the service 404 as the canonical envelope', async () => {
+    h.service.findDetailForDriver.mockRejectedValueOnce(new NotFoundException('Order not found'));
+    const res = await request(h.app, 'GET', `/api/driver/orders/${ORDER_ID}`, h.driver);
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.json).toEqual({ error: { code: 'NOT_FOUND', message: 'Order not found', details: null } });
   });
 
   it('driver updates an assigned order using the existing validated status query DTO', async () => {
