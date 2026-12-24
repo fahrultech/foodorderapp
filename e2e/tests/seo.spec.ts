@@ -65,3 +65,106 @@ test('publishes crawl controls, a restaurant sitemap, and restaurant-specific me
     );
   }
 });
+
+/**
+ * SERVED crawl-guard (session 229, Phase 32 #4): `/driver/[orderId]`
+ * (session 225) is a dynamic-shaped route living under the robots-disallowed
+ * `/driver` prefix. This leg proves the coverage against the SERVED
+ * robots.txt / sitemap.xml over HTTP — file reads prove nothing about what
+ * crawlers actually receive (the item's explicit ground rule).
+ *
+ * Three layers, so a future private surface cannot hide:
+ * 1. the served Disallow set must EQUAL the exact prefix list robots.ts
+ *    ships — adding a disallow (unreviewed) or dropping one (a silent
+ *    exposure) fails here until this list moves consciously with it;
+ * 2. every shipped private route SHAPE (incl. the dynamic `/driver/<uuid>`)
+ *    must fall under a served prefix, and the public crawl surface must NOT
+ *    (negative controls — a `/restaurants` creep fails both layers);
+ * 3. the cross-surface invariant: no served sitemap <loc> may sit under any
+ *    disallowed prefix — a page simultaneously advertised and disallowed
+ *    contradicts itself, and the contradiction fails HERE, not in review.
+ */
+test('robots disallows the EXACT shipped prefix list and no disallowed shape leaks into the sitemap', async ({
+  request,
+}) => {
+  const robotsResponse = await request.get('/robots.txt');
+  expect(robotsResponse.ok()).toBeTruthy();
+  const robots = await robotsResponse.text();
+
+  // The SERVED Disallow: values — the wire's, not the file's.
+  const disallows = robots
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^disallow:/i.test(line))
+    .map((line) => line.slice('disallow:'.length).trim());
+
+  // The EXACT prefix list apps/web/app/robots.ts ships. (Served order is
+  // Next's own; the compare is order-insensitive.)
+  expect([...disallows].sort()).toEqual([
+    '/account',
+    '/addresses',
+    '/admin',
+    '/checkout',
+    '/dashboard',
+    '/driver',
+    '/favorites',
+    '/login',
+    '/orders',
+    '/register',
+  ]);
+  expect(new Set(disallows).size).toBe(disallows.length); // no duplicates
+
+  // Path-boundary prefix coverage: '/driver' covers '/driver/x', never a
+  // hypothetical '/driverx'.
+  const coveredBy = (path: string): string | undefined =>
+    disallows.find(
+      (prefix) =>
+        path === prefix ||
+        path.startsWith(`${prefix.replace(/\/$/, '')}/`),
+    );
+
+  const UNKNOWN_UUID = '00000000-0000-0000-0000-000000000000';
+  // The increment's subject first, then every shipped private shape.
+  for (const shape of [
+    `/driver/${UNKNOWN_UUID}`, // session-225 detail — the item's subject
+    '/account',
+    '/addresses',
+    '/admin',
+    '/checkout',
+    '/dashboard',
+    '/dashboard/menu',
+    '/favorites',
+    '/login',
+    '/orders/my',
+    `/orders/${UNKNOWN_UUID}`,
+    '/register',
+  ]) {
+    expect(coveredBy(shape), `served robots must disallow ${shape}`).toBeDefined();
+  }
+
+  // Negative controls: the public crawl surface must stay un-disallowed.
+  for (const publicShape of [
+    '/',
+    '/map',
+    `/restaurants/${UNKNOWN_UUID}`,
+  ]) {
+    expect(coveredBy(publicShape), `${publicShape} must stay crawlable`).toBeUndefined();
+  }
+
+  // Cross-surface invariant — the "cannot hide" half: every served
+  // sitemap <loc> lives OUTSIDE every disallowed prefix.
+  const sitemapResponse = await request.get('/sitemap.xml');
+  expect(sitemapResponse.ok()).toBeTruthy();
+  const sitemap = await sitemapResponse.text();
+  const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+    (match) => match[1],
+  );
+  expect(locs.length).toBeGreaterThan(0); // vacuity veto: the feed is real
+  for (const loc of locs) {
+    const { pathname } = new URL(loc);
+    expect(
+      coveredBy(pathname),
+      `sitemap <loc> ${loc} leaks a disallowed prefix`,
+    ).toBeUndefined();
+  }
+});
