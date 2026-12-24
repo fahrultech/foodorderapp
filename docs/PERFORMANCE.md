@@ -821,7 +821,7 @@ measures them (the session-177 doctrine).
 | `/dashboard/menu` | 143973 |
 | `/dashboard/reviews` | 141861 |
 | `/driver` | 143230 |
-| `/driver/[orderId]` | 142442 |
+| `/driver/[orderId]` | 143302 |
 | `/admin` | 142869 |
 | `/account` | 140512 |
 | `/addresses` | 140556 |
@@ -833,8 +833,24 @@ measures them (the session-177 doctrine).
 | `/cart` | 140109 |
 | `/checkout` | 143204 |
 | `/map` | 137938 |
-| `/orders/[id]` | 151039 |
+| `/orders/[id]` | 151608 |
 | `/orders/my` | 146662 |
+
+Session-231 adoption (driver-detail route-map card, Phase 33 #2):
+IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)
+measured `/driver/[orderId]` +860 B PAGE-LOCAL (the route card section, the
+second namespace instance and the OrderRouteMapView module folding into the
+detail page chunk) PLUS the session-207/208 SHARED-REGROUP class on
+`/orders/[id]` +569 B (OrderRouteMapView joins the receipt-driver module
+intersection and the receipt chain regroups) — the other EIGHTEEN rows
+byte-identical. The session-193 lazy-chunk UNIFORM class did NOT fire: the
+dynamic() entry the card rides already existed in the runtime chunk map
+(session 159) and this adoption adds zero new lazy entries, zero message
+keys (the copy is the receipt's Order-namespace strings verbatim) and zero
+new Tailwind combos (every class was already compiled app-wide). Rows
+adopted prior-CI + exact measured delta; a CI re-measure of a few bytes on
+the untouched thin-band rows is one documented re-adopt cycle
+(session-190/179 protocol).
 
 Session-228 measurement (driver-detail money furniture, Phase 32 #3 —
 NO-GO, kept inline): the roadmap asked whether the items+money section

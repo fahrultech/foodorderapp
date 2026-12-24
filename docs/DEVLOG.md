@@ -4,6 +4,88 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-24 18:58 — Session 231 — Phase 33 #2 closed: the driver detail now carries the receipt body's in-app route map — `OrderRouteMapView` mounted behind the same real-coordinate gate (a restaurant without a pin renders NO card), the external Google Maps links demoted to what they always were (CTAs out to real navigation), and the whole Leaflet machinery rides the PRE-EXISTING lazy split + choke-point boundary so the page's First Load grows 860 B with eighteen budget rows byte-identical.
+
+**Built:**
+
+- `apps/web/app/driver/[orderId]/page.tsx` — the route card: one section
+  between the drop-off card and the note rendering the receipt's component
+  with `restaurantName` + the pickup pair + the order's immutable
+  `dropoffLatitude/dropoffLongitude` snapshot (two pins, bounds-fit,
+  degenerate-box rule inside the component since session 159/160).
+  `routePickup`/`routeDropoff` are now the SINGLE real-number gate feeding
+  both the card and the external links (`pickupMaps`/`dropoffMaps` derive
+  from them — one predicate, two render paths). No pickup pin = no card at
+  all: the receipt's `routeMapNoCoords` empty branch was deliberately NOT
+  mirrored (the text pickup section is already the honest surface; zero new
+  copy). All card strings are the receipt's `Order`-namespace keys verbatim
+  (`routeMapTitle/From/To`) through a SECOND `useTranslations` instance
+  (session-92 idiom — `t` was bound to Portal): zero new message keys, so
+  the messages-*.json uniform class (session-132) cannot fire.
+- The Leaflet chunks ride the `dynamic()` + `LazyFeedBoundary` wrap inside
+  `OrderRouteMapView` itself (sessions 204/208 choke point) — this mount
+  site adds ZERO new `= dynamic(` declarations (dynamic-guard count stays
+  11/11), so the session-193 lazy-chunk uniform class was structurally
+  avoided, not just measured away.
+- `e2e/tests/zz-driver-detail.spec.ts` — test 1 gained the single-pin
+  witness (Warung IS seeded on-map, the fixture order has no drop-off
+  snapshot: exactly one `path.leaflet-interactive`, no drop-off legend,
+  no fabricated pin); two new tests: (a) saved-address two-pin leg — the
+  demo Home row's real pair rides the `deliveryAddressId` create snapshot
+  to two pins in one fitted container + BOTH external CTAs live + the
+  drop-off href carrying the snapshot coordinates — and the off-map arm
+  (Bowl House, seeded null/null: no card, no Leaflet DOM, no pickup CTA;
+  its assign/cancel legs ride the ADMIN bypass of the shared
+  `getOwnedRestaurant` gate because Bowl House ships no owner); (b) the
+  chunk-block absorb leg — `blockChunks(page, lazyMapChunks())` then the
+  card FRAME + code/pickup/items DOM keep painting, skeleton and container
+  both stay at zero, 1.5 s after the reject window (session-208 shape
+  mirrored from the receipt to the new site).
+
+**Verified:**
+
+- Targeted `zz-driver-detail.spec.ts` 5/5 green twice (once per build
+  lineage). Absorb-leg non-vacuity witnesses: `blockChunks` self-asserts a
+  NON-EMPTY lazy chunk set (dead-gate doctrine baked into the helper), and
+  the boundary wrap is structurally pinned by `node ops/dynamic-guard.mjs`
+  (11 declarations / 11 wrapped sites, 0 violations; its own node --test
+  line green) — the session-208 RED-first ran against the genuinely
+  unguarded tree; this increment adds only a mount site, so a destructive
+  re-unguard rebuild was skipped with the reasoning recorded here.
+- IN-PATH bundle A/B (CI-clean both arms: untracked .env.local aside,
+  cold builds, same path): EIGHTEEN of twenty rows byte-identical;
+  `/driver/[orderId]` +860 B page-local; `/orders/[id]` +569 B — the
+  session-207/208 SHARED-REGROUP class (the module joins the
+  receipt-driver intersection and the receipt chain regroups), adopted
+  WITH its sign. Rows re-adopted prior-CI + measured delta:
+  `/driver/[orderId]` 142442 -> 143302, `/orders/[id]` 151039 -> 151608;
+  the eighteen d=0 rows keep their committed numbers (and their thin
+  margins — a CI wobble there is one documented re-adopt cycle, session-
+  190/179 protocol). Local gate on the final build: all 20 rows within
+  budget, margins +3..+15 B.
+- FULL suite TWICE on fresh seeds: run 1 253 passed (8.4 m), run 2 253
+  passed (8.4 m) — 251 + EXACTLY the two new legs; fixture-timing gate OK.
+  The API (:4000 survivor) was codepoint-attributed to the config env
+  string before reuse; no API source touched this session.
+- API jest/build, live smoke, CI drift gate: N/A — the diff is
+  apps/web + e2e + docs only (no entity/migration touched).
+- Sanitizer scan on added lines + whole-file codepoint checks on both
+  touched sources: zero U+2026 masks, zero asterisk-mask sequences, zero
+  backslash-u escape literals; `git diff --check` clean.
+- Budget-table edit: the prose paragraphs live INSIDE the baseline markers
+  (established shape) — parseBaseline skips non-pipe lines; the new
+  adoption paragraph sits newest-first above the session-228 block.
+
+**Left for next sessions:** Phase 33 #3 (keyboard-walk the detail surface —
+the new card's Leaflet container IS a tab stop, the walk legs should treat
+it) and #4 (robots Host/Sitemap origin decision) untouched. Watch THIS
+push's CI web job: the two adopted rows should land inside their new
+margins; byte-identical d=0 rows over by a few bytes = the documented
+wobble class, re-adopt only genuinely-over rows to the failing run's
+numbers.
+
+---
+
 ## 2026-12-24 16:21 — Session 230 — Phase 33 #1 closed: the crawl guard now has its server-enforced half — every private route group answers `X-Robots-Tag: noindex, nofollow` (curl-proven on the live `next start`), BOTH halves single-source their prefix list from a new `apps/web/lib/private-routes.mjs`, and layer 4 of the SEO leg rides the SERVED Disallow set for the header probes, so the session-229 served-truth doctrine extends from advisory robots.txt to enforced headers.
 
 **Built:**

@@ -2519,7 +2519,7 @@
   veto; live RED control failed EXACTLY the `/driver` header assert on
   config sabotage; IN-PATH A/B manifest byte-equal = budget N/A measured,
   not assumed; 251 legs green x2 fresh-seed, API diff 0 lines.)
-- [ ] Product: the driver detail (session 225) renders only EXTERNAL Google
+- [x] Product: the driver detail (session 225) renders only EXTERNAL Google
   Maps deep links for pickup/dropoff (`mapsHref`) although the page holds
   BOTH coordinate pairs and `OrderRouteMap` — in-app since session 159 and
   already proven on the receipt body — takes exactly that shape. Adopt the
@@ -2529,6 +2529,14 @@
   page-local A/B will show it (session-228's split math is the worked
   example — a split that LOSES must not ship). e2e: extend the zz-driver
   detail family; bundle: IN-PATH A/B, pre-fund the uniform delta.
+  (2026-12-24, session 231; the receipt's `OrderRouteMapView` mounts on the
+  driver detail behind the same real-coordinate gate — no pickup pin renders
+  NO card; the two external links stay as CTAs. Zero new message keys/lazy
+  entries/Tailwind combos, so the IN-PATH A/B read 18 rows d=0 with
+  `/driver/[orderId]` +860 page-local and the `/orders/[id]` +569
+  shared-regroup leg adopted. New zz-driver-detail legs: one-pin fixture
+  render, saved-address two-pin + CTA hrefs, off-map silence, and the
+  chunk-block absorb leg riding the choke-point boundary.)
 - [ ] UX: the detail surface has never been keyboard-walked —
   focus-skip-a11y pins the driver INBOX ring only, and the detail page's
   actual focusables (back link, status, maps CTAs) shifted across sessions
