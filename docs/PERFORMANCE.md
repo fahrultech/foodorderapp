@@ -836,6 +836,28 @@ measures them (the session-177 doctrine).
 | `/orders/[id]` | 151039 |
 | `/orders/my` | 146662 |
 
+Session-228 measurement (driver-detail money furniture, Phase 32 #3 —
+NO-GO, kept inline): the roadmap asked whether the items+money section
+earns its first-paint bytes or should ride a disclosure. IN-PATH A/B
+(CI-shape both arms: .env.local aside, cold builds; the HEAD arm printed
+-2..-9 vs the committed CI rows — the documented session-118/120 local
+phantom; deltas are the reading) on the fully implemented candidate (new
+`dynamic()` import + collapsed `aria-expanded` disclosure reusing the
+Portal.itemsLabel string, zero new catalog keys): the session-193
+lazy-chunk UNIFORM class measured +18 B on nineteen of the twenty rows
+(the runtime chunk-map grows a registration per new lazy entry) while
+`/driver/[orderId]` printed -185 B — a TABLE-WIDE net +157 B. The
+extracted chunk itself is 683 B gz (1815 raw) against the ~203 B it
+vacated from the page chunk: an expanding courier pays +480 B plus one
+extra round trip on exactly the pickup-verification journey the detail
+page exists for (session-225 rationale), and a non-expanding visitor
+saves only 185 B (<0.2% of the route) while every other route load pays
++18. Verdict: the furniture EARNED its bytes — the candidate was
+reverted unshipped (zero app diff: no budget rows move, no chunk-absence
+probe needed since nothing lazy ships, no dynamic-guard inventory move).
+Numbers live here so any future split of this route starts from this
+measurement instead of a fresh build.
+
 Session-226 adoption (driver detail LIVE feed, Phase 32 #1): IN-PATH stash/pop
 A/B (CI-clean: .env.local aside, cold builds both arms; the OLD arm printed
 the committed table EXACTLY on all twenty rows — the baseline was honest)

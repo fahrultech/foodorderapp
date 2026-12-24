@@ -2474,12 +2474,17 @@
   unassign. RED controls: scope-line drop failed exactly the foreign-404
   assertion; shared-driver-room sabotage failed exactly the cue-zero leg.
   Full suite 248 to 250 green x2 on fresh seeds.)
-- [ ] Perf: the driver detail page ships the whole receipt-money furniture
+- [x] Perf: the driver detail page ships the whole receipt-money furniture
   on first paint even though most visits are address-glances on the way to
   the door. Measure (IN-PATH A/B) whether the items+money section earns its
   bytes or should ride behind a disclosure; if the split wins, mirror the
   session-90 code-split gate proof (served-HTML chunk-absence probe) and
   mind the session-193 lazy-chunk uniform class before adopting budgets.
+  (2026-12-24, session 228; MEASURED NO-GO — the fully implemented split
+  candidate A/B'd +18 uniform x 19 rows against -185 on the detail row
+  (net +157 table-wide) and the extracted chunk costs 683 B gz against the
+  ~203 B it vacates, so expands LOSE too. Furniture stays inline; numbers
+  in PERFORMANCE.md; zero app diff shipped.)
 - [ ] Ops: `/driver/[orderId]` is a NEW crawlable-shaped route living under
   the robots-disallowed `/driver` prefix — verify by served header (curl the
   live web app), not by file reading, and fold the check into the e2e

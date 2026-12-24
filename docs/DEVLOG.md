@@ -4,6 +4,57 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-24 11:18 — Session 228 — Phase 32 #3 closed with a MEASURED NO-GO: the driver-detail items+money furniture EARNED its first-paint bytes — the disclosure split was implemented fully, A/B'd IN-PATH (+18 lazy-chunk uniform x 19 rows vs -185 on the detail row = net +157 table-wide; the extracted chunk costs 683 B gz against the ~203 B it vacates, so pickup-time expands pay +480 B plus a round trip), and reverted unshipped. (Docs only; `git diff apps/api apps/web` = 0 lines.)
+
+**Built:**
+
+- No shipped code — the deliverable is the measurement and the recorded
+  decision. The candidate (new
+  `apps/web/components/DriverMoneySection.tsx` + a `dynamic()` mount behind
+  a collapsed `aria-expanded` disclosure in `app/driver/[orderId]/page.tsx`,
+  reusing `Portal.itemsLabel` as the toggle label — zero new catalog keys,
+  zero new Tailwind combos) was written, built, measured, then
+  `git checkout`-reverted and deleted. `docs/PERFORMANCE.md` gained a dated
+  session-228 measurement paragraph (newest-first under the baseline table)
+  carrying every number; `docs/ROADMAP.md` ticked with the verdict.
+
+**Verified:**
+
+- IN-PATH A/B, CI-shape both arms (`.env.local` aside, cold `rm -rf .next`
+  builds): the HEAD arm's exact sums landed -2..-9 under the committed
+  CI-measured rows — the documented session-118/120 local phantom, so
+  DELTAS are the reading, not absolutes.
+- Candidate arm printed +18 on nineteen of twenty rows (session-193
+  lazy-chunk class) and -185 on `/driver/[orderId]` -> table-wide +157.
+  Chunk-level truths: candidate page chunk 5647 B gz; new lazy chunk 683 B
+  gz (1815 raw); the manifest DROPS the lazy chunk from the route entry —
+  the -185 is real first-load, the 683 is real expand-time.
+- Decision arithmetic: glance-only saves 185 (<0.2% of the route); every
+  other page load pays +18 for the runtime registration; the expand leg
+  (pickup verification — the page's raison d'etre, session-225) pays
+  +480 B net plus an extra round trip AND hides option snapshots behind a
+  tap. Split loses; furniture stays inline.
+- Post-revert: `git status` clean of app paths, `.env.local` restored,
+  zero-line `git diff apps/api apps/web` -> jest / live-smoke / drift /
+  full-e2e / budget re-adopt all N/A (session-224 zero-app-diff precedent);
+  the dynamic-guard inventory did NOT move (the candidate's `dynamic()`
+  site never entered the tree; the ratchet counts SHIPPED arms).
+- Sanitizer scan: both doc diffs codepoint-checked — zero U+2026 masks,
+  zero asterisk-mask sequences, zero backslash-u literals;
+  `git diff --check` clean; `node ops/doc-integrity.mjs` issues=0.
+
+**Left for next sessions:** Phase 32 #4 (Ops: the `/driver/[orderId]`
+crawl-shape check by SERVED header + the exact disallowed-prefix-list
+assert folded into the seo zz-leg) — that tick exhausts the phase, so open
+Phase 33 from the WORKFLOW evergreen loops. Honest absences, by design: no
+served-HTML chunk-absence probe shipped because nothing lazy shipped (the
+session-90 proof obligation is conditional on the split winning); the
+disclosure idea is not forever-dead — PERFORMANCE.md's recorded numbers
+show the crossover (split turns positive if the furniture grows several
+times past its ~203 B compiled cost, e.g. with an in-app route map), and
+a future candidate starts from this measurement. CI expectation: docs-only
+push, all five jobs green first-try (250 e2e legs untouched).
+
 ## 2026-12-23 20:19 — Session 227 — Phase 32 #2 closed: the second-courier foreign-404 twin is now e2e-pinned — driver A opening courier B's order id renders the SAME not-found card as an unknown uuid (UI card text byte-equal, wire 404 bodies byte-equal, through the live guard chain), and a foreign courier's arrival cues NOTHING on A's armed inbox. (E2E + docs; `git diff apps/api apps/web` = 0 lines.)
 
 **Built:**
