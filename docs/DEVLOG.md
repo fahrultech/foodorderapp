@@ -4,6 +4,77 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-24 16:21 — Session 230 — Phase 33 #1 closed: the crawl guard now has its server-enforced half — every private route group answers `X-Robots-Tag: noindex, nofollow` (curl-proven on the live `next start`), BOTH halves single-source their prefix list from a new `apps/web/lib/private-routes.mjs`, and layer 4 of the SEO leg rides the SERVED Disallow set for the header probes, so the session-229 served-truth doctrine extends from advisory robots.txt to enforced headers.
+
+**Built:**
+
+- `apps/web/lib/private-routes.mjs` (new) — the canonical frozen 10-prefix
+  private list shared by both crawl-guard halves. `.mjs`, not `.ts`:
+  `next.config.mjs` is loaded by Next's own config bundler (which inlines
+  local ESM imports), while `app/robots.ts` reaches the same file through
+  `@/lib/` via allowJs + bundler resolution with a JSDoc type cast. JS
+  gotcha burned in the making (bisected against a plain `node import()`):
+  a trailing comma inside the grouping parens of a JSDoc cast is a
+  SyntaxError — the cast must be `( expr )` with no comma.
+- `apps/web/next.config.mjs` — `headers()` maps every prefix to
+  `source: '${prefix}/:path*'` with value `noindex, nofollow`. `:path*`
+  matches the bare prefix AND every sub-path (live-proven: both `/driver`
+  and `/driver/<uuid>` answer the header). Rules land in the build-time
+  routes manifest, so `next start` and the standalone image serve them.
+- `apps/web/app/robots.ts` — the literal `disallow` array replaced by the
+  spread of the shared list; the served robots.txt output is unchanged
+  (same 10 `Disallow:` lines, same `Host:`/`Sitemap:` lines).
+- `e2e/tests/seo.spec.ts` — layer 4 added INSIDE the session-229
+  crawl-guard leg (suite stays 251): every prefix from the parsed SERVED
+  disallow set plus four dynamic sub-shapes (`/driver/<uuid>`,
+  `/orders/<uuid>`, `/dashboard/menu`, `/orders/my`) must answer
+  `x-robots-tag: noindex, nofollow`, and the three public controls must
+  NOT carry the header (creep veto). Riding the served list rather than a
+  second literal means a prefix shipped without a headers() rule fails
+  HERE even though both files share one source. Harness truth, first-run:
+  Playwright's `headers()` map yields `undefined` for absent keys — the
+  veto is `toBeUndefined()`; `toBeNull()` was an honest FAIL.
+
+**Verified:**
+
+- Live curl on the final `next start` build: 14/14 private paths (10 bare
+  + 4 sub-shapes) carry the header; `/`, `/map`, `/restaurants/<uuid>` and
+  `/offline` answer NO robots header; robots.txt policy lines byte-same.
+- Targeted `seo.spec.ts` 2/2 green.
+- RED control LIVE: headers-map filter dropping `/driver` (config
+  sabotage) -> rebuild + restart -> the leg failed EXACTLY at
+  `served /driver must carry the noindex header` with layers 1-3 and the
+  old leg green (layer 4 fires on its own wiring); reverted, rebuilt,
+  re-curled, re-green. Harness lesson: `git checkout` of the config to
+  undo the sabotage also wiped the increment's own block in the SAME
+  file — the restore re-applies the clean version (curl 14/14 caught it
+  inside the same cycle, no false green shipped).
+- FULL suite TWICE on fresh seeds: run 1 251 passed (8.4 m); run 2 251
+  passed (8.3 m; the :4000 survivor re-checked on the config env before
+  reuse). Fixture-timing gate OK (41 labels, 20 prior runs merged).
+- Bundle budget table N/A ARGUED, not assumed (the item's explicit rule):
+  in-path A/B — the clean-HEAD baseline build's `app-build-manifest.json`
+  and the final clean-tree build's re-emission compare byte-equal. Page
+  JS chunk sets are unchanged on every budget route; `headers()` is
+  server-manifest config and the `robots.ts` edit is a metadata route —
+  neither is reachable from client code.
+- API untouched: `git diff apps/api` = 0 lines — jest, live-smoke and CI
+  drift gates N/A per the session-224/227/229 precedents (no entity or
+  migration change).
+- Sanitizer scan: 91 added lines (new `.mjs` included) codepoint-checked —
+  zero U+2026 masks, zero asterisk-mask sequences, zero backslash-u
+  literals; `git diff --check` clean; `node ops/doc-integrity.mjs` after
+  this entry + tick.
+
+**Left for next sessions:** Phase 33 #2 (Product: in-app `OrderRouteMap`
+on `/driver/[orderId]` — mind the session-193 lazy-chunk uniform class
+and session-228's split math: a split that LOSES must not ship) then #3
+(UX: driver-detail keyboard walk) and #4 (Test: the served `Host:`
+origin-contract decision). CI expectation: all jobs green first-try —
+manifest-identical web build, the e2e job runs the new layer-4 legs.
+
+---
+
 ## 2026-12-24 13:10 — Session 229 — Phase 32 #4 closed (the phase EXHAUSTS): the `/driver/[orderId]` crawl-shape question is now pinned against the SERVED robots.txt / sitemap.xml — the SEO leg asserts the exact shipped Disallow-prefix list, every private route shape incl. the dynamic `/driver/<uuid>`, the public crawl surface's non-coverage, and the cross-surface invariant that no served sitemap `<loc>` may sit under any disallowed prefix, so a future route under a private prefix cannot hide. (E2E + docs; `git diff apps/web apps/api` = 0 lines.)
 
 **Built:**

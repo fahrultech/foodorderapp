@@ -2500,7 +2500,7 @@
 
 ## Phase 33 — Crawl-surface hardening & driver-surface product follow-through (opened 2026-12-24, Phase 32 exhausted; from the Ops / Product / UX / Test evergreen loops)
 
-- [ ] Ops: robots.txt is only ADVISORY — the live `/driver` response was
+- [x] Ops: robots.txt is only ADVISORY — the live `/driver` response was
   curl-verified this session to carry no `X-Robots-Tag` header and
   `next.config.mjs` ships no `headers()`. A crawler ignoring robots.txt can
   still index authenticated surfaces. Add a `headers()` rule emitting
@@ -2511,6 +2511,14 @@
   live app (not by config reading — session-229 doctrine), and fold one
   header pin into the SEO leg. Headers are config-level: no page-JS delta,
   but the budget-table N/A must be argued in DEVLOG, not assumed.
+  (2026-12-24, session 230; `headers()` answers the header on all 10
+  private groups — robots.ts AND next.config.mjs both spread/map a new
+  `lib/private-routes.mjs` single source, so the lists cannot drift; served
+  curl 14/14 private paths incl. `/driver/<uuid>` + 4 clean public controls;
+  SEO leg gained layer 4 — probes ride the SERVED disallow set + a creep
+  veto; live RED control failed EXACTLY the `/driver` header assert on
+  config sabotage; IN-PATH A/B manifest byte-equal = budget N/A measured,
+  not assumed; 251 legs green x2 fresh-seed, API diff 0 lines.)
 - [ ] Product: the driver detail (session 225) renders only EXTERNAL Google
   Maps deep links for pickup/dropoff (`mapsHref`) although the page holds
   BOTH coordinate pairs and `OrderRouteMap` — in-app since session 159 and
