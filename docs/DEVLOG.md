@@ -66,6 +66,23 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   literals; `git diff --check` clean; `node ops/doc-integrity.mjs` after
   this entry + tick.
 
+**Same-session CI-flake repair (runner-only red, not from this increment):**
+diagnosing CI state surfaced run 51521780155 (session 229's HEAD) RED on
+exactly one API test — the `RECEIPT_TOKEN_TTL_SEC=1` magic-link leg in
+`order-notifications.service.spec.ts`. Root cause read from
+`receipt-access.ts`: `expSec = FLOOR(mint/1000) + 1`, so with TTL=1 the
+token's REMAINING lifetime at mint ranges ~1 ms to ~1001 ms; the leg's
+"alive now" assert ran the default-`Date.now()` verify after a 10 ms wait
+and intermittently crossed the second boundary on loaded runners (this
+session's own run 51544798179 dodged it — proof of flake, not of health).
+Fix: both edges now anchor to the token's OWN decoded `expSec`
+(alive at exp-1 ms, dead at exp and exp+2.5 s) plus a knob-honoured
+one-sided bound (expiry minus now <= 1001 ms rules out the 72h default);
+zero wall-clock racing remains. Verified: `nest build` green; full jest
+134 suites/2152 tests green (count unchanged vs session 225's recorded
+tally — asserts added inside existing tests only); API job diff is
+spec-only, so live-smoke/drift/bundle gates stay N/A.
+
 **Left for next sessions:** Phase 33 #2 (Product: in-app `OrderRouteMap`
 on `/driver/[orderId]` — mind the session-193 lazy-chunk uniform class
 and session-228's split math: a split that LOSES must not ship) then #3

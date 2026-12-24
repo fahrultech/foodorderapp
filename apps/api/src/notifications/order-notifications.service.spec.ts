@@ -700,7 +700,7 @@ describe('magic-link capability in the push payload (Phase 16 #4)', () => {
     expect(verifyReceiptAccessToken(createdTok, 'order-1', SECRET)).toBe(true);
   });
 
-  it('RECEIPT_TOKEN_TTL_SEC=1: the pushed token is alive now and dead past expiry', async () => {
+  it('RECEIPT_TOKEN_TTL_SEC=1: the pushed token is alive in-window and dead past expiry', async () => {
     build({ JWT_SECRET: SECRET, RECEIPT_TOKEN_TTL_SEC: '1' });
     ordersFindOne.mockResolvedValue(makeOrder());
     bus.next({ type: 'order.created', restaurantId: 'resto-1', userId: 'user-1',
@@ -708,8 +708,22 @@ describe('magic-link capability in the push payload (Phase 16 #4)', () => {
     await new Promise((r) => setTimeout(r, 10));
 
     const tok = rtOf((pushSend.mock.calls[0][1] as any).url)!;
-    expect(verifyReceiptAccessToken(tok, 'order-1', SECRET)).toBe(true);
-    expect(verifyReceiptAccessToken(tok, 'order-1', SECRET, Date.now() + 2500)).toBe(false);
+    // Wall-clock-free boundaries (session 230): the expSec stamp is
+    // FLOOR(mint/1000) + ttl, so with TTL=1 the REMAINING lifetime at mint
+    // ranges from ~1 ms to ~1001 ms. The old "alive now" leg ran the
+    // default-Date.now() verify after a 10 ms wait — a race against the
+    // second boundary that intermittently lost on CI (runner red
+    // 51521780155: Expected true / Received false). Both edges are now
+    // anchored to the token's OWN expiry, decoded from its payload.
+    const dot = tok.lastIndexOf('.');
+    const payload = Buffer.from(tok.slice(0, dot), 'base64url').toString('utf8');
+    const expSec = Number.parseInt(payload.slice(payload.lastIndexOf('|') + 1), 10);
+    expect(Number.isSafeInteger(expSec) && expSec > 0).toBe(true);
+    // the knob is honoured: a ~1-second capability, NOT the 72h default
+    expect(expSec * 1000 - Date.now()).toBeLessThanOrEqual(1001);
+    expect(verifyReceiptAccessToken(tok, 'order-1', SECRET, expSec * 1000 - 1)).toBe(true);
+    expect(verifyReceiptAccessToken(tok, 'order-1', SECRET, expSec * 1000)).toBe(false);
+    expect(verifyReceiptAccessToken(tok, 'order-1', SECRET, expSec * 1000 + 2500)).toBe(false);
   });
 
   it('orderPushEnabled=false suppresses the push entirely (token never escapes via a silent channel)', async () => {
