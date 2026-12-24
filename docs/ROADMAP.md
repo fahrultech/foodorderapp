@@ -2485,12 +2485,57 @@
   (net +157 table-wide) and the extracted chunk costs 683 B gz against the
   ~203 B it vacates, so expands LOSE too. Furniture stays inline; numbers
   in PERFORMANCE.md; zero app diff shipped.)
-- [ ] Ops: `/driver/[orderId]` is a NEW crawlable-shaped route living under
+- [x] Ops: `/driver/[orderId]` is a NEW crawlable-shaped route living under
   the robots-disallowed `/driver` prefix — verify by served header (curl the
   live web app), not by file reading, and fold the check into the e2e
   zz-sort SEO leg that already walks robots/sitemap invariants; extend the
   check so a future public route under a disallowed prefix cannot hide
   (assert the exact prefix list the robots.ts ships).
+  (2026-12-24, session 229; SERVED-truth leg in seo.spec.ts: exact 10-prefix
+  Disallow set + private-shape coverage incl. `/driver/<uuid>` + public
+  negative controls + no sitemap `<loc>` under any disallowed prefix; RED
+  controls fired each layer separately on rebuilt sabotage, both reverted;
+  251 legs green x2 fresh-seed; zero app diff — the tick exhausts Phase 32,
+  Phase 33 opened from the evergreen loops.)
+
+## Phase 33 — Crawl-surface hardening & driver-surface product follow-through (opened 2026-12-24, Phase 32 exhausted; from the Ops / Product / UX / Test evergreen loops)
+
+- [ ] Ops: robots.txt is only ADVISORY — the live `/driver` response was
+  curl-verified this session to carry no `X-Robots-Tag` header and
+  `next.config.mjs` ships no `headers()`. A crawler ignoring robots.txt can
+  still index authenticated surfaces. Add a `headers()` rule emitting
+  `X-Robots-Tag: noindex, nofollow` for the private route groups
+  (`/account`, `/admin`, `/checkout`, `/dashboard`, `/driver`, `/favorites`,
+  `/login`, `/orders`, `/register` — mirror the session-229 pinned list,
+  single source or a drift comment), verify by served header via curl on the
+  live app (not by config reading — session-229 doctrine), and fold one
+  header pin into the SEO leg. Headers are config-level: no page-JS delta,
+  but the budget-table N/A must be argued in DEVLOG, not assumed.
+- [ ] Product: the driver detail (session 225) renders only EXTERNAL Google
+  Maps deep links for pickup/dropoff (`mapsHref`) although the page holds
+  BOTH coordinate pairs and `OrderRouteMap` — in-app since session 159 and
+  already proven on the receipt body — takes exactly that shape. Adopt the
+  in-app route map (two pins, bounds-fit) on `/driver/[orderId]`, keep the
+  external link as an "Open in Maps" CTA, mind the session-193 lazy-chunk
+  uniform class: the map machinery must ride a `dynamic()` split or the
+  page-local A/B will show it (session-228's split math is the worked
+  example — a split that LOSES must not ship). e2e: extend the zz-driver
+  detail family; bundle: IN-PATH A/B, pre-fund the uniform delta.
+- [ ] UX: the detail surface has never been keyboard-walked —
+  focus-skip-a11y pins the driver INBOX ring only, and the detail page's
+  actual focusables (back link, status, maps CTAs) shifted across sessions
+  225–226. Add one signed-in driver tab-cycle leg to the existing spec
+  (full-cycle walk per session-120: anchor via the skip link, filter the
+  phantom body stop), asserting the detail card's CTAs are reachable in DOM
+  order with the :focus-visible ring contract. Pure e2e; zero app diff
+  unless a real focus bug surfaces (then it's a fix increment).
+- [ ] Test: `robots.txt`/`sitemap.xml` are UNPINNED for the
+  `Host:`/`Sitemap:` lines' host derivation — the session-229 leg pins
+  Disallow shapes, and the old leg pins `Sitemap: <SITE_ORIGIN>/sitemap.xml`
+  only. Decide whether `Host: http://localhost:3000` (from `siteUrl()`) is a
+  supported contract or test-environment leakage, pin the outcome, and if
+  the answer is env-dependent, assert it against both origins the CI
+  provides. Small, self-contained, e2e-only.
 
 ## Completed
 

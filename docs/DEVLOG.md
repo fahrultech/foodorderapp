@@ -4,6 +4,82 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-24 13:10 — Session 229 — Phase 32 #4 closed (the phase EXHAUSTS): the `/driver/[orderId]` crawl-shape question is now pinned against the SERVED robots.txt / sitemap.xml — the SEO leg asserts the exact shipped Disallow-prefix list, every private route shape incl. the dynamic `/driver/<uuid>`, the public crawl surface's non-coverage, and the cross-surface invariant that no served sitemap `<loc>` may sit under any disallowed prefix, so a future route under a private prefix cannot hide. (E2E + docs; `git diff apps/web apps/api` = 0 lines.)
+
+**Built:**
+
+- `e2e/tests/seo.spec.ts` — one new leg (suite 250 to 251). Three layers,
+  all fed by `request.get` on the running web app (the item's explicit
+  served-truth rule: file reads prove nothing about what crawlers receive):
+  (1) the served `Disallow:` values, collected by case-insensitive line
+  parse, must EQUAL (sorted, order-insensitive) the exact 10-prefix list
+  `app/robots.ts` ships — +10-prefix drift in either direction fails until
+  the spec list moves consciously with it; a duplicate-free veto guards the
+  set shape. (2) `coveredBy()` — path-boundary prefix match (`/driver`
+  covers `/driver/x`, never `/driverx`) — must find a covering prefix for
+  all 12 shipped private shapes (`/driver/<uuid>` FIRST as the item's
+  subject, plus `/dashboard/menu`, `/orders/my`, `/orders/<uuid>`
+  sub-shapes) and must find NONE for the public controls `/`, `/map`,
+  `/restaurants/<uuid>` (a `/restaurants` creep into robots.ts would fail
+  both the exact-list and the negative controls). (3) every `<loc>` parsed
+  from the served sitemap.xml must be OUTSIDE every disallowed prefix,
+  with a `locs.length > 0` vacuity veto; the cross-check is the "cannot
+  hide" mechanism — a page simultaneously advertised and disallowed is a
+  contradiction and the leg catches it without any human noticing.
+  Existing leg byte-identical. No state touched (read-only leg — the
+  zz-sort concern that motivated the roadmap's phrasing is structurally
+  absent; the file is the SEO leg and stays first-class there).
+- `docs/ROADMAP.md` — Phase 32 #4 ticked (the tick exhausts the phase) and
+  **Phase 33 opened** from the evergreen loops: Ops (the session curl
+  PROVED `/driver/<uuid>` serves ZERO `X-Robots-Tag` and `next.config.mjs`
+  has no `headers()` — robots.txt alone is advisory), Product (the detail
+  page holds BOTH coordinate pairs yet links out to Google Maps while the
+  in-app `OrderRouteMap` component takes exactly that shape — session-226
+  seed, verified live), UX (focus-skip-a11y pins the driver INBOX ring
+  only — the detail surface has never been keyboard-walked), Test (the
+  served `Host:` line's origin derivation is unpinned).
+
+**Verified:**
+
+- Live curl baseline on the shipped build (before any edit): robots.txt
+  carries exactly 10 `Disallow:` lines incl. `/driver`; sitemap.xml
+  publishes only `/`, `/map` and the 6 seeded `/restaurants/<uuid>`
+  entries; `GET /driver/<uuid>` answers with Cache-Control private/no-store
+  and NO robots header (the Phase 33 #1 seed, recorded).
+- Targeted seo.spec.ts 2/2 green.
+- RED controls, LIVE, each layer in isolation (two rebuild arms):
+  (R1) robots.ts minus `/driver` -> the new leg fails EXACTLY at the
+  exact-list equality with the original leg green; (R2) robots.ts restored,
+  sitemap.ts fed a `/dashboard/orders` `<loc>` -> the leg fails EXACTLY at
+  the cross-surface assert (`sitemap <loc> ... leaks a disallowed prefix`,
+  verbatim from the run output) proving layer 3 fires on its own wiring.
+  Both sabotages reverted `git checkout`-identical, tree rebuilt, targeted
+  re-green (served 10 disallows incl. `/driver`, leak 0). Harness truth
+  learned the honest way: the `next start` server keeps serving its
+  BOOT-TIME prerender of robots.ts — a rebuild is invisible until restart
+  (the first R1 probe printed the old 10-line wire; restart between build
+  and assert is now the arm shape).
+- FULL suite TWICE on fresh seeds: run 1 — 251 passed, 8.4 m; run 2 (the
+  :4000 receipt-offline survivor killed, re-seed, config-env boot via
+  webServer reuse check first, session-166/227 discipline) — 251 passed,
+  8.3 m. 250 to 251 = exactly the new leg. Fixture-timing gate OK (41
+  labels, 20 prior runs merged).
+- API surface untouched (jest/live-smoke/drift N/A); web app untouched
+  (build shipped only the RED-control rebuilds, final dist from the clean
+  tree; bundle table N/A per the session-224/227 zero-app-diff precedent);
+  no new endpoints or `@Query` params; no new `dynamic()` site — the
+  dynamic-guard inventory does not move.
+- Sanitizer scan: new spec + both doc diffs codepoint-checked — zero
+  U+2026 masks, zero asterisk-mask sequences, zero backslash-u literals;
+  `git diff --check` clean; `node ops/doc-integrity.mjs` issues=0.
+
+**Left for next sessions:** Phase 33 #1 (Ops: served `X-Robots-Tag`
+noindex headers for the private route groups — the absence is already
+curl-proven this session; fold the header pin into the same SEO leg and
+mirror the pinned prefix list, single-source or drift-comment) then #2-#4.
+CI expectation: all five jobs green first-try — zero app diff; the E2E job
+simply runs 251 legs (session-227/228 precedent held twice locally).
+
 ## 2026-12-24 11:32 — Session 228 follow-up — CI wobble re-adopt: the docs-only push f9f171e->5f7530e went red on the web job with ZERO app diff — five genuinely-over rows on byte-identical content (`/driver/[orderId]` +5, `/driver` +1, `/dashboard/menu` +1, `/register` +1, `/checkout` +1; the other fifteen rows measured back INSIDE band per the run's notices) — re-adopted to the failing run's CI numbers per the session-179/225/226 protocol. (Docs only; table numbers moved, zero app diff.)
 
 **Built:**
