@@ -33,7 +33,8 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 then the phase-exhaust open). CI expectation: web job green on this
 re-adopt (five rows now AT the failing run's leg; a further +1..+2 wobble
 would cost one more documented cycle — band-top adoption never funds
-forward, session-120/141 doctrine).
+forward, session-120/141 doctrine). CONFIRMED (same day, live): run
+51501335078 — all five jobs green first-try on eac136b.
 
 ## 2026-12-24 11:18 — Session 228 — Phase 32 #3 closed with a MEASURED NO-GO: the driver-detail items+money furniture EARNED its first-paint bytes — the disclosure split was implemented fully, A/B'd IN-PATH (+18 lazy-chunk uniform x 19 rows vs -185 on the detail row = net +157 table-wide; the extracted chunk costs 683 B gz against the ~203 B it vacates, so pickup-time expands pay +480 B plus a round trip), and reverted unshipped. (Docs only; `git diff apps/api apps/web` = 0 lines.)
 
