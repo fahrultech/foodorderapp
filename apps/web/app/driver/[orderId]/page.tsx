@@ -12,6 +12,7 @@ import { authedCall } from '@/lib/authed-call';
 import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS } from '@/lib/live-sync';
 import type { FeedEventPayload } from '@/lib/ws-feed';
 import LazyFeedBoundary from '@/components/LazyFeedBoundary';
+import OrderRouteMapView from '@/components/OrderRouteMapView';
 import { PortalLoadFailed, PortalOffline } from '@/components/PortalOffline';
 
 /**
@@ -45,6 +46,13 @@ import { PortalLoadFailed, PortalOffline } from '@/components/PortalOffline';
  * announce into the polite live region with the inbox's existing
  * announceMoved machinery (session 78/168: a silent repaint is invisible to
  * assistive tech).
+ *
+ * ROUTE MAP (Phase 33 #2, session 231): the card adopts the receipt body's
+ * in-app OrderRouteMapView (two pins over the restaurant + the order's
+ * immutable drop-off snapshot, bounds-fit) — Leaflet stays a lazy chunk
+ * behind the choke-point boundary — while the external Google Maps links
+ * remain "Open in Maps" CTAs. A restaurant without a pin renders NO card
+ * (the text addresses are the honest surface; geography is never fabricated).
  */
 const STATUS_KEY: Record<OrderStatus, string> = {
   pending: 'statusPending',
@@ -88,6 +96,11 @@ const WsIsland = dynamic(() => import('@/components/PortalWsIsland'));
 export default function DriverOrderDetailPage() {
   const { status, user, getAccessToken, logout } = useAuth();
   const t = useTranslations('Portal');
+  // Phase 33 #2 (session 231): the in-app route card reuses the receipt's
+  // Order-namespace copy VERBATIM — a second namespace instance (session-92
+  // idiom: `t` is already bound to Portal), zero new catalog keys, so the
+  // messages-*.json uniform class (session-132) never fires.
+  const ro = useTranslations('Order');
   const ps = useTranslations('PortalStates');
   const c = useTranslations('Common');
   const params = useParams<{ orderId: string }>();
@@ -335,14 +348,22 @@ export default function DriverOrderDetailPage() {
 
   const orderStatus = order.status as OrderStatus;
   const restaurant = order.restaurant ?? null;
-  const pickupMaps =
+  // Coordinate pairs for BOTH render paths (Phase 33 #2): the external
+  // maps CTAs and the in-app route card read the same real-number gate —
+  // the session-160 never-fabricate-geography rule. No restaurant pin = a
+  // data gap: no card at all (the TEXT pickup section above is the honest
+  // surface, so the receipt's routeMapNoCoords branch is deliberately not
+  // mirrored — zero new copy, zero new DOM claims).
+  const routePickup =
     restaurant && restaurant.latitude != null && restaurant.longitude != null
-      ? mapsHref(restaurant.latitude, restaurant.longitude)
+      ? { lat: restaurant.latitude, lng: restaurant.longitude }
       : null;
-  const dropoffMaps =
+  const routeDropoff =
     order.dropoffLatitude != null && order.dropoffLongitude != null
-      ? mapsHref(order.dropoffLatitude, order.dropoffLongitude)
+      ? { lat: order.dropoffLatitude, lng: order.dropoffLongitude }
       : null;
+  const pickupMaps = routePickup ? mapsHref(routePickup.lat, routePickup.lng) : null;
+  const dropoffMaps = routeDropoff ? mapsHref(routeDropoff.lat, routeDropoff.lng) : null;
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -402,6 +423,46 @@ export default function DriverOrderDetailPage() {
           </a>
         )}
       </section>
+
+      {/* In-app route card (Phase 32 #2 follow-through → shipped session 231,
+          Phase 33 #2): the SAME OrderRouteMapView the receipt body has run
+          since session 159 — two pins, bounds-fit, degenerate-box rule
+          inside the component. Leaflet rides its LAZY split (the View
+          wrapper declares dynamic() at its choke point + LazyFeedBoundary,
+          sessions 204/208) so an unfetchable chunk absorbs to nothing while
+          the job data keeps painting; the external "Open in Maps" links
+          above stay the exit to real navigation. */}
+      {routePickup && (
+        <section data-testid="driver-detail-route-map" aria-label={ro('routeMapTitle')} className="mt-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+          <p className="text-xs font-bold uppercase tracking-wide text-stone-500">{ro('routeMapTitle')}</p>
+          <div className="mt-3">
+            <OrderRouteMapView
+              restaurantName={restaurant?.name ?? t('restaurantLabel')}
+              latitude={routePickup.lat}
+              longitude={routePickup.lng}
+              dropoff={routeDropoff}
+            />
+          </div>
+          <p className="mt-3 text-sm text-stone-500">
+            <span
+              className="inline-block h-2.5 w-2.5 rounded-full align-middle"
+              style={{ backgroundColor: '#059669' }}
+              aria-hidden
+            />{' '}
+            {ro('routeMapFrom', { name: restaurant?.name ?? t('restaurantLabel') })}
+          </p>
+          {routeDropoff && (
+            <p className="mt-1 text-sm text-stone-500" data-testid="driver-detail-route-dropoff-legend">
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-full align-middle"
+                style={{ backgroundColor: '#0284c7' }}
+                aria-hidden
+              />{' '}
+              {ro('routeMapTo')}
+            </p>
+          )}
+        </section>
+      )}
 
       {order.note && (
         <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">{t('notePrefix', { note: order.note })}</p>
