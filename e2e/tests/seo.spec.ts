@@ -73,7 +73,8 @@ test('publishes crawl controls, a restaurant sitemap, and restaurant-specific me
  * robots.txt / sitemap.xml over HTTP — file reads prove nothing about what
  * crawlers actually receive (the item's explicit ground rule).
  *
- * Three layers, so a future private surface cannot hide:
+ * Three guard layers plus the session-230 header layer, so a future private
+ * surface cannot hide:
  * 1. the served Disallow set must EQUAL the exact prefix list robots.ts
  *    ships — adding a disallow (unreviewed) or dropping one (a silent
  *    exposure) fails here until this list moves consciously with it;
@@ -82,7 +83,10 @@ test('publishes crawl controls, a restaurant sitemap, and restaurant-specific me
  *    (negative controls — a `/restaurants` creep fails both layers);
  * 3. the cross-surface invariant: no served sitemap <loc> may sit under any
  *    disallowed prefix — a page simultaneously advertised and disallowed
- *    contradicts itself, and the contradiction fails HERE, not in review.
+ *    contradicts itself, and the contradiction fails HERE, not in review;
+ * 4. (session 230, Phase 33 #1) robots.txt is only ADVISORY — the same
+ *    served prefixes must also answer the server-enforced `X-Robots-Tag:
+ *    noindex, nofollow` header on the actual response (see layer 4 below).
  */
 test('robots disallows the EXACT shipped prefix list and no disallowed shape leaks into the sitemap', async ({
   request,
@@ -166,5 +170,38 @@ test('robots disallows the EXACT shipped prefix list and no disallowed shape lea
       coveredBy(pathname),
       `sitemap <loc> ${loc} leaks a disallowed prefix`,
     ).toBeUndefined();
+  }
+
+  // Layer 4 (session 230, Phase 33 #1): the header half of the crawl guard.
+  // The probe set RIDES the served disallow list parsed above — NOT a second
+  // literal — so a prefix robots.ts ships without a matching next.config.mjs
+  // headers() rule fails HERE on the wire, whatever the config file says.
+  // (Both sides single-source app/../lib/private-routes.mjs, so the missing
+  // -header shape is itself sabotage-caught only this way — which is the
+  // point: this layer proves it REACHES THE WIRE, not that two files agree.)
+  for (const probe of [
+    ...disallows,
+    // Sub-shapes prove the ':path*' suffix matching, not just the bare
+    // prefix — the session-225 detail route is the whole reason.
+    `/driver/${UNKNOWN_UUID}`,
+    '/dashboard/menu',
+    '/orders/my',
+    `/orders/${UNKNOWN_UUID}`,
+  ]) {
+    const probeResponse = await request.get(probe);
+    expect(
+      probeResponse.headers()['x-robots-tag'],
+      `served ${probe} must carry the noindex header`,
+    ).toBe('noindex, nofollow');
+  }
+  // Creep veto: the public crawl surface must NOT carry the header — a
+  // headers() source that accidentally shadows `/` or `/restaurants` would
+  // noindex the storefront itself.
+  for (const publicShape of ['/', '/map', `/restaurants/${UNKNOWN_UUID}`]) {
+    const probeResponse = await request.get(publicShape);
+    expect(
+      probeResponse.headers()['x-robots-tag'],
+      `${publicShape} must stay crawlable — no robots-header creep`,
+    ).toBeUndefined(); // headers() map yields undefined for absent keys
   }
 });
