@@ -4,6 +4,37 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-24 11:32 — Session 228 follow-up — CI wobble re-adopt: the docs-only push f9f171e->5f7530e went red on the web job with ZERO app diff — five genuinely-over rows on byte-identical content (`/driver/[orderId]` +5, `/driver` +1, `/dashboard/menu` +1, `/register` +1, `/checkout` +1; the other fifteen rows measured back INSIDE band per the run's notices) — re-adopted to the failing run's CI numbers per the session-179/225/226 protocol. (Docs only; table numbers moved, zero app diff.)
+
+**Built:**
+
+- `docs/PERFORMANCE.md` — five budget rows re-adopted to run 51499255683's
+  measured values (142437->142442, 143229->143230, 143972->143973,
+  139661->139662, 143203->143204); a dated session-228 follow-up paragraph
+  records the diagnosis and the pair-mapping (measured->route BY THE BUDGET
+  NUMBER, annotation order is arbitrary; the ERROR-level ~10-cap swallowed
+  the passing-row list but the five failure pairs cover the reds).
+
+**Verified:**
+
+- Diagnosis is ANONYMOUS-PROVEN: build step green; ONLY the
+  `First Load JS budget gate` step red; API / E2E (250 legs) / both drift
+  jobs green first-try on the same commit — nothing app-side changed
+  (single commit diff = 3 docs files), so the red is pure runner wobble on
+  the session-177 exact-CI adoptions, the documented class.
+- Re-adopt discipline: ONLY the five over rows move; fourteen passing rows
+  keep their existing numbers (the fifth green notice pair reviews
+  measured==budget at 141861 is exactly at band-top by construction and
+  passes).
+- `node ops/doc-integrity.mjs` issues=0; sanitizer codepoint scan on the
+  new diff lines: zero masks; `git diff --check` clean.
+
+**Left for next sessions:** unchanged from session-228 proper (Phase 32 #4
+then the phase-exhaust open). CI expectation: web job green on this
+re-adopt (five rows now AT the failing run's leg; a further +1..+2 wobble
+would cost one more documented cycle — band-top adoption never funds
+forward, session-120/141 doctrine).
+
 ## 2026-12-24 11:18 — Session 228 — Phase 32 #3 closed with a MEASURED NO-GO: the driver-detail items+money furniture EARNED its first-paint bytes — the disclosure split was implemented fully, A/B'd IN-PATH (+18 lazy-chunk uniform x 19 rows vs -185 on the detail row = net +157 table-wide; the extracted chunk costs 683 B gz against the ~203 B it vacates, so pickup-time expands pay +480 B plus a round trip), and reverted unshipped. (Docs only; `git diff apps/api apps/web` = 0 lines.)
 
 **Built:**

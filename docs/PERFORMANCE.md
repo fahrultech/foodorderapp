@@ -818,20 +818,20 @@ measures them (the session-177 doctrine).
 | `/dashboard` | 145654 |
 | `/dashboard/analytics` | 143493 |
 | `/dashboard/kitchen` | 144462 |
-| `/dashboard/menu` | 143972 |
+| `/dashboard/menu` | 143973 |
 | `/dashboard/reviews` | 141861 |
-| `/driver` | 143229 |
-| `/driver/[orderId]` | 142437 |
+| `/driver` | 143230 |
+| `/driver/[orderId]` | 142442 |
 | `/admin` | 142869 |
 | `/account` | 140512 |
 | `/addresses` | 140556 |
 | `/favorites` | 139787 |
 | `/login` | 138976 |
-| `/register` | 139661 |
+| `/register` | 139662 |
 | `/` | 136580 |
 | `/restaurants/[id]` | 139654 |
 | `/cart` | 140109 |
-| `/checkout` | 143203 |
+| `/checkout` | 143204 |
 | `/map` | 137938 |
 | `/orders/[id]` | 151039 |
 | `/orders/my` | 146662 |
@@ -857,6 +857,18 @@ reverted unshipped (zero app diff: no budget rows move, no chunk-absence
 probe needed since nothing lazy ships, no dynamic-guard inventory move).
 Numbers live here so any future split of this route starts from this
 measurement instead of a fresh build.
+
+Session-228 follow-up (same day, live CI): the docs-only push f9f171e->5f7530e
+went RED on the web job with ZERO app diff — five genuinely-over rows,
+byte-identical content: `/driver/[orderId]` measured 142442 (budget 142437,
++5), `/driver` 143230 (+1), `/dashboard/menu` 143973 (+1), `/register`
+139662 (+1), `/checkout` 143204 (+1); the run's notices re-confirmed the
+visible passing rows inside the band (margins +0..+5, session-179
+pair-mapping by budget number). The session-177 exact-CI adoptions simply
+had zero headroom against this run's leg — the documented +4..+10 wobble class.
+Re-adopted ONLY the five over rows to this failing run's measured numbers;
+passing rows keep their incidental headroom untouched. Expect this push's
+web job green first-try.
 
 Session-226 adoption (driver detail LIVE feed, Phase 32 #1): IN-PATH stash/pop
 A/B (CI-clean: .env.local aside, cold builds both arms; the OLD arm printed
