@@ -79,6 +79,7 @@ curl-proven this session; fold the header pin into the same SEO leg and
 mirror the pinned prefix list, single-source or drift-comment) then #2-#4.
 CI expectation: all five jobs green first-try — zero app diff; the E2E job
 simply runs 251 legs (session-227/228 precedent held twice locally).
+CONFIRMED (same day, live): run 51519765742 on 7e8fc82 — completed/success.
 
 ## 2026-12-24 11:32 — Session 228 follow-up — CI wobble re-adopt: the docs-only push f9f171e->5f7530e went red on the web job with ZERO app diff — five genuinely-over rows on byte-identical content (`/driver/[orderId]` +5, `/driver` +1, `/dashboard/menu` +1, `/register` +1, `/checkout` +1; the other fifteen rows measured back INSIDE band per the run's notices) — re-adopted to the failing run's CI numbers per the session-179/225/226 protocol. (Docs only; table numbers moved, zero app diff.)
 
