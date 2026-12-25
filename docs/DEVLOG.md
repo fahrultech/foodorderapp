@@ -4,6 +4,90 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-25 17:12 — Session 234 — Phase 34 #1 closed: the crawl-surface origin BAKE asymmetry is GONE — `app/robots.ts` flipped to `force-dynamic` (the sitemap's own precedent), the build output moved `○ /robots.txt` -> `ƒ /robots.txt`, and the live probe proves a runtime-only NEXT_PUBLIC_SITE_URL override now moves robots.txt AND sitemap.xml in lockstep (pre-flip it split-brained them). The seo.spec doc block moved in the same breath, the declaration gained a mechanical pin (RED control proven), and the budget N/A was MEASURED by an IN-PATH A/B over both builds — 20 rows byte-identical. (One app line + doc-block/pin edits; API diff 0.)
+
+**Built:**
+
+- `apps/web/app/robots.ts` — added `export const dynamic =
+  'force-dynamic'` with the reason comment. Session 233's three-arm probe
+  caught the hazard: as a STATIC metadata route the Host:/Sitemap: lines
+  baked the BUILD-time env while sitemap.xml derived per request, so a
+  runtime-only override served split-brained crawl surfaces. Post-flip
+  every absolute crawl URL — robots Host:/Sitemap:, sitemap locs, page
+  canonical/og:url — derives from siteUrl() at the SAME moment (request
+  time); the "set NEXT_PUBLIC_SITE_URL at BUILD time" deploy contract is
+  relaxed accordingly.
+- `e2e/tests/seo.spec.ts` — the origin leg's DOC BLOCK rewritten (the
+  item's explicit same-breath clause): the wire-truth bullets now record
+  the flip, the live re-probe, and the runtime garbage arm; the pre-flip
+  split-brain stays on record as history. The leg's ASSERTIONS are
+  untouched — the literal `toBe(SITE_ORIGIN)` pin stays green on CI either
+  way because the env key is set nowhere, exactly as session 233 left it;
+  inline comment (5) moved off the stale baked-vs-live framing.
+- `e2e/site-origin.test.mjs` — case 2 renamed + extended with the
+  mechanical pin the fix deserves: `export const dynamic =
+  'force-dynamic'` must stay in robots.ts (a removal fails exactly this
+  case); case 4's comment reframed — after the flip an override can no
+  longer fork baked-vs-live values, but it WOULD silently move the
+  suite's expected fallback origin, which is still the gate's job.
+
+**Verified:**
+
+- BUILD-OUTPUT FLIP (mechanical proof): the HEAD arm of the A/B build
+  prints `○ /robots.txt`; the flipped-tree build prints `ƒ /robots.txt`
+  — captured from the two real `next build` outputs, not asserted.
+- LIVE LOCKSTEP PROBE (the fix itself, session-233 recipe — runtime-only
+  override over the SAME clean build, scratch :3100):
+  `NEXT_PUBLIC_SITE_URL=https://probe.example.com` answered robots.txt
+  `Host: https://probe.example.com` + `Sitemap:
+  https://probe.example.com/sitemap.xml` AND every sitemap `<loc>` on the
+  override origin. Pre-flip this exact arm left robots on the fallback —
+  the asymmetry is dead on the wire.
+- RUNTIME GARBAGE ARM: `NEXT_PUBLIC_SITE_URL="not a url"` on the same
+  build — both surfaces answered the documented fallback origin, HTTP
+  200, no crash: the siteUrl() guards now provably run PER REQUEST.
+- MECHANICAL PIN RED CONTROL: deleting the export line made
+  site-origin.test.mjs fail EXACTLY case 2 with the declaration message
+  (3 pass / 1 fail); restore was byte-identical (diff vs backup) and
+  4/4 green under `env -i HOME PATH node --test` (the session-153
+  CI-shape clean-env repro).
+- Budget N/A MEASURED two ways. (1) The roadmap's grep premise was OFF:
+  `.next/app-build-manifest.json` DOES carry `/robots.txt/route` and
+  `/sitemap.xml/route` entries — each lists its OWN route chunk, and
+  neither route is a budget-table row, so no page first-load chain can
+  ride them. (2) The honest argument anyway, IN-PATH A/B: `git stash
+  push -u` -> full build -> `check-bundle-budget.mjs --print` -> pop ->
+  full build -> `--print` — all 20 rows BYTE-IDENTICAL across arms
+  (diff empty). No table change.
+- Targeted `tests/seo.spec.ts` 3/3 on the flipped clean boot (no env
+  override — :3000 serves the fallback origin BY CONSTRUCTION).
+- FULL e2e suite TWICE on fresh seeds: run 1 255 passed (8.5 m), run 2
+  255 passed (8.4 m) — the same 255 legs as session 233 (this increment
+  adds no legs by design; the doc-block + file-read pin ride existing
+  counts). Fixture-timing gate OK (20 prior runs merged). Servers: :3000
+  was the session's own clean `next build` + `next start` of the flipped
+  tree; the :4000 survivor was /proc-environ-attributed to the FULL
+  boot-env contract (RATE_LIMIT_{AUTH,ORDERS,PAYMENTS}_MAX=100,
+  HTTP_CACHE_TTL_SEC=0) and reused per session-233 practice.
+- API gates N/A by construction: `git diff apps/api` EMPTY (no entity,
+  migration, DTO, or route touched) — build/jest/live-smoke/drift
+  likewise; `node ops/dynamic-guard.mjs` unchanged: 11 declarations /
+  11 sites / 0 violations (a route-segment-config STRING export is not a
+  `next/dynamic` declaration — the ratchet never sees it).
+- Sanitizer scan: 47 diff-added lines codepoint-checked — zero U+2026
+  masks, zero asterisk-mask sequences, zero backslash-u escape literals;
+  `git diff --check` clean.
+
+**Left for next sessions:** Phase 34 #2 (sitemap `<lastmod>` — restaurant
+rows ship `updatedAt`; note the robots flip means #4's per-crawl cost
+measurement now also covers robots.txt, though that route fetches nothing
+— its dynamic render is env+constants only), #3 (keyboard walks for
+favorites / addresses / receipt). Watch THIS push's CI: same
+ops-selftests line (4 cases, one added assertion — env-clean repro done)
+and 255 e2e legs on a force-dynamic robots.
+
+---
+
 ## 2026-12-25 14:12 — Session 233 — Phase 33 closed: the crawl-surface ORIGIN is no longer unpinned — the DECISION lands on record (`Host: http://localhost:3000` is the supported siteUrl() fallback, not test-env leakage), one e2e leg pins the served shape plus the cross-surface origin agreement, a 4-case file-read selftest pins the fallback byte-equal across its four homes and the no-override boot construction, and the three-arm live probe caught a REAL bake asymmetry (robots.txt is build-static while sitemap.xml is request-dynamic) that ships as Phase 34 #1. (E2E + CI-selftest line + docs; `git diff apps/api apps/web` = 0 lines.)
 
 **Built:**

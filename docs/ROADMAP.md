@@ -2573,7 +2573,7 @@
 
 ## Phase 34 — Crawl-surface consistency, sitemap freshness, keyboard parity & crawl fetch cost (opened 2026-12-25, Phase 33 exhausted; from the Ops / Product / UX / Perf evergreen loops)
 
-- [ ] Ops: close the crawl-surface origin BAKE asymmetry the session-233
+- [x] Ops: close the crawl-surface origin BAKE asymmetry the session-233
   probes caught — `app/robots.ts` is a PRERENDERED static metadata route
   (`○ /robots.txt`; its `Host:`/`Sitemap:` lines bake the BUILD-time
   NEXT_PUBLIC_SITE_URL) while `sitemap.xml` is force-dynamic and page
@@ -2620,6 +2620,21 @@
   behavior with the flip (e2e or live smoke), and sweep the new knob into
   every registration site per the alert-rule-seven-sites precedent if it
   reaches config validation.
+  (2026-12-25, session 234; FLIPPED: `export const dynamic =
+  'force-dynamic'` rides robots.ts — HEAD built `○ /robots.txt`, the
+  flipped tree builds `ƒ /robots.txt` (both from this session's IN-PATH A/B
+  builds). Live probe on the clean flipped build (runtime-only override at
+  :3100, the session-233 recipe): robots.txt AND sitemap.xml moved to the
+  override origin together — the pre-flip split-brain arm is dead; a
+  runtime garbage value falls back on both surfaces, 200, no crash. The
+  seo.spec doc block moved in the same breath; the declaration is pinned
+  mechanically in e2e/site-origin.test.mjs (RED control: deleting the
+  export fails EXACTLY case 2). Budget N/A MEASURED, and the grep premise
+  corrected: metadata routes DO carry app-build-manifest entries (own
+  route chunks) — the honest argument is the A/B itself: 20 budget rows
+  byte-identical across both builds. Full e2e 255 green x2 fresh-seed +
+  timing gate; `node ops/dynamic-guard.mjs` unchanged 11/11/0; API diff 0
+  so build/jest/drift N/A by construction.)
 
 ## Completed
 
