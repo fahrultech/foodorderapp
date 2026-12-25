@@ -2608,7 +2608,7 @@
   payload pairing + static-entry decision pins, zero literals; full e2e
   255->256 green x2 fresh-seed + timing gate OK; bundle margins +45..+55
   unchanged; API diff 0.)
-- [ ] UX: keyboard-walk parity for the remaining customer surfaces —
+- [x] UX: keyboard-walk parity for the remaining customer surfaces —
   `focus-skip-a11y` walks dashboard, kitchen, driver inbox + detail,
   admin, skip link, mobile cart/checkout (sessions 120/232) but
   `/favorites`, `/addresses` and the RECEIPT page (OrderVerify island +
@@ -2618,6 +2618,22 @@
   e2e with zero app diff UNLESS a real focus bug surfaces — then it is a
   fix increment and NEW UI COPY must respect the session-159
   spec-pinned-label rule.
+  (2026-12-25, session 236; FOUR legs, 256->260, ZERO app diff — no
+  focus bug surfaced, every new stop wore the global ring on first
+  measurement. Page-scoped walker branches only (favorites-groups
+  heart/add/link, address-row `addr<r>:<b>`, rating-radio — inert on the
+  twelve older legs, which passed byte-identically). Favorites rides an
+  INTERCEPTED payload (seed-millisecond group order is otherwise
+  timing-dependent); addresses walk the live seeded book without ever
+  activating a mutation button; the island leg pins both proof rungs
+  (wrong email keeps the ladder, no focus drop; right email GETs to the
+  receipt, lazy route-card mount gated before walking); the rating
+  WIRE TRUTH pinned live: an UNCHECKED star group still contributes
+  exactly ONE stop — Chromium starts the group on the FIRST radio — and
+  the native-disabled `!draft` Submit widens the ladder by exactly one
+  stop once an arrow picks a star. Full e2e 260/260 green x2 fresh-seed
+  + timing gate OK; bundle margins +45..+55 unchanged (zero app bytes);
+  dynamic-guard 11/11/0.)
 - [ ] Perf: per-crawl cost of `sitemap.xml` — every request re-fetches the
   FULL restaurant list through the API (force-dynamic, no cache layer:
   crawlers and monitors hammer it), and the API-down catch() degrades to

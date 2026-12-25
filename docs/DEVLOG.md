@@ -4,6 +4,82 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-25 20:31 — Session 236 — Phase 34 #3 closed: keyboard-walk parity reached on ALL customer surfaces — `focus-skip-a11y` gains four full-cycle legs (`/favorites` grouped-heart ladder, `/addresses` book ladder, the receipt OrderVerify island incl. both proof rungs, and the unrated rating card), 256->260 tests. Zero app diff: the walker gained only PAGE-SCOPED naming branches, every new stop passed the exact-ring contract on first live measurement (no focus bug surfaced), and all four legs are read-only by construction — intercepted favorites payload, tabbed-never-clicked address buttons, GET-only receipt unlock, intercepted empty `/reviews/my` for the form state with arrows picking and Submit never pressed.)
+
+**Built:**
+
+- `e2e/tests/focus-skip-a11y.spec.ts` (+393 lines, the session's ONLY diff):
+  - `tabStopsCycle` evaluator gains three page-scoped name branches placed
+    before the generic testid/tag ones: inside `[data-testid=
+    favorites-groups]` a BUTTON with aria-pressed is `fav-heart`, any other
+    BUTTON `fav-add`, an A `fav-link`; inside `[data-testid^=address-row-]`
+    row buttons become `addr<rowIdx>:<btnIdx>`; star radios
+    (`input[name=review-rating]`) become `rating-radio`. Every branch is
+    inert on the twelve older legs (the selectors exist ONLY on the new
+    pages — checkout's radios ride `checkout-address-` testids).
+  - Favorites leg: rides an INTERCEPTED `/users/me/favorites` payload (the
+    favorites-groups doctrine — three seeded hearts land in one seed
+    millisecond so the createdAt DESC group order is otherwise
+    timing-dependent): pins first-encounter section order and the exact
+    `fav-link / (fav-heart, fav-add)xN` ladder with the last Add as the
+    document's final stop, then rings all six control rungs.
+  - Addresses leg: rides the LIVE seeded book (sort isDefault DESC,
+    createdAt ASC — deterministic) and pins the exactly-one-default rung
+    shape structurally (2 buttons Home, 3 Office) before the walk:
+    `button (Add) -> addr0:0 addr0:1 -> addr1:0 addr1:1 addr1:2` with the
+    last Delete closing the document; six rings; asserts the Add-form save
+    testid NEVER rendered (a tab pass cannot open it).
+  - Receipt island leg (guest, FO-SEED9): pins the island tail
+    `input#order-verify-email, button, a` plus three rings; wrong-proof
+    keeps the SAME tail mid-failure (no native-disabled focus drop — the
+    session-184 conversion pays off) and the URL byte-unchanged; the
+    correct stored proof reloads the live receipt (GET-only) and the guest
+    tail is walked: map region, rating sign-in prompt, Order more,
+    `testid:order-again-FO-SEED9` as the document's last stop.
+  - Rating-card leg (signed-in, FO-SEED10, intercepted empty
+    `/reviews/my` — every seeded completed order already carries a
+    review): LIVE-MEASURED wire truth pinned — with NO radio checked the
+    star group still contributes EXACTLY ONE stop and Chromium starts the
+    sequential entry on the FIRST radio (the session-180 checked-radio
+    rule's other half); arrows move focus+selection and WRAP at the edge
+    (1 -> 2 -> 1 -> 5 -> 1); the native-disabled `!draft` Submit (session
+    192 validity rung) contributes zero stops until a star is picked,
+    which widens the ladder by exactly one stop between the textarea and
+    orderMore; rings on radio, textarea, rate-submit, order-again.
+
+**Verified:**
+
+- FULL e2e TWICE on fresh seeds: run 1 260/260 (9.4 m, one harness bug
+  caught and fixed on the spot: the island leg's receipt walk raced the
+  LAZY route-card mount — added the explicit `.leaflet-container`
+  toHaveCount(1) + dropoff-pin 0 gate, same doctrine as session 232's
+  driver-detail wait), run 2 260/260 (9.4 m) after a clean re-seed with
+  both survivor servers killed first.
+- Targeted `tests/focus-skip-a11y.spec.ts` 17/17 on the fresh build
+  (12 older legs byte-identical through the new walker branches — the
+  page-scoped gating proved inert as claimed).
+- Fixture-timing gate OK on both full runs (41 labels, 20 prior runs
+  merged; no --reporter override so results.json stayed canonical).
+- Bundle gate on the same build: all 20 budgeted routes within budget,
+  margins +45..+55 B — UNCHANGED from sessions 234/235 (e2e-only diff
+  emits zero page-chain bytes; measured, not assumed).
+- API + app gates N/A by construction: `git diff apps/web apps/api`
+  EMPTY (diff stat: the one spec file). `node ops/dynamic-guard.mjs`
+  unchanged 11/11/0. Drift pipeline N/A (no entity/migration touched).
+- No focus bug surfaced — every new stop already wears the global ring
+  exactly, so the increment stayed pure e2e; no app copy was added (the
+  session-159 spec-pinned-label rule never armed).
+- Sanitizer scan: 393 diff-added lines codepoint-checked — zero U+2026
+  masks, zero asterisk-mask sequences, zero backslash-u literals;
+  `git diff --check` clean.
+
+**Left for next session:** nothing owed here — Phase 34 #4 (per-crawl
+cost of `sitemap.xml`: measure with the session-79 query-logger rig at
+seed scale AND an inflated corpus, then decide the `SITEMAP_TTL_SEC`
+snapshot vs a PERFORMANCE.md record; pin the API-down branch either way)
+is the open queue head.
+
+
 ## 2026-12-25 18:41 — Session 235 — Phase 34 #2 closed: `sitemap.xml` now ships `<lastmod>` on EVERY restaurant entry — the row's own `updatedAt`, byte-identical on the wire (Next's serializer passes strings through verbatim) — while the two static entries deliberately carry NONE (no honest row timestamp exists behind them; a fabricated constant or a max-of-rows proxy would over-claim). The new seo leg pairs each served `<lastmod>` against the LIVE API payload — never a literal — with an ISO-shape pin, a vacuity veto, and the decision pins. (Two app files: one interface field + one entry line; API diff 0.)
 
 **Built:**
