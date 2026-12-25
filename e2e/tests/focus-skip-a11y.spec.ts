@@ -50,6 +50,19 @@ import { API, bearer, loginToken, signInUi, WEB } from '../helpers/fixtures';
  * CircleMarker paths are NOT stops (no tabindex on interactive SVG paths
  * in Leaflet 1.9). Read-only fixture (seeded FO-SEED3, viewed never
  * mutated), so the seed-absolute specs sorting later stay honest.
+ *
+ * Session 236 (Phase 34 #3) closes the keyboard-parity gap on the three
+ * remaining customer surfaces: /favorites, /addresses, and the RECEIPT
+ * page (OrderVerify island + rating card). Pure e2e, zero app diff — the
+ * walker gained only PAGE-SCOPED naming branches (favorites-groups
+ * heart/add/link, address-row buttons, review-rating radios), inert on
+ * every older leg. All four legs stay read-only by construction: the
+ * favorites walk rides an intercepted payload (group order is seed-timing
+ * dependent — the favorites-groups doctrine), the address walk tabs
+ * without ever activating a mutation button, and the receipt legs unlock
+ * with GETs only; the rating card's form state rides an intercepted
+ * empty /reviews/my (every seeded completed order is already reviewed),
+ * a star is picked with ARROW KEYS, and Submit is never pressed.
  */
 
 const RING_LIGHT = {
@@ -97,6 +110,21 @@ async function tabStopsCycle(page: Page, cap = 120): Promise<string[]> {
       if (el.classList?.contains('leaflet-control-zoom-in')) return 'zoom-in';
       if (el.classList?.contains('leaflet-control-zoom-out')) return 'zoom-out';
       if (el.closest?.('.leaflet-control-attribution')) return 'attribution-link';
+      // Session-236 page-SCOPED naming (inert on every older leg): the
+      // favorites ladder names its three control kinds inside the groups
+      // container, the address book names row buttons by (row index,
+      // button index), and the rating star group gets its own stop name.
+      if (el.closest?.('[data-testid="favorites-groups"]')) {
+        if (el.tagName === 'BUTTON' && el.hasAttribute('aria-pressed')) return 'fav-heart';
+        if (el.tagName === 'BUTTON') return 'fav-add';
+        if (el.tagName === 'A') return 'fav-link';
+      }
+      const addrRow = el.closest?.('[data-testid^="address-row-"]');
+      if (addrRow && el.tagName === 'BUTTON') {
+        const rows = addrRow.parentElement ? [...addrRow.parentElement.children] : [];
+        return `addr${rows.indexOf(addrRow)}:${[...addrRow.querySelectorAll('button')].indexOf(el)}`;
+      }
+      if (el.matches?.('input[name="review-rating"]')) return 'rating-radio';
       const testid = el.getAttribute('data-testid');
       if (testid) return `testid:${testid}`;
       const tag = el.tagName.toLowerCase();
@@ -651,4 +679,369 @@ test('driver order detail: one full tab cycle walks the job card CTAs and the ma
   // seeded status untouched for the specs that sort later.
   expect(page.url()).toContain(`/driver/${job.id}`);
   await expect(page.getByTestId('driver-detail-status')).toHaveText('Ready for pickup');
+});
+
+/**
+ * Session 236 (Phase 34 #3) — /favorites full-cycle keyboard parity.
+ *
+ * The walk rides an INTERCEPTED favorites payload (the favorites-groups
+ * doctrine, session 155): three seeded hearts land in one seed millisecond,
+ * so the API's createdAt DESC ordering — and with it the section order and
+ * row order — is seed-timing dependent. The intercept makes the ladder
+ * deterministic WITHOUT touching the DB: zero POST/DELETE ever fires (the
+ * heart is only tabbed, never clicked), so the seeded hearts ride on for
+ * every spec that reads them.
+ *
+ * Pinned shape: per group exactly ONE `fav-link` (the section header) then
+ * per row the DOM pair `fav-heart` (FavoriteButton, the aria-pressed rung)
+ * followed by `fav-add` (the option-less AddToCart twin toMenuItem builds)
+ * — first-encounter group order, rows newest-first. Every stop wears the
+ * global ring.
+ */
+const FAV_WARUNG = '4a4a4a4a-4a4a-4a4a-8a4a-4a4a4a4a4a4a';
+const FAV_SEOUL = '5b5b5b5b-5b5b-5b5b-8b5b-5b5b5b5b5b5b';
+
+function favRow(id: string, name: string, rid: string, rname: string, slug: string, at: string) {
+  return {
+    menuItemId: id,
+    name,
+    description: `Synthetic ${name} row (session 236 keyboard-parity walk).`,
+    priceCents: 1500,
+    category: 'Mains',
+    imageUrl: null,
+    isAvailable: true,
+    prepMinutes: 10,
+    restaurantId: rid,
+    stock: 3,
+    restaurantName: rname,
+    restaurantSlug: slug,
+    restaurantIsOpen: true,
+    favoritedAt: at,
+  };
+}
+
+test('favorites (signed-in EN): the grouped heart ladder walks the full cycle in first-encounter order, every stop ringed', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // Registered BEFORE sign-in: the app-wide FavoritesProvider fetches the
+  // moment the session flips to signedIn, which happens on /login.
+  const items = [
+    favRow('6c6c6c6c-6c6c-4c6c-8c6c-6c6c6c6c6c01', 'Rendang Keyboard Twin', FAV_WARUNG, 'Warung Nusantara', 'warung-nusantara', '2026-12-01T10:00:00.000Z'),
+    favRow('6c6c6c6c-6c6c-4c6c-8c6c-6c6c6c6c6c02', 'Nasi Goreng Keyboard Twin', FAV_WARUNG, 'Warung Nusantara', 'warung-nusantara', '2026-11-30T10:00:00.000Z'),
+    favRow('6c6c6c6c-6c6c-4c6c-8c6c-6c6c6c6c6c03', 'Tteokbokki Keyboard Twin', FAV_SEOUL, 'Seoul Street', 'seoul-street', '2026-11-29T10:00:00.000Z'),
+  ];
+  await page.route('**/api/users/me/favorites', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items, total: items.length }),
+    }),
+  );
+  await signInUi(page, 'demo@foodorder.app', { goto: '/login' });
+  await page.goto('/favorites');
+  await expect(page.getByTestId('favorites-groups')).toBeVisible();
+
+  const stops = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(stops[0], `cycle starts at the skip link: ${stops.join(' > ')}`).toBe('skip-link');
+  // The ladder the page ships: Warung (newest two hearts) then Seoul.
+  const ladder = stops.filter((s) => s.startsWith('fav-'));
+  expect(ladder, `group ladder in DOM order: ${stops.join(' > ')}`).toEqual([
+    'fav-link',
+    'fav-heart',
+    'fav-add',
+    'fav-heart',
+    'fav-add',
+    'fav-link',
+    'fav-heart',
+    'fav-add',
+  ]);
+  // Nothing follows the groups before the document wraps: the last real
+  // stop IS the final Add button (footer ships no focusables).
+  expect(stops.at(-1)).toBe('fav-add');
+
+  // ---- Rings, earned by real Tab presses (never .focus()).
+  const group = (n: number) =>
+    `main [data-testid="favorites-groups"] > section:nth-of-type(${n})`;
+  await expectRing(page, `${group(1)} h2 a`, RING_LIGHT);
+  await expectRing(page, `${group(1)} > ul > li:nth-of-type(1) button[aria-pressed]`, RING_LIGHT);
+  await expectRing(
+    page,
+    `${group(1)} > ul > li:nth-of-type(1) button:not([aria-pressed])`,
+    RING_LIGHT,
+  );
+  await expectRing(page, `${group(2)} h2 a`, RING_LIGHT);
+  await expectRing(page, `${group(2)} > ul > li button[aria-pressed]`, RING_LIGHT);
+  await expectRing(page, `${group(2)} > ul > li button:not([aria-pressed])`, RING_LIGHT);
+
+  // Read-only proof: the walk clicked NOTHING — we are still on /favorites
+  // (no heart toggled away, no cart line added).
+  expect(page.url()).toContain('/favorites');
+});
+
+/**
+ * Session 236 (Phase 34 #3) — /addresses full-cycle keyboard parity.
+ *
+ * The seeded two-row book (Home default + Office) is fully deterministic
+ * (API sort isDefault DESC, createdAt ASC), so this leg rides the LIVE
+ * seed — and the walk never ACTIVATES anything: a tab pass cannot delete,
+ * re-default or open the edit form, so the book rides on untouched for the
+ * checkout picker legs and every spec that pins the two-address fixture.
+ *
+ * Pinned shape: the header `Add address` button opens the main run
+ * (generic `button` — no testid on it, named by position), then per row
+ * the button column in DOM order: Home = Edit, Delete (the default row
+ * ships NO Make-default rung — the exactly-one-default shape is part of
+ * the pinned count), Office = Edit, Make default, Delete. The last row
+ * button is the document's LAST stop (footer ships no focusables).
+ */
+test('addresses (signed-in EN): the book ladder Add -> Home -> Office owns the document tail, every stop ringed', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signInUi(page, 'demo@foodorder.app', { goto: '/login' });
+  await page.goto('/addresses');
+  const rows = page.locator('main ul > li[data-testid^="address-row-"]');
+  await expect(rows).toHaveCount(2);
+  // The structural pre-check the stop count rides on: 2 buttons on the
+  // default row, 3 on the non-default one.
+  await expect(rows.nth(0).locator('button')).toHaveCount(2);
+  await expect(rows.nth(1).locator('button')).toHaveCount(3);
+
+  const stops = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(stops[0], `cycle starts at the skip link: ${stops.join(' > ')}`).toBe('skip-link');
+  const i = stops.findIndex((s) => s.startsWith('addr'));
+  expect(i, `row buttons present: ${stops.join(' > ')}`).toBeGreaterThan(0);
+  expect(
+    stops.slice(i - 1),
+    `Add opens the run, rows follow in book order: ${stops.join(' > ')}`,
+  ).toEqual(['button', 'addr0:0', 'addr0:1', 'addr1:0', 'addr1:1', 'addr1:2']);
+  expect(stops.at(-1), 'the last Delete closes the document').toBe('addr1:2');
+
+  // ---- Rings along the same ladder.
+  await expectRing(page, 'main section > div:first-child > button', RING_LIGHT);
+  await expectRing(page, 'main ul > li:nth-of-type(1) div:last-child button:nth-of-type(1)', RING_LIGHT);
+  await expectRing(page, 'main ul > li:nth-of-type(1) div:last-child button:nth-of-type(2)', RING_LIGHT);
+  await expectRing(page, 'main ul > li:nth-of-type(2) div:last-child button:nth-of-type(1)', RING_LIGHT);
+  await expectRing(page, 'main ul > li:nth-of-type(2) div:last-child button:nth-of-type(2)', RING_LIGHT);
+  await expectRing(page, 'main ul > li:nth-of-type(2) div:last-child button:nth-of-type(3)', RING_LIGHT);
+
+  // Read-only proof: still the read view, both rows intact.
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByTestId('address-form-save')).toHaveCount(0);
+});
+
+/**
+ * Session 236 (Phase 34 #3) — the RECEIPT unlock: OrderVerify island walk.
+ *
+ * A guest staring at the bare `/orders/<uuid>` 404-card gets the two
+ * session-76 keys in ONE input ladder: `input#order-verify-email` + the
+ * Unlock submit + the back-to-restaurants link. This leg pins that whole
+ * cycle, then walks BOTH proof rungs:
+ *  - a WRONG email answers the no-existence oracle (the inline failure
+ *    adds NO stop — the ladder shape is byte-identical mid-failure, and a
+ *    keyboard user keeps focus on the button: the session-184 aria-disabled
+ *    conversion pays off here, no native disabled drop);
+ *  - the CORRECT seeded proof reloads the live receipt (a pure GET — zero
+ *    writes), and the guest receipt tail is walked too: the Leaflet route
+ *    card closes the top, then the rating sign-in prompt, Order more, and
+ *    the Order-again button as the document's LAST stop.
+ * Fixture: FO-SEED9 (demo-owned, completed, Warung on-map, no drop-off
+ * coords snapshot -> single-pin render).
+ */
+test('receipt unlock (guest): the OrderVerify island owns the card tail; wrong proof keeps it, right proof walks the receipt', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const demoToken = await loginToken(request, 'demo@foodorder.app');
+  const mine = await (
+    await request.get(`${API}/orders/my?limit=50`, { headers: bearer(demoToken) })
+  ).json();
+  const order = mine.items.find((o: { code: string }) => o.code === 'FO-SEED9');
+  expect(order, 'seed fixture: FO-SEED9 rides the demo history').toBeTruthy();
+
+  // Guest context (fresh fixtures): the bare uuid alone 404s -> island.
+  await page.goto(`/orders/${order.id}`);
+  await expect(page.getByTestId('order-verify-failed')).toHaveCount(0);
+  await expect(page.locator('#order-verify-email')).toBeVisible();
+
+  const islandTail = ['input#order-verify-email', 'button', 'a'];
+  const stops = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(stops[0], `cycle starts at the skip link: ${stops.join(' > ')}`).toBe('skip-link');
+  const i = stops.indexOf('input#order-verify-email');
+  expect(i, `island input in the tab order: ${stops.join(' > ')}`).toBeGreaterThan(0);
+  expect(stops.slice(i), `input -> Unlock -> back link -> wrap: ${stops.join(' > ')}`).toEqual(
+    islandTail,
+  );
+
+  // Rings on all three stops.
+  await expectRing(page, '#order-verify-email', RING_LIGHT);
+  await expectRing(page, 'main form button[type="submit"]', RING_LIGHT);
+  await expectRing(page, 'main a[href="/"]', RING_LIGHT);
+
+  // ---- Wrong proof: the honest nothing-unlocked alert adds NO stop and
+  // the ladder shape is UNCHANGED mid-failure (focus never dropped — the
+  // button rides aria-disabled while busy, session 184).
+  await pressUntilFocused(page, '#order-verify-email');
+  await page.keyboard.type('wrong@example.com');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('order-verify-failed')).toBeVisible();
+  expect(page.url()).toBe(`${WEB}/orders/${order.id}`);
+  const stops2 = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(stops2.slice(stops2.indexOf('input#order-verify-email'))).toEqual(islandTail);
+
+  // ---- Correct proof (the stored seed email): router.replace reloads the
+  // SSR receipt. GET-only — the island reads, it never writes.
+  await pressUntilFocused(page, '#order-verify-email');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('demo@foodorder.app');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('payment-panel')).toBeVisible({ timeout: 15_000 });
+  expect(page.url()).toContain(`?email=demo%40foodorder.app`);
+  // The lazy route card must be FULLY mounted before the walk: its
+  // container + controls are tab stops (session-231 truth). Warung is
+  // on-map; FO-SEED9 has no drop-off coords snapshot -> single pin.
+  const map = page.getByTestId('route-map');
+  await expect(map.locator('.leaflet-container')).toHaveCount(1);
+  await expect(page.getByTestId('route-map-dropoff-pin')).toHaveCount(0);
+
+  // The guest receipt tail: the map region closes the progress card, the
+  // rating prompt (guest -> sign-in link), Order more, then Order-again.
+  const stops3 = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  const j = stops3.indexOf('leaflet-container');
+  expect(j, `route card mounted before the walk: ${stops3.join(' > ')}`).toBeGreaterThan(0);
+  expect(
+    stops3.slice(j),
+    `map region -> prompt -> orderMore -> order-again closes the doc: ${stops3.join(' > ')}`,
+  ).toEqual([
+    'leaflet-container',
+    'zoom-in',
+    'zoom-out',
+    'attribution-link',
+    'attribution-link',
+    'a',
+    'a',
+    'testid:order-again-FO-SEED9',
+  ]);
+});
+
+/**
+ * Session 236 (Phase 34 #3) — the rating card keyboard ladder on the
+ * receipt (session-81 star-radios rung, never walked until now).
+ *
+ * Every seeded completed order ALREADY carries a review, so the unrated
+ * FORM state rides on an intercepted empty /reviews/my — the portal-states
+ * doctrine (200-fulfill the envelope): the card's own client fetch answers
+ * the honest "not reviewed yet" shape without writing a row. (The stub is
+ * page-local; no other spec sees it.)
+ *
+ * Pinned ladder, live-measured: with NO radio checked the star group still
+ * contributes EXACTLY ONE stop — Chromium puts the sequential-navigation
+ * entry on the FIRST radio (the session-180 checked-radio rule's other
+ * half) — then the comment textarea, and the native-disabled
+ * (`!draft` validity rung, session 192) Submit contributes NO stop yet.
+ * Arrow keys move focus + selection AND wrap at the group edge; a picked
+ * star flips Submit enabled, which WIDENS the ladder by exactly one stop
+ * between the textarea and the orderMore link. Submit is never pressed:
+ * no POST /reviews, the rating corpus rides on untouched.
+ */
+test('receipt rating card (signed-in, unrated): one radio-group stop, arrows pick, Submit widens the ladder — every rung ringed', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const demoToken = await loginToken(request, 'demo@foodorder.app');
+  const mine = await (
+    await request.get(`${API}/orders/my?limit=50`, { headers: bearer(demoToken) })
+  ).json();
+  const order = mine.items.find((o: { code: string }) => o.code === 'FO-SEED10');
+  expect(order, 'seed fixture: FO-SEED10 (completed, Seoul Street on-map)').toBeTruthy();
+
+  await page.route('**/api/reviews/my', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [], total: 0 }),
+    }),
+  );
+  await signInUi(page, 'demo@foodorder.app', { goto: '/login' });
+  await page.goto(`/orders/${order.id}?email=demo%40foodorder.app`);
+  await expect(page.getByTestId('payment-panel')).toBeVisible();
+  const card = page.getByTestId('route-map');
+  await expect(card.locator('.leaflet-container')).toHaveCount(1);
+  // No drop-off coords on the seeded row -> the second pin stays absent.
+  await expect(page.getByTestId('route-map-dropoff-pin')).toHaveCount(0);
+  await expect(page.locator('input[name="review-rating"]')).toHaveCount(5);
+  await expect(page.locator('#review-comment')).toBeVisible();
+
+  // ---- Walk A: unrated shape — group=1 stop, disabled Submit=0 stops.
+  const stopsA = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(
+    stopsA.filter((s) => s === 'rating-radio'),
+    `star group contributes ONE stop: ${stopsA.join(' > ')}`,
+  ).toHaveLength(1);
+  expect(
+    stopsA.filter((s) => s === 'testid:rate-submit'),
+    `native-disabled Submit drops out of the tab order: ${stopsA.join(' > ')}`,
+  ).toHaveLength(0);
+  const k = stopsA.indexOf('leaflet-container');
+  expect(k, `route card closes before the form: ${stopsA.join(' > ')}`).toBeGreaterThan(0);
+  expect(
+    stopsA.slice(k),
+    `map region -> star group -> textarea -> orderMore -> order-again: ${stopsA.join(' > ')}`,
+  ).toEqual([
+    'leaflet-container',
+    'zoom-in',
+    'zoom-out',
+    'attribution-link',
+    'attribution-link',
+    'rating-radio',
+    'textarea#review-comment',
+    'a',
+    'testid:order-again-FO-SEED10',
+  ]);
+
+  // ---- Arrow rung: no radio is checked, so Tab lands on the FIRST one;
+  // Arrows move focus + selection together and WRAP at the group edge.
+  await pressUntilFocused(page, 'main input[name="review-rating"]');
+  const activeStar = () =>
+    page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value ?? null);
+  expect(await activeStar(), 'unchecked group starts on the first radio').toBe('1');
+  expect(await ringOfFocused(page), 'the star radio wears the ring').toEqual(RING_LIGHT);
+  await page.keyboard.press('ArrowDown'); // 1 -> 2
+  expect(await activeStar()).toBe('2');
+  expect(await ringOfFocused(page), 'the moved radio wears the ring too').toEqual(RING_LIGHT);
+  await page.keyboard.press('ArrowUp'); // 2 -> 1
+  expect(await activeStar()).toBe('1');
+  await page.keyboard.press('ArrowUp'); // 1 -> 5 (Chromium wraps)
+  expect(await activeStar()).toBe('5');
+  // The checked radio now shows server-side too (the glyph fill ladder):
+  // draft state is pure local UI — NO POST has happened yet.
+  await page.keyboard.press('ArrowDown'); // 5 -> 1 (wrapped)
+  expect(await activeStar()).toBe('1');
+
+  // ---- Walk B: one star picked => Submit is enabled and the ONLY
+  // addition to the ladder, right between the textarea and orderMore.
+  const stopsB = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  const m = stopsB.indexOf('textarea#review-comment');
+  expect(
+    stopsB.slice(m),
+    `enabled Submit inserted exactly one stop: ${stopsB.join(' > ')}`,
+  ).toEqual([
+    'textarea#review-comment',
+    'testid:rate-submit',
+    'a',
+    'testid:order-again-FO-SEED10',
+  ]);
+
+  // Rings on the rungs the star picker exposes.
+  await expectRing(page, '#review-comment', RING_LIGHT);
+  await expectRing(page, 'main [data-testid="rate-submit"]', RING_LIGHT);
+  await expectRing(page, 'main [data-testid="order-again-FO-SEED10"]', RING_LIGHT);
+
+  // Read-only proof: Submit was never pressed, no review was posted, and
+  // the page is still the same receipt.
+  expect(page.url()).toContain(`/orders/${order.id}`);
+  await expect(page.getByTestId('payment-panel')).toBeVisible();
 });
