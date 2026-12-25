@@ -2537,7 +2537,7 @@
   shared-regroup leg adopted. New zz-driver-detail legs: one-pin fixture
   render, saved-address two-pin + CTA hrefs, off-map silence, and the
   chunk-block absorb leg riding the choke-point boundary.)
-- [ ] UX: the detail surface has never been keyboard-walked —
+- [x] UX: the detail surface has never been keyboard-walked —
   focus-skip-a11y pins the driver INBOX ring only, and the detail page's
   actual focusables (back link, status, maps CTAs) shifted across sessions
   225–226. Add one signed-in driver tab-cycle leg to the existing spec
@@ -2545,6 +2545,13 @@
   phantom body stop), asserting the detail card's CTAs are reachable in DOM
   order with the :focus-visible ring contract. Pure e2e; zero app diff
   unless a real focus bug surfaces (then it's a fix increment).
+  (2026-12-25, session 232; the session-231 route card IS tab focus —
+  the walk pins back -> pickup-maps -> call -> leaflet-container -> zoom-in ->
+  zoom-out -> attribution x2 as the document TAIL (paths are not stops in
+  Leaflet 1.9), every stop ringed, with the container's honest 1px-offset
+  deviation documented (leaflet.css visual-tweaks tie-and-win over the
+  global rule); read-only FO-SEED3 fixture; e2e 253->254 green x2 fresh-
+  seed + timing gate OK; app diff 0.)
 - [ ] Test: `robots.txt`/`sitemap.xml` are UNPINNED for the
   `Host:`/`Sitemap:` lines' host derivation — the session-229 leg pins
   Disallow shapes, and the old leg pins `Sitemap: <SITE_ORIGIN>/sitemap.xml`

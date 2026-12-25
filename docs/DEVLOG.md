@@ -4,6 +4,75 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-25 10:47 — Session 232 — Phase 33 #3 closed: the driver DETAIL surface got its first keyboard walk — one full tab cycle pins the job-card CTAs in DOM order, and the session-231 truth lands as contract: the route card is REAL tab focus (Leaflet container + zoom control + both attribution anchors ride inside it and CLOSE the document tab order) with every stop ringed, including the honest measured deviation (the container wears the global ring at Leaflet's own 1px offset). Pure e2e: zero app diff.
+
+**Built:**
+
+- `e2e/tests/focus-skip-a11y.spec.ts` — new leg `driver order detail:
+  one full tab cycle walks the job card CTAs and the map region in DOM
+  order, every stop ringed`. READ-ONLY fixture by design: the seeded
+  FO-SEED3 job is located via `GET /driver/orders` with the driver token
+  and only VIEWED — the detail surface is a pure refetch read (session
+  226), so the leg creates no orders, flips no status, registers no user
+  and pays nothing; zz-driver-portal still consumes FO-SEED3's preparing
+  state untouched after this spec sorts (run 2 proves it green).
+- Shared walker extended: `tabStopsCycle` names the Leaflet machinery
+  (`leaflet-container` / `zoom-in` / `zoom-out` / `attribution-link`)
+  BEFORE the generic testid/tag branches. Additive by construction —
+  pages without Leaflet can never emit those names, and the twelve
+  pre-existing legs passed byte-identically in the same file run.
+- Pinning MEASURED shapes, not guesses (a probe run captured the real
+  list first): the tail slice from `driver-detail-back` is exactly
+  back -> pickup-maps -> call -> leaflet-container -> zoom-in -> zoom-out
+  -> attribution-link -> attribution-link, and it IS the document tail —
+  the footer ships no focusables on this surface, so the map region
+  closes the whole cycle. CircleMarker paths are NOT stops (Leaflet 1.9
+  gives interactive SVG paths no tabindex — the source-side reason behind
+  session-102's "Enter on a path does not open popups"). The absent
+  drop-off CTA (FO-SEED3 ships no coordinate snapshot, session-160 rule)
+  contributes no stop, pinned by the count-0 pre-check.
+- Ring contract per stop kind, all earned by real Tab presses: the three
+  product CTAs, the zoom anchor and the attribution anchors read the
+  exact global ring (2px solid rgb(234,88,12), offset 2). The Leaflet
+  container reads the same ring at offset 1 — its own lazy-chunk CSS
+  carries `.leaflet-container { outline-offset: 1px }` (the "visual
+  tweaks" block); the global `:focus-visible` rule and it tie at
+  (0,1,0) and the chunk's later position in the cascade wins that one
+  property. The ring itself is intact, so this is a documented
+  third-party deviation, not a focus bug — the spec pins the honest
+  computed value so a future regression (ring GONE) still fails loud.
+- Status pill re-read after the walk (`Ready for pickup`) + URL check:
+  the keyboard-only visit mutates nothing observable.
+
+**Verified:**
+
+- Targeted file 13/13 green (the new leg + all twelve existing walk legs
+  unchanged — proving the walker extension inert on non-map pages).
+- FULL e2e suite TWICE on fresh seeds: run 1 254 passed (8.5 m), run 2
+  254 passed (8.4 m) — 253 prior + EXACTLY the one new leg, both runs.
+  fixture-timing gate OK (max work leg 122 ms; 20 prior runs merged).
+  The :4000 survivor before run 2 was /proc-environ-attributed to the
+  config boot-env contract (session-231 practice).
+- apps/web and apps/api source diff ZERO — the budget table is N/A by
+  construction, and measured, not assumed: the bundle gate runs clean on
+  the untouched build (all 20 rows within budget, margins +49..+55 B),
+  `node ops/dynamic-guard.mjs` 11 declarations / 11 sites / 0 violations.
+  API jest/build, live smoke and the CI drift gate: N/A (no entity,
+  migration, DTO or route touched — the diff is e2e + docs only, the
+  session-231 precedent).
+- Sanitizer scan: 109 added lines codepoint-checked — zero U+2026, zero
+  asterisk-mask sequences, zero backslash-u escape literals;
+  `git diff --check` clean.
+
+**Left for next sessions:** Phase 33 #4 (the robots `Host:`/`Sitemap:`
+origin decision — the last open item of the phase). Watch THIS push's CI
+e2e job: the new leg adds one driver login + one `GET /driver/orders`
+read to the serial minute it sorts in — limiter windows are raised
+100/min there, but a moving failure membership around it would read as
+the session-166 sliding-window noise class first, not a regression.
+
+---
+
 ## 2026-12-24 18:58 — Session 231 — Phase 33 #2 closed: the driver detail now carries the receipt body's in-app route map — `OrderRouteMapView` mounted behind the same real-coordinate gate (a restaurant without a pin renders NO card), the external Google Maps links demoted to what they always were (CTAs out to real navigation), and the whole Leaflet machinery rides the PRE-EXISTING lazy split + choke-point boundary so the page's First Load grows 860 B with eighteen budget rows byte-identical.
 
 **Built:**
