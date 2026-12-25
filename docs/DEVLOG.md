@@ -4,6 +4,71 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-25 18:41 — Session 235 — Phase 34 #2 closed: `sitemap.xml` now ships `<lastmod>` on EVERY restaurant entry — the row's own `updatedAt`, byte-identical on the wire (Next's serializer passes strings through verbatim) — while the two static entries deliberately carry NONE (no honest row timestamp exists behind them; a fabricated constant or a max-of-rows proxy would over-claim). The new seo leg pairs each served `<lastmod>` against the LIVE API payload — never a literal — with an ISO-shape pin, a vacuity veto, and the decision pins. (Two app files: one interface field + one entry line; API diff 0.)
+
+**Built:**
+
+- `apps/web/app/sitemap.ts` — restaurant entries gain
+  `lastModified: restaurant.updatedAt`; a doc comment records the DECISION
+  for `/` and `/map` (no stamp — their content moves with deploys, not row
+  writes; none beats wrong). Sitemaps.org/crawler practice weighs lastmod
+  above the changefreq hints the feed already shipped.
+- `apps/web/lib/api.ts` — the `Restaurant` interface gains the required
+  `updatedAt: string` field. Type-only (erased at compile — zero runtime
+  bytes): the API entity always shipped it (`@UpdateDateColumn`, raw rows
+  through `findAll`), the web type simply never declared it. Repo-wide grep
+  proved NO synthesized `Restaurant` literals exist, so the required-field
+  choice is build-safe; the payload always-carries-it contract is exactly
+  what the sitemap entry map depends on.
+- `e2e/tests/seo.spec.ts` — 4th leg (255->256): parses the SERVED XML into
+  `<url>` blocks; pins (1) every `<lastmod>` matches
+  the ISO-8601-UTC-with-millis shape, (2) vacuity veto — stamp count > 0 AND
+  count == restaurant rows (so a dropped field or partial map fails, not
+  silently passes), (3) per-entry byte-exact equality against the payload
+  `updatedAt` read minutes earlier in the same test (workers=1 +
+  back-to-back reads make drift-while-running impossible; a review POST
+  bumps the row stamp and every such spec sorts wholly before or after —
+  the harness note is inline), (4) the static-entry decision pin (present,
+  un-stamped). No literals — the pairing rides the live wire.
+
+**Verified:**
+
+- WIRE FACT (installed next 15.5.28, read from dist): the SitemapFile key
+  is `lastModified` (NOT `lastMod`); the serializer emits string values
+  VERBATIM and `Date` values via toISOString — so the API's JSON date
+  string lands byte-identical inside `<lastmod>`. Confirmed live: served
+  `2026-12-25T09:02:00.855Z` == payload `updatedAt` exactly.
+- LIVE SERVED-XML PROBE (fresh build, `next start` :3000, dev API :4000):
+  6/6 restaurant entries paired byte-exact; exactly 6 lastmods total; `/`
+  and `/map` blocks present with NO stamp.
+- DRIFT-FOLLOW PROOF (the never-literals property, on the wire): bumped one
+  restaurant's row stamp via psql (`UPDATE 1`) — the API payload AND the
+  sitemap `<lastmod>` moved together to the same new ISO
+  (`09:02:00.855Z` -> `09:47:37.693Z`), force-dynamic refetching. Harness
+  truths hit live on the way: the env-assignment does not cross sudo, and
+  quoted camelCase column names survive only via a `-f` SQL file (stdin
+  path — postgres cannot read under the scratch dir).
+- Web `npm run build` green (type-check included); `ƒ /sitemap.xml` still
+  173 B (metadata route, own chunk — not a budget-table row per the
+  session-234 manifest argument).
+- Targeted `tests/seo.spec.ts` 4/4 on the fresh build.
+- FULL e2e TWICE on fresh seeds: run 1 256/256 (8.5 m), run 2 256/256
+  (8.4 m). Fixture-timing gate OK on both runs (41 labels, 20 prior runs
+  merged; no --reporter override so results.json stayed canonical).
+- Bundle gate on the same build: all 20 budgeted routes within budget,
+  margins +45..+55 B — UNCHANGED from session 234 (type-only +
+  metadata-route edits emit zero page-chain bytes; measured, not assumed).
+- API gates N/A by construction: `git diff apps/api` EMPTY.
+  `node ops/dynamic-guard.mjs` unchanged 11/11/0.
+- Sanitizer scan: 98 diff-added lines codepoint-checked — zero U+2026
+  masks, zero asterisk-mask sequences, zero backslash-u literals;
+  `git diff --check` clean.
+
+**Left for next session:** nothing owed here — Phase 34 #3 (keyboard-walk
+parity for `/favorites`, `/addresses`, the receipt page) and #4 (per-crawl
+cost of `sitemap.xml` — this session's edit keeps the fetch shape it
+measures: one list read per request) are the open queue heads.
+
 ## 2026-12-25 17:12 — Session 234 — Phase 34 #1 closed: the crawl-surface origin BAKE asymmetry is GONE — `app/robots.ts` flipped to `force-dynamic` (the sitemap's own precedent), the build output moved `○ /robots.txt` -> `ƒ /robots.txt`, and the live probe proves a runtime-only NEXT_PUBLIC_SITE_URL override now moves robots.txt AND sitemap.xml in lockstep (pre-flip it split-brained them). The seo.spec doc block moved in the same breath, the declaration gained a mechanical pin (RED control proven), and the budget N/A was MEASURED by an IN-PATH A/B over both builds — 20 rows byte-identical. (One app line + doc-block/pin edits; API diff 0.)
 
 **Built:**

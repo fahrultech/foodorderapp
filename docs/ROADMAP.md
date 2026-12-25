@@ -2588,7 +2588,7 @@
   is set nowhere); argue the budget N/A by measurement, not assumption
   (metadata routes ship no page-manifest entry — grep it; then IN-PATH A/B
   anyway per the session-184 class).
-- [ ] Product: `sitemap.xml` ships NO `<lastmod>` anywhere (session-233
+- [x] Product: `sitemap.xml` ships NO `<lastmod>` anywhere (session-233
   probe dump: `<loc>`/`<changefreq>`/`<priority>` only) — crawlers weigh
   lastmod above changefreq hints. `MetadataRoute.Sitemap` supports it
   natively and the restaurant list payload ALREADY carries `updatedAt`
@@ -2598,6 +2598,16 @@
   ISO date shape, per-entry pairing against the API payload (NEVER
   literals — `updatedAt` drifts with any mutation), vacuity veto. e2e +
   maybe one message-free app diff; watch the seed-absolute contract.
+  (2026-12-25, session 235; per-restaurant `lastModified: updatedAt` —
+  the installed-Next key is `lastModified` not `lastMod`, and string
+  values serialize VERBATIM so the wire ISO is byte-identical to the API
+  payload (live-proven, incl. a psql-bump drift-follow); STATIC entries
+  ship NO lastmod by decision (deploy-moved content, none beats wrong);
+  `Restaurant` web type gains the field (type-only, zero bytes); new
+  seo.spec leg: ISO shape + vacuity veto (count == rows) + byte-exact
+  payload pairing + static-entry decision pins, zero literals; full e2e
+  255->256 green x2 fresh-seed + timing gate OK; bundle margins +45..+55
+  unchanged; API diff 0.)
 - [ ] UX: keyboard-walk parity for the remaining customer surfaces —
   `focus-skip-a11y` walks dashboard, kitchen, driver inbox + detail,
   admin, skip link, mobile cart/checkout (sessions 120/232) but
