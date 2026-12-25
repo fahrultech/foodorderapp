@@ -55,6 +55,12 @@ export interface Restaurant {
   hours?: RestaurantHour[];
   /** Server-derived open status: schedule when rows exist, else legacy `isOpen`. */
   isOpenNow?: boolean;
+  /**
+   * Row update stamp (API `@UpdateDateColumn`; every restaurant payload
+   * carries it). Consumed by app/sitemap.ts to serve per-restaurant
+   * <lastmod> — crawlers weigh lastmod above changefreq hints.
+   */
+  updatedAt: string;
   menuItems?: MenuItem[];
 }
 

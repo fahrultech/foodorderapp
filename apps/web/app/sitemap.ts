@@ -5,6 +5,13 @@ import { absoluteSiteUrl } from '@/lib/site';
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // lastmod contract (session 235): restaurant entries carry their OWN row
+  // timestamp (updatedAt, always on the list payload) — Next's serializer
+  // passes a string through verbatim, so the wire ISO arrives byte-identical.
+  // The two static entries ship NO lastmod BY DECISION: their content moves
+  // with deploys, not with row writes, so no honest timestamp exists — a
+  // fabricated constant (or max-of-rows, which would claim a redesign only
+  // when a restaurant happened to be edited) is worse than none.
   const entries: MetadataRoute.Sitemap = [
     {
       url: absoluteSiteUrl('/'),
@@ -25,6 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entries.push(
       ...items.map((restaurant) => ({
         url: absoluteSiteUrl(`/restaurants/${restaurant.id}`),
+        lastModified: restaurant.updatedAt,
         changeFrequency: 'weekly' as const,
         priority: 0.8,
       })),

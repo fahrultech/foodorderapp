@@ -331,3 +331,87 @@ test('robots Host:/Sitemap: lines and every served absolute crawl URL share the 
     `og:url ${ogUrl} leaves the Host: origin`,
   ).toBe(host);
 });
+
+/**
+ * SERVED sitemap lastmod (session 235, Phase 34 #2).
+ *
+ * Crawlers weigh <lastmod> above changefreq hints, and session 233's probe
+ * dump proved the feed shipped NONE anywhere. DECISION: restaurant entries
+ * carry their own row stamp (the list payload always ships `updatedAt`, and
+ * Next's serializer passes a string through VERBATIM — so the wire ISO is
+ * byte-identical to what the API answered); the two static entries
+ * (`/`, `/map`) ship NO lastmod — their content moves with deploys, not row
+ * writes, so a fabricated constant or a max-of-rows proxy would over-claim
+ * freshness, and none beats wrong.
+ *
+ * Harness doctrine: workers=1 + both reads back-to-back inside this test,
+ * so no other spec can mutate a restaurant row between them (a review POST
+ * bumps the row stamp — every such spec sorts BEFORE or AFTER, never
+ * between). Values are PAIRED against the live API payload, never literals:
+ * `updatedAt` drifts with any mutation, and a literal pin would encode
+ * seed state into the suite.
+ */
+test('served sitemap pairs every restaurant <loc> with its row stamp and ships none on the static entries', async ({
+  request,
+}) => {
+  const listResponse = await request.get(`${API_ORIGIN}/restaurants`);
+  expect(listResponse.ok()).toBeTruthy();
+  const list = (await listResponse.json()) as {
+    items: Array<{ id: string; updatedAt: string }>;
+  };
+  expect(list.items.length).toBeGreaterThan(0);
+
+  const sitemapResponse = await request.get('/sitemap.xml');
+  expect(sitemapResponse.ok()).toBeTruthy();
+  const sitemap = await sitemapResponse.text();
+
+  const blocks = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(
+    (match) => match[1],
+  );
+  expect(blocks.length, 'sitemap ships url blocks').toBeGreaterThan(0);
+
+  const tag = (block: string, name: string): string | undefined =>
+    block.match(new RegExp(`<${name}>([^<]*)</${name}>`))?.[1];
+
+  const lastmods = new Map<string, string | undefined>();
+  let lastmodCount = 0;
+  for (const block of blocks) {
+    const loc = tag(block, 'loc');
+    expect(loc, 'every <url> block carries a <loc>').toBeTruthy();
+    const { pathname } = new URL(loc as string);
+    expect(lastmods.has(pathname), `duplicate <loc> ${loc}`).toBe(false);
+    const lastmod = tag(block, 'lastmod');
+    if (lastmod !== undefined) {
+      lastmodCount += 1;
+      // Shape pin: ISO-8601 UTC with milliseconds — the serializer's
+      // verbatim pass-through of the API's JSON date string.
+      expect(
+        lastmod,
+        `<lastmod> on ${loc} is not an ISO-8601 UTC stamp`,
+      ).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    }
+    lastmods.set(pathname, lastmod);
+  }
+
+  // Vacuity veto: the feature must reach the wire at all, and it must
+  // reach EVERY restaurant row — a silently-dropped field or a partial
+  // map would otherwise pass the pairing loop unnoticed.
+  expect(lastmodCount, 'sitemap must ship <lastmod> entries').toBeGreaterThan(0);
+  expect(lastmodCount).toBe(list.items.length);
+
+  // The pairing itself, against the payload read above — never a literal.
+  for (const item of list.items) {
+    const pathname = `/restaurants/${item.id}`;
+    expect(
+      lastmods.get(pathname),
+      `<lastmod> for ${pathname} must equal the row's updatedAt`,
+    ).toBe(item.updatedAt);
+  }
+
+  // Decision pin: the static entries carry nothing (their <url> blocks
+  // exist — proven by the pairing's loc coverage elsewhere — just no stamp).
+  expect(lastmods.has('/'), 'home entry present').toBe(true);
+  expect(lastmods.get('/'), 'home entry must NOT carry <lastmod>').toBeUndefined();
+  expect(lastmods.has('/map'), 'map entry present').toBe(true);
+  expect(lastmods.get('/map'), 'map entry must NOT carry <lastmod>').toBeUndefined();
+});
