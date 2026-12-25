@@ -4,6 +4,97 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-25 14:12 — Session 233 — Phase 33 closed: the crawl-surface ORIGIN is no longer unpinned — the DECISION lands on record (`Host: http://localhost:3000` is the supported siteUrl() fallback, not test-env leakage), one e2e leg pins the served shape plus the cross-surface origin agreement, a 4-case file-read selftest pins the fallback byte-equal across its four homes and the no-override boot construction, and the three-arm live probe caught a REAL bake asymmetry (robots.txt is build-static while sitemap.xml is request-dynamic) that ships as Phase 34 #1. (E2E + CI-selftest line + docs; `git diff apps/api apps/web` = 0 lines.)
+
+**Built:**
+
+- `e2e/tests/seo.spec.ts` — new leg `robots Host:/Sitemap: lines and every
+  served absolute crawl URL share the one supported origin`. The decision
+  record lives in the leg's doc block; the pins split two halves:
+  - the test-env half: EXACTLY one `Host:` line and one `Sitemap:` line
+    (the older `toContain` pins could not see a duplicate), the Host value
+    EQUALS the literal SITE_ORIGIN (the documented fallback .env.example
+    ships), and it is ORIGIN-clean — `new URL(host).origin === host`
+    vetoes a trailing slash or leaked path in one move;
+  - the env-agnostic cross-surface invariant a crawler depends on: the
+    `Sitemap:` URL names this origin's `/sitemap.xml`, EVERY served
+    sitemap `<loc>` sits on the Host origin (vacuity veto on the loc set),
+    and a restaurant page's raw-HTML canonical + og:url share it too (the
+    first leg keeps pinning their literal values). A future origin flip
+    that moves ALL surfaces together keeps passing; the first surface
+    left behind fails HERE.
+- `e2e/site-origin.test.mjs` — 4 node --test cases, pure file reads, stdlib
+  only (the boot-env-contract.test.mjs class), riding the CI ops-selftests
+  line (appended to `.github/workflows/ci.yml`'s node --test list): the
+  fallback literal is byte-equal across its FOUR homes (lib/site.ts
+  DEFAULT_SITE_URL, .env.example NEXT_PUBLIC_SITE_URL, seo.spec
+  SITE_ORIGIN, the test's own FALLBACK); robots.ts derives Host/Sitemap
+  through `siteUrl()`/`absoluteSiteUrl()` (a forked literal goes red); the
+  garbage guards survive refactors (unset-fallback, http/https protocol
+  veto, `url.origin` return-only, catch-fallback); and the test/CI
+  environment provides the fallback origin BY CONSTRUCTION — the env key
+  appears in neither playwright.config.ts nor ci.yml, which is the
+  mechanical content of "CI provides one origin" (greps at session 233
+  found zero NEXT_PUBLIC_SITE_URL sites in the whole repo except the
+  reader, the example, and this pinning trio).
+- Three-arm LIVE PROBE of the derivation (scratch :3100 boots over the
+  same build lineage), recorded because it CHANGED the answer:
+  1. build-time override `https://probe.example.com` — Host:, Sitemap: and
+     every `<loc>` all moved together (the env is honored end to end);
+  2. build-time garbage `"not a url"` — fallback answered, HTTP 200, no
+     crash, no leak;
+  3. clean build + RUNTIME-only override — the surfaces SPLIT: robots.txt
+     stayed on the fallback (the build output marks `○ /robots.txt` — a
+     prerendered static body under .next/server/app, its values baked at
+     BUILD time) while sitemap.xml (`ƒ`, force-dynamic) re-derived per
+     request. The deploy contract is therefore "set NEXT_PUBLIC_SITE_URL
+     at BUILD time"; closing the asymmetry itself (make robots derive at
+     request time, the sitemap's own precedent) is Phase 34 #1.
+
+**Verified:**
+
+- LIVE RED CONTROL (the session-230 doctrine): the suite's :3000 web
+  server RE-BOOTED with the runtime-only override — the NEW leg failed
+  with EXACTLY `<loc> https://sabotage.example.com/ leaves the robots
+  Host: origin` and the old literal leg failed its `<loc>` toContain, while
+  the disallow-set leg stayed green (unaffected surface — the failure
+  attribution is precise). Restored the clean boot, re-ran the file:
+  3/3 green. The pin is live on the wire, not vacuous.
+- Targeted `tests/seo.spec.ts` 3/3 on the clean build BEFORE the control.
+- Selftests: `env -i HOME=... PATH=... node --test site-origin.test.mjs`
+  4/4 green (the session-153 clean-env reproduction — the CI line runs
+  with no TMPDIR).
+- FULL e2e suite TWICE on fresh seeds: run 1 255 passed (8.4 m), run 2
+  255 passed (8.4 m) — 254 prior + EXACTLY the one new leg, both runs;
+  fixture-timing gate OK (20 prior runs merged). The :3000 web was the
+  session's clean `next build` + `next start`; the :4000 API survivor was
+  /proc-environ-attributed to the full boot-env contract (session-231
+  practice) and reused.
+- apps/api and apps/web source diff ZERO (git diff --stat empty) — API
+  build/jest, live smoke and the CI drift gate N/A by construction (no
+  entity, migration, DTO or route touched — the session-231/232
+  precedent); the bundle argument was MEASURED, not assumed: the budget
+  gate over the untouched build answers all 20 rows within budget
+  (margins +46..+55 B, the known local phantom), `node ops/dynamic-guard.mjs`
+  11 declarations / 11 sites / 0 violations.
+- Sanitizer scan: 117 diff-added lines + the new untracked file
+  codepoint-checked — zero U+2026, zero asterisk-mask sequences, zero
+  backslash-u escape literals; `git diff --check` clean.
+
+**Left for next sessions:** Phase 33 exhausted — Phase 34 opened from the
+WORKFLOW evergreen loops: #1 closes the bake asymmetry this session
+found (the seo-leg doc block currently DOCUMENTS the static-vs-dynamic
+split — when robots.ts flips to request-time derivation, that block must
+be updated in the same breath, the leg itself stays green either way);
+#2 gives the sitemap `<lastmod>` (restaurant rows already ship
+`updatedAt` — curl-verified today); #3 walks the remaining customer
+surfaces (favorites, addresses, receipt); #4 measures the per-crawl
+sitemap fetch before deciding on a bounded snapshot. Watch THIS push's
+CI: the ops-selftests line gained one file (env-clean repro done) and the
+e2e job 255 legs.
+
+---
+
 ## 2026-12-25 10:47 — Session 232 — Phase 33 #3 closed: the driver DETAIL surface got its first keyboard walk — one full tab cycle pins the job-card CTAs in DOM order, and the session-231 truth lands as contract: the route card is REAL tab focus (Leaflet container + zoom control + both attribution anchors ride inside it and CLOSE the document tab order) with every stop ringed, including the honest measured deviation (the container wears the global ring at Leaflet's own 1px offset). Pure e2e: zero app diff.
 
 **Built:**

@@ -2552,13 +2552,74 @@
   deviation documented (leaflet.css visual-tweaks tie-and-win over the
   global rule); read-only FO-SEED3 fixture; e2e 253->254 green x2 fresh-
   seed + timing gate OK; app diff 0.)
-- [ ] Test: `robots.txt`/`sitemap.xml` are UNPINNED for the
+- [x] Test: `robots.txt`/`sitemap.xml` are UNPINNED for the
   `Host:`/`Sitemap:` lines' host derivation — the session-229 leg pins
   Disallow shapes, and the old leg pins `Sitemap: <SITE_ORIGIN>/sitemap.xml`
   only. Decide whether `Host: http://localhost:3000` (from `siteUrl()`) is a
   supported contract or test-environment leakage, pin the outcome, and if
   the answer is env-dependent, assert it against both origins the CI
   provides. Small, self-contained, e2e-only.
+  (2026-12-25, session 233; DECISION: the fallback origin is the supported
+  contract, not leakage — same literal .env.example ships and every
+  pre-existing pin rides it; CI sets NEXT_PUBLIC_SITE_URL nowhere, pinned
+  mechanically by a new 4-case file-read selftest on the ops-selftests
+  line. New e2e leg pins one origin-clean Host:/Sitemap: line + the
+  cross-surface invariant (every sitemap <loc> and the restaurant
+  canonical/og:url share the Host origin). Three-arm live probes caught the
+  bake asymmetry — robots.txt is build-static, sitemap.xml request-derived
+  (runtime-only override SPLIT them; live RED control failed exactly the
+  cross-surface assert) — closing it is Phase 34 #1. Full e2e 254->255
+  green x2 fresh-seed + timing gate; app diff 0.)
+
+## Phase 34 — Crawl-surface consistency, sitemap freshness, keyboard parity & crawl fetch cost (opened 2026-12-25, Phase 33 exhausted; from the Ops / Product / UX / Perf evergreen loops)
+
+- [ ] Ops: close the crawl-surface origin BAKE asymmetry the session-233
+  probes caught — `app/robots.ts` is a PRERENDERED static metadata route
+  (`○ /robots.txt`; its `Host:`/`Sitemap:` lines bake the BUILD-time
+  NEXT_PUBLIC_SITE_URL) while `sitemap.xml` is force-dynamic and page
+  canonical/og:url derive per request, so a runtime-only env override
+  serves split-brained surfaces (the dev host proved it; the seo leg now
+  fails exactly there). Flip robots.ts to request-time derivation
+  (`export const dynamic = 'force-dynamic'` — the sitemap's own
+  precedent) so `siteUrl()` is the single derivation MOMENT across every
+  absolute crawl URL; live-prove a runtime-only override moves robots.txt
+  AND sitemap.xml together; update the session-233 leg doc block in the
+  same breath (the literal pin stays green on CI either way — the env key
+  is set nowhere); argue the budget N/A by measurement, not assumption
+  (metadata routes ship no page-manifest entry — grep it; then IN-PATH A/B
+  anyway per the session-184 class).
+- [ ] Product: `sitemap.xml` ships NO `<lastmod>` anywhere (session-233
+  probe dump: `<loc>`/`<changefreq>`/`<priority>` only) — crawlers weigh
+  lastmod above changefreq hints. `MetadataRoute.Sitemap` supports it
+  natively and the restaurant list payload ALREADY carries `updatedAt`
+  (curl-verified session 233): give each restaurant entry its own row
+  timestamp; decide honestly what home/map get (max-of-rows vs nothing —
+  a fabricated constant lastmod is worse than none). Pin the SERVED XML:
+  ISO date shape, per-entry pairing against the API payload (NEVER
+  literals — `updatedAt` drifts with any mutation), vacuity veto. e2e +
+  maybe one message-free app diff; watch the seed-absolute contract.
+- [ ] UX: keyboard-walk parity for the remaining customer surfaces —
+  `focus-skip-a11y` walks dashboard, kitchen, driver inbox + detail,
+  admin, skip link, mobile cart/checkout (sessions 120/232) but
+  `/favorites`, `/addresses` and the RECEIPT page (OrderVerify island +
+  rating card, sessions 76/81) have NO full-cycle tab legs. Add them per
+  the established doctrine (anchor on the skip link, filter the phantom
+  body stop, exact computed-ring equality, real Tab presses only); pure
+  e2e with zero app diff UNLESS a real focus bug surfaces — then it is a
+  fix increment and NEW UI COPY must respect the session-159
+  spec-pinned-label rule.
+- [ ] Perf: per-crawl cost of `sitemap.xml` — every request re-fetches the
+  FULL restaurant list through the API (force-dynamic, no cache layer:
+  crawlers and monitors hammer it), and the API-down catch() degrades to
+  the two static entries. Measure with the session-79 query-logger rig at
+  seed scale AND an inflated corpus (session-153 injective-code idiom),
+  then decide: a bounded in-process snapshot (`SITEMAP_TTL_SEC`,
+  garbage→default, `0` = always live — the session-67/80 knob doctrine)
+  serving the last good list during an outage, vs status-quo plus a
+  docs/PERFORMANCE.md record. Whichever way, pin the API-down branch
+  behavior with the flip (e2e or live smoke), and sweep the new knob into
+  every registration site per the alert-rule-seven-sites precedent if it
+  reaches config validation.
 
 ## Completed
 
