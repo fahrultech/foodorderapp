@@ -205,3 +205,119 @@ test('robots disallows the EXACT shipped prefix list and no disallowed shape lea
     ).toBeUndefined(); // headers() map yields undefined for absent keys
   }
 });
+
+/**
+ * Crawl-surface ORIGIN contract (session 233, Phase 33 #4).
+ *
+ * DECISION: `Host: http://localhost:3000` is a SUPPORTED contract, not
+ * test-environment leakage. It is the documented fallback of siteUrl()
+ * (apps/web/lib/site.ts: NEXT_PUBLIC_SITE_URL -> its URL origin; the
+ * fallback answers for unset/empty/garbage/non-http values), the same
+ * literal .env.example ships, and the same origin every pre-existing pin
+ * in this spec has always ridden (Sitemap: line, <loc>, canonical,
+ * og:url). The CI e2e job and the Playwright webServer set the env key
+ * NOWHERE, so the suite's single provided origin IS that fallback —
+ * pinned mechanically by e2e/site-origin.test.mjs on the CI
+ * ops-selftests line.
+ *
+ * Derivation wire truth (session-233 three-arm live probes on this repo):
+ *  - robots.txt is a STATIC metadata route (build output `○ /robots.txt`,
+ *    prerendered body under .next/server/app) — its Host:/Sitemap: lines
+ *    bake the BUILD-time env; a runtime-only override never moves them;
+ *  - sitemap.xml is force-dynamic (`ƒ`) — every <loc> derives at REQUEST
+ *    time, as do the restaurant page canonical/og:url links;
+ *  - a garbage build value (`"not a url"`) falls back silently to the
+ *    documented origin with HTTP 200 — no crash, no leak.
+ *  - CAUGHT ON THE DEV HOST: build-clean + runtime-only override answers
+ *    robots.txt on the fallback while sitemap <loc> follows the runtime
+ *    value — the surfaces split-brain. The deploy contract is therefore
+ *    "set NEXT_PUBLIC_SITE_URL at BUILD time"; closing the bake asymmetry
+ *    itself is a Phase 34 follow-up, not this pin.
+ *
+ * So the leg pins BOTH halves:
+ *  1. the literal fallback origin the test env runs on (loud red if the
+ *     suite ever gains an override or a second origin without a decision);
+ *  2. the env-agnostic cross-surface invariant a crawler actually depends
+ *     on: exactly one origin-clean Host: line; its Sitemap: URL names this
+ *     origin's /sitemap.xml; every served <loc> and the restaurant-page
+ *     canonical/og:url share that same origin. A future origin flip that
+ *     moves ALL surfaces together keeps passing; the first surface left
+ *     behind fails HERE.
+ */
+test('robots Host:/Sitemap: lines and every served absolute crawl URL share the one supported origin', async ({
+  request,
+}) => {
+  const robotsResponse = await request.get('/robots.txt');
+  expect(robotsResponse.ok()).toBeTruthy();
+  const robots = await robotsResponse.text();
+
+  const directiveValues = (directive: string): string[] =>
+    robots
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) =>
+        line.toLowerCase().startsWith(`${directive.toLowerCase()}:`),
+      )
+      .map((line) => line.slice(directive.length + 1).trim());
+
+  // (1) EXACTLY one Host: and one Sitemap: line — the toContain pins of
+  // the older legs could not see a duplicate; the shape rides here.
+  const hosts = directiveValues('Host');
+  const sitemaps = directiveValues('Sitemap');
+  expect(hosts.length, 'served robots.txt must carry exactly one Host: line').toBe(1);
+  expect(sitemaps.length, 'served robots.txt must carry exactly one Sitemap: line').toBe(1);
+  const host = hosts[0];
+
+  // (2) The test/CI env answers the documented fallback origin.
+  expect(host).toBe(SITE_ORIGIN);
+
+  // (3) The value is an ORIGIN: parses, http(s), path-free —
+  // origin-equality vetoes a trailing slash or leaked path in one move.
+  const hostUrl = new URL(host);
+  expect(['http:', 'https:']).toContain(hostUrl.protocol);
+  expect(hostUrl.origin, 'Host: must be origin-clean (scheme://host[:port])').toBe(host);
+
+  // (4) The Sitemap: URL rides the same origin and names the real route.
+  const sitemapLine = new URL(sitemaps[0]);
+  expect(sitemapLine.origin).toBe(host);
+  expect(sitemapLine.pathname).toBe('/sitemap.xml');
+
+  // (5) Cross-surface invariant: every served sitemap <loc> (request-time
+  // derivation) lives on the Host: origin (build-time derivation).
+  const sitemapResponse = await request.get('/sitemap.xml');
+  expect(sitemapResponse.ok()).toBeTruthy();
+  const locs = [
+    ...(await sitemapResponse.text()).matchAll(/<loc>([^<]+)<\/loc>/g),
+  ].map((match) => match[1]);
+  expect(locs.length).toBeGreaterThan(0); // vacuity veto: the feed is real
+  for (const loc of locs) {
+    expect(
+      new URL(loc).origin,
+      `<loc> ${loc} leaves the robots Host: origin`,
+    ).toBe(host);
+  }
+
+  // (6) The page-metadata side of the same derivation: a restaurant
+  // page's canonical + og:url (request-derived, sitemap's class) must sit
+  // on the advertised origin too. Raw HTML here — the first leg already
+  // pins their DOM attribute VALUES against the literal SITE_ORIGIN.
+  const listResponse = await request.get(`${API_ORIGIN}/restaurants`);
+  expect(listResponse.ok()).toBeTruthy();
+  const list = (await listResponse.json()) as { items: Array<{ id: string }> };
+  expect(list.items.length).toBeGreaterThan(0);
+  const restaurantPath = `/restaurants/${list.items[0].id}`;
+  const html = await (await request.get(restaurantPath)).text();
+  const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+  const ogUrl = html.match(/<meta property="og:url" content="([^"]+)"/)?.[1];
+  expect(canonical, 'restaurant page must ship a canonical link').toBeTruthy();
+  expect(ogUrl, 'restaurant page must ship og:url').toBeTruthy();
+  expect(
+    new URL(canonical as string).origin,
+    `canonical ${canonical} leaves the Host: origin`,
+  ).toBe(host);
+  expect(new URL(canonical as string).pathname).toBe(restaurantPath);
+  expect(
+    new URL(ogUrl as string).origin,
+    `og:url ${ogUrl} leaves the Host: origin`,
+  ).toBe(host);
+});
