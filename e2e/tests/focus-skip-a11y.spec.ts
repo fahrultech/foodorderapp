@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signInUi, WEB } from '../helpers/fixtures';
+import { API, bearer, loginToken, signInUi, WEB } from '../helpers/fixtures';
 
 /**
  * Session 117 (Phase 11 UX): focus-visibility + skip-link audit.
@@ -41,6 +41,15 @@ import { signInUi, WEB } from '../helpers/fixtures';
  * submit, no order created: the suite stays seed-safe). EN and ID legs
  * assert the identical stop shapes so locale chrome cannot reorder the
  * keyboard ladder.
+ *
+ * Session 232 (Phase 33 #3) adds the driver DETAIL page walk: the full
+ * cycle now covers the /driver/[orderId] job card (back, pickup Maps CTA,
+ * call), and pins the session-231 truth that the adopted route card is
+ * real tab focus — the Leaflet container + zoom control + attribution
+ * anchors ride inside the card and CLOSE the document tab order. The
+ * CircleMarker paths are NOT stops (no tabindex on interactive SVG paths
+ * in Leaflet 1.9). Read-only fixture (seeded FO-SEED3, viewed never
+ * mutated), so the seed-absolute specs sorting later stay honest.
  */
 
 const RING_LIGHT = {
@@ -80,6 +89,14 @@ async function tabStopsCycle(page: Page, cap = 120): Promise<string[]> {
       const el = document.activeElement;
       if (!el || el === document.body) return 'body';
       if (el.matches('a[href="#main-content"]')) return 'skip-link';
+      // Session-231 truth: the route card's Leaflet machinery IS tab
+      // focus (Map.Keyboard sets container.tabIndex=0; zoom + attribution
+      // are anchors inside it). Named before the generic branches so the
+      // walk reads them as distinct stops instead of anonymous `div`/`a`.
+      if (el.classList?.contains('leaflet-container')) return 'leaflet-container';
+      if (el.classList?.contains('leaflet-control-zoom-in')) return 'zoom-in';
+      if (el.classList?.contains('leaflet-control-zoom-out')) return 'zoom-out';
+      if (el.closest?.('.leaflet-control-attribution')) return 'attribution-link';
       const testid = el.getAttribute('data-testid');
       if (testid) return `testid:${testid}`;
       const tag = el.tagName.toLowerCase();
@@ -543,4 +560,95 @@ test('mobile checkout ID: identical picker + promo ladder stop shapes under loca
   expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Pakai');
   expect(await ringOfFocused(page)).toEqual(RING_LIGHT);
   expect(page.url()).toContain('/checkout');
+});
+
+/**
+ * Session 232 (Phase 33 #3) — the driver DETAIL surface keyboard walk.
+ *
+ * Sessions 225-231 shaped this page (job cards, the live re-read, the
+ * adopted in-app route card) but NOTHING walked it: the file only pinned
+ * the driver INBOX ring. This leg closes that gap with the session-120
+ * full-cycle contract — anchor ON the skip link, filter the phantom body
+ * stop — and pins the shape session 231 shipped: the Leaflet machinery IS
+ * genuine tab focus. Map.Keyboard stamps container.tabIndex=0, and the
+ * zoom control + both attribution anchors ride inside it, so the route
+ * card CLOSES the document tab order (the footer ships no focusables —
+ * the walk wraps straight back to the skip link from the last attribution
+ * link). CircleMarker paths are NOT stops (interactive SVG paths carry no
+ * tabindex in Leaflet 1.9 — the session-102 "Enter on a path" truth from
+ * the other side).
+ *
+ * Ring truth MEASURED, not assumed: the three product CTAs, the zoom
+ * anchor and the attribution anchors wear the exact global contract (2px
+ * solid brand-600, offset 2). The container wears the same ring at offset
+ * 1 — leaflet.css's `.leaflet-container { outline-offset: 1px }` (its
+ * "visual tweaks" block, shipped with the lazy chunk, later in the
+ * cascade) overrides the global rule's OFFSET ONLY. The visible ring is
+ * intact, so this is a documented third-party deviation, not a focus bug;
+ * pinning the exact computed value keeps a future regression (ring GONE)
+ * loud.
+ *
+ * READ-ONLY by construction: the seeded driver job (FO-SEED3, preparing,
+ * Warung on-map, NO drop-off snapshot) is only VIEWED — the detail surface
+ * is a pure refetch read (session 226). Zero order creates, zero status
+ * flips, no registrations, no payments: the seed-absolute specs that sort
+ * later (zz-driver-portal consumes FO-SEED3) ride an untouched DB.
+ */
+test('driver order detail: one full tab cycle walks the job card CTAs and the map region in DOM order, every stop ringed', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const driverToken = await loginToken(request, 'driver@foodorder.app');
+  const list = await (
+    await request.get(`${API}/driver/orders`, { headers: bearer(driverToken) })
+  ).json();
+  const job = list.items.find((o: { code: string }) => o.code === 'FO-SEED3');
+  expect(job, 'seed fixture: FO-SEED3 rides the demo driver inbox').toBeTruthy();
+
+  await signInUi(page, 'driver@foodorder.app', { goto: '/login?next=/driver' });
+  await page.goto(`/driver/${job.id}`);
+  await expect(page.getByTestId('driver-detail-code')).toContainText('FO-SEED3');
+  // The lazy route card must be FULLY mounted before the walk: its
+  // container + controls are tab stops since session 231.
+  const card = page.getByTestId('driver-detail-route-map');
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.locator('.leaflet-container')).toHaveCount(1);
+  // Warung is seeded on-map so the pickup CTA is live; FO-SEED3 ships no
+  // drop-off snapshot, so the drop-off CTA is ABSENT (never fabricated,
+  // session-160) — and contributes no stop to the walk.
+  await expect(page.getByTestId('driver-detail-pickup-maps')).toHaveCount(1);
+  await expect(page.getByTestId('driver-detail-dropoff-maps')).toHaveCount(0);
+
+  // ---- Full cycle: skip link first, then header stops, then the card
+  // ladder in DOM order, then the map region closing the document.
+  const stops = (await tabStopsCycle(page)).filter((s) => s !== 'body');
+  expect(stops[0], `cycle starts at the skip link: ${stops.join(' > ')}`).toBe('skip-link');
+  const i = stops.indexOf('testid:driver-detail-back');
+  expect(i, `detail stops present: ${stops.join(' > ')}`).toBeGreaterThan(0);
+  expect(
+    stops.slice(i),
+    `card CTAs then map region then the wrap: ${stops.join(' > ')}`,
+  ).toEqual([
+    'testid:driver-detail-back',
+    'testid:driver-detail-pickup-maps',
+    'testid:driver-detail-call',
+    'leaflet-container',
+    'zoom-in',
+    'zoom-out',
+    'attribution-link',
+    'attribution-link',
+  ]);
+
+  // ---- Ring contract, earned by real Tab presses (never .focus()): the
+  // product CTAs + zoom + attribution wear the global ring; the Leaflet
+  // container wears it at its own offset (documented above).
+  await expectRing(page, 'main [data-testid="driver-detail-back"]', RING_LIGHT);
+  await expectRing(page, 'main [data-testid="driver-detail-pickup-maps"]', RING_LIGHT);
+  await expectRing(page, 'main [data-testid="driver-detail-call"]', RING_LIGHT);
+  await expectRing(page, 'main .leaflet-container', { ...RING_LIGHT, offset: 1 });
+  await expectRing(page, 'main .leaflet-control-zoom-in', RING_LIGHT);
+  await expectRing(page, 'main .leaflet-control-attribution a', RING_LIGHT);
+
+  // A keyboard-only walk mutates NOTHING: same job still on screen, the
+  // seeded status untouched for the specs that sort later.
+  expect(page.url()).toContain(`/driver/${job.id}`);
+  await expect(page.getByTestId('driver-detail-status')).toHaveText('Ready for pickup');
 });
