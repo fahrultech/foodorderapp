@@ -37,8 +37,16 @@ test('the fallback origin is byte-equal across its four homes', () => {
   assert.equal(specOrigin[1], FALLBACK, 'seo.spec.ts pinned origin drifted');
 });
 
-test('robots.ts derives Host:/Sitemap: from the single site helper', () => {
+test('robots.ts derives Host:/Sitemap: from the single site helper at REQUEST time', () => {
   const robots = read('../apps/web/app/robots.ts');
+  assert.match(
+    robots,
+    /export const dynamic = 'force-dynamic'/,
+    'robots.ts must stay force-dynamic — the session-233 probe proved a ' +
+      'static build route bakes Host:/Sitemap: at BUILD time while the ' +
+      'sitemap derives per request, split-braining the crawl surfaces ' +
+      'under any runtime-only override (Phase 34 #1 closed it)',
+  );
   assert.match(
     robots,
     /host:\s*siteUrl\(\)/,
@@ -78,8 +86,11 @@ test('siteUrl keeps its garbage guards (fallback, never leakage)', () => {
 test('the e2e test environment provides the fallback origin by construction', () => {
   // The seo.spec literal pin reads "CI provides exactly one origin". That
   // is mechanically true only while NO boot site sets the env key; a
-  // future override must move this contract consciously (this test first),
-  // not quietly split the sitemap (request-derived) from robots (baked).
+  // future override must move this contract consciously (this test first).
+  // Since session 234 every crawl surface derives at REQUEST time (the
+  // robots force-dynamic pin above), so an override can no longer split
+  // baked robots values from a live sitemap — but it WOULD silently fork
+  // the suite's expected fallback origin, which is what this gate stops.
   for (const [name, src] of [
     ['e2e/playwright.config.ts', read('./playwright.config.ts')],
     ['.github/workflows/ci.yml', read('../.github/workflows/ci.yml')],

@@ -220,19 +220,27 @@ test('robots disallows the EXACT shipped prefix list and no disallowed shape lea
  * pinned mechanically by e2e/site-origin.test.mjs on the CI
  * ops-selftests line.
  *
- * Derivation wire truth (session-233 three-arm live probes on this repo):
- *  - robots.txt is a STATIC metadata route (build output `○ /robots.txt`,
- *    prerendered body under .next/server/app) — its Host:/Sitemap: lines
- *    bake the BUILD-time env; a runtime-only override never moves them;
- *  - sitemap.xml is force-dynamic (`ƒ`) — every <loc> derives at REQUEST
- *    time, as do the restaurant page canonical/og:url links;
- *  - a garbage build value (`"not a url"`) falls back silently to the
- *    documented origin with HTTP 200 — no crash, no leak.
- *  - CAUGHT ON THE DEV HOST: build-clean + runtime-only override answers
- *    robots.txt on the fallback while sitemap <loc> follows the runtime
- *    value — the surfaces split-brain. The deploy contract is therefore
- *    "set NEXT_PUBLIC_SITE_URL at BUILD time"; closing the bake asymmetry
- *    itself is a Phase 34 follow-up, not this pin.
+ * Derivation wire truth (session-233 three-arm live probes on this repo;
+ * the bake asymmetry they caught was CLOSED by session 234 — robots.ts
+ * now declares force-dynamic, the sitemap's own precedent, so the build
+ * marks `ƒ /robots.txt` and no crawl URL bakes at build time anymore):
+ *  - EVERY absolute crawl URL — the robots Host:/Sitemap: lines, the
+ *    sitemap <loc> entries, the page canonical/og:url — derives from
+ *    siteUrl() at REQUEST time; a runtime-only NEXT_PUBLIC_SITE_URL
+ *    override moves all surfaces together (re-proven live on the
+ *    flipped build: a :3100 boot carrying ONLY the runtime env served
+ *    robots.txt AND sitemap.xml on the override origin);
+ *  - a garbage value (`"not a url"`) falls back silently to the
+ *    documented origin with HTTP 200 — no crash, no leak (guards in
+ *    lib/site.ts, now evaluated per request and pinned mechanically in
+ *    e2e/site-origin.test.mjs);
+ *  - PRE-FLIP HAZARD, kept on record: while robots was a STATIC
+ *    metadata route (`○ /robots.txt`, prerendered body under
+ *    .next/server/app), a build-clean + runtime-only override answered
+ *    robots.txt on the fallback while sitemap <loc> followed the
+ *    runtime value — split-brained surfaces. The deploy contract was
+ *    "set NEXT_PUBLIC_SITE_URL at BUILD time"; that moment is now
+ *    unified and the contract relaxed.
  *
  * So the leg pins BOTH halves:
  *  1. the literal fallback origin the test env runs on (loud red if the
@@ -282,8 +290,10 @@ test('robots Host:/Sitemap: lines and every served absolute crawl URL share the 
   expect(sitemapLine.origin).toBe(host);
   expect(sitemapLine.pathname).toBe('/sitemap.xml');
 
-  // (5) Cross-surface invariant: every served sitemap <loc> (request-time
-  // derivation) lives on the Host: origin (build-time derivation).
+  // (5) Cross-surface invariant: every served sitemap <loc> lives on the
+  // Host: origin — both now request-time derived (robots flipped
+  // force-dynamic in session 234; pre-flip this pair was the split-brain
+  // detector, baked-vs-live values).
   const sitemapResponse = await request.get('/sitemap.xml');
   expect(sitemapResponse.ok()).toBeTruthy();
   const locs = [
