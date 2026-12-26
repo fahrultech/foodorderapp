@@ -1553,6 +1553,59 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   time — a later rate change can never rewrite history, and the append-only
   shape (no update/delete route exists) keeps the ledger audit-grade.
 
+## Deploy environment contract (build-time bake vs runtime)
+
+Session 237 caught the class head-on: a `NEXT_PUBLIC_*` value that was PRESENT
+in the build environment is inlined by `next build` into BOTH bundles, so a
+runtime override of it is dead — an arm that "retargets" a baked value passes
+vacuously or silently measures the old origin. Consolidated here (session 240)
+from sessions 117/118/233/234/237; the mechanism rows were re-verified
+end-to-end on this tree (Next 15.5.28) with a marker-value build whose baked
+literals landed in the shared client chunk and the `robots.txt`/`sitemap.xml`
+route files while every `process.env.NEXT_PUBLIC_*` read vanished from
+`.next/static` AND `.next/server`.
+
+**The two moments.** `next build` textually substitutes every `NEXT_PUBLIC_*`
+key that EXISTS in the build env (shell, `.env.local`, Docker build ARG) —
+both server and client outputs carry the literal and no env read survives;
+keys ABSENT at build keep their live `process.env.X || fallback` form in the
+server code (so a boot-time env line moves SSR), while the browser still
+sees only the source-code fallback (client env never travels). Keys without
+the `NEXT_PUBLIC_` prefix are plain server runtime config — they cannot reach
+the client at any moment (`SITEMAP_TTL_SEC` measured 0 hits in `.next/static`,
+1 in `.next/server`). The API has no build-time notion at all: `nest build`
+reads no env; every key in `apps/api/src/config/env.validation.ts` (plus
+`DATABASE_URL`/`JWT_SECRET`) is a fail-fast BOOT read, changed by restart,
+never rebuild.
+
+| Key | Readers (moment) | If set at BUILD | If absent at build (CI/e2e shape) |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | `apps/web/lib/api.ts` module const — rides the SHARED client chunk, so the baked value ships in every browser bundle | Baked both sides; boot override DEAD | SSR follows boot env; browser lands on the `http://localhost:4000/api` source fallback |
+| `NEXT_PUBLIC_SITE_URL` | `lib/site.ts` `siteUrl()`/`absoluteSiteUrl()` only — robots `Host:`/`Sitemap:`, every `<loc>`, canonical/og:url (server components + metadata routes; zero client readers) | Baked into the metadata-route chunks; boot override DEAD | Per-request live reads; since session 234 both metadata routes are `force-dynamic`, so robots and sitemap re-derive in LOCKSTEP at whichever value the code sees — split-brain impossible, one boot line moves both |
+| `SITEMAP_TTL_SEC` | `app/sitemap.ts` at module load (server process) | — not a `NEXT_PUBLIC_` name; build presence is irrelevant | boot value wins per process; garbage/blank -> 600 s, `0` = always-live |
+
+**Deployment shapes.**
+- **docker-compose**: the web image's `NEXT_PUBLIC_API_URL` is a BUILD ARG
+  (`apps/web/Dockerfile`; the runner stage does not re-export it) — changing
+  the API origin means IMAGE REBUILD, not env edit; `SITEMAP_TTL_SEC` is an
+  honest runtime passthrough (annotated as such in the compose file). The
+  root `.env.example` lists both `NEXT_PUBLIC_*` keys as build-time docs.
+- **CI**: builds with NEITHER `NEXT_PUBLIC_*` key — mechanically pinned by
+  `e2e/site-origin.test.mjs` (the key must appear in neither
+  `.github/workflows/ci.yml` nor `e2e/playwright.config.ts`), so every CI/
+  e2e surface rides the `http://localhost:3000` `siteUrl()` fallback and the
+  SEO pins are fallback literals BY CONTRACT, not test-env leakage (233).
+- **Dev host**: untracked `apps/web/.env.local` DOES set `NEXT_PUBLIC_API_URL`,
+  so local builds bake a value CI never sees — the exact reason the
+  bundle-budget table carries CI-measured sums only and local A/B must be
+  in-path (session 117: +39 B on precisely the URL-embedding routes).
+- **Smoke doctrine**: any leg that must retarget a `NEXT_PUBLIC_*` value at
+  BOOT requires a CI-clean build first (move `.env.local` aside at build,
+  THEN set the boot env); over a baked build the override is dead and the
+  leg proves nothing. The cheap runtime probe needs NO rebuild: boot
+  `next start` with an env prefix over a CI-clean build and curl the
+  surfaces (session 233 recipe).
+
 ## Auth (Phase 1)
 
 - **Access token**: JWT signed with `JWT_SECRET`, TTL `JWT_ACCESS_TTL` (default

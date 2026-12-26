@@ -2703,7 +2703,7 @@
   all three lazyCount arms exact-count pinned (3/2/2 statements); RED
   control = dropping the tiebreaker fails EXACTLY the stability arms; CI
   harness arms RED-when-starved verified; 135 suites/2165 tests.)
-- [ ] Ops: `docs/ARCHITECTURE.md` deploy-environment contract section —
+- [x] Ops: `docs/ARCHITECTURE.md` deploy-environment contract section —
   the session-237 probe caught the class head-on: `next build` INLINES
   `NEXT_PUBLIC_*` keys that exist at BUILD time into BOTH bundles (runtime
   overrides are dead), keys absent at build stay live server-side reads, and
@@ -2711,6 +2711,14 @@
   the bake-time-vs-runtime table down (which key, which moment, which
   surfaces move), incl. the session-233/234 origin findings and the CI
   no-`.env.local` shape — today this knowledge is scattered across DEVLOGs.
+  (2026-12-26, session 240; new `## Deploy environment contract` section —
+  key x moment x surface table, Dockerfile BUILD-ARG-vs-runtime split, CI/
+  dev-host/e2e shapes, the retarget-needs-CI-clean-build doctrine; every
+  mechanism row RE-PROVEN live on this tree (Next 15.5.28) by a marker-value
+  build: baked literals in the shared client chunk + both metadata-route
+  files, ZERO `process.env.NEXT_PUBLIC_*` reads left in `.next/static` or
+  `.next/server`, `SITEMAP_TTL_SEC` 0 client / 1 server hit, and the prior
+  CI-clean build's artifacts showed the live-read shape on both sides.)
 - [ ] Perf: k6 crawl-cost regression arm — fold a `sitemap.xml` (+
   `robots.txt`) leg into the guest read profile (`ops/load-test-guest.js`,
   session 182) with its own Trend + a statement-count threshold, so the

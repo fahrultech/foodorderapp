@@ -4,6 +4,81 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-26 20:05 — Session 240 — Phase 35 #3 (Ops) closed: the deploy-environment knowledge that lived scattered across session-117/118/233/234/237 DEVLOGs is now a first-class `## Deploy environment contract (build-time bake vs runtime)` section in `docs/ARCHITECTURE.md` — and because "no unverified claims" applies to docs too, EVERY mechanism row was re-proven live on this tree (Next 15.5.28) before being written down, not copied from memory.
+
+**Built:**
+
+- `docs/ARCHITECTURE.md` — new top-level section between the Decisions
+  block and `## Auth (Phase 1)`: (1) the two-moment mechanism — keys
+  PRESENT at build are textually substituted into BOTH bundles (boot
+  override dead on the server side too), keys ABSENT keep live
+  `process.env.X || fallback` server reads, browser always gets the
+  source-code fallback; (2) the key x moment x surface table —
+  `NEXT_PUBLIC_API_URL` (lib/api.ts module const, rides the shared
+  client chunk), `NEXT_PUBLIC_SITE_URL` (lib/site.ts only — robots
+  `Host:`/`Sitemap:`, every `<loc>`, canonical/og:url, zero client
+  readers; session-234 force-dynamic unifies the derivation MOMENT so
+  robots and sitemap can no longer split-brain whichever way the value
+  arrives), `SITEMAP_TTL_SEC` (non-prefixed -> cannot reach the client;
+  boot value wins per process), and the API's ~50 env.validation keys
+  (pure boot reads — `nest build` never touches env); (3) the four
+  deployment shapes — Docker web image freezes `NEXT_PUBLIC_API_URL` as
+  a BUILD ARG (runner stage never re-exports it: changing the API
+  origin = rebuild), CI is the live-read shape BY PIN (site-origin
+  test vetoes the key from ci.yml + playwright.config), the dev host's
+  untracked `.env.local` is why the budget table is CI-measured-only
+  (+39 B on the URL-embedding routes, session 117), and the retarget-
+  at-boot smoke doctrine (CI-clean build FIRST, or the leg rides a dead
+  override) with the session-233 no-rebuild runtime probe recipe.
+- `docs/ROADMAP.md` — item ticked with the proof summary.
+
+**Verified:**
+
+- LIVE BAKE PROBE (the decisive one): marker build —
+  `NEXT_PUBLIC_API_URL=https://bake-probe.invalid/api NEXT_PUBLIC_SITE_URL=https://bake-probe.invalid npx next build`
+  rc 0 on the session-239 tree; greps over the produced artifacts:
+  baked literal present in `.next/static/chunks/7621-*.js`
+  (`o="https://bake-probe.invalid/api"`) and in
+  `.next/server/chunks/422.js`/`849.js` AND both metadata-route files;
+  `grep -rl 'NEXT_PUBLIC_API_URL'` over `.next/static` and
+  `.next/server` each returned ZERO files (every read substituted);
+  robots.txt/sitemap.xml route.js: marker count 1, live env-read count
+  0 -> runtime override DEAD both sides; build output shows
+  `ƒ /robots.txt` + `ƒ /sitemap.xml` (session-234 flip intact on this
+  tree). Absent-key shape proven from the SAME tree's pre-existing
+  CI-shape build (its chunks carried the live
+  `process.env.NEXT_PUBLIC_API_URL||"http://localhost:4000/api"` form
+  and both route.js kept the live SITE_URL read — that is how
+  sessions 233/234's runtime override could move the surfaces at all).
+  Server-only knob check: `SITEMAP_TTL_SEC` 0 hits under
+  `.next/static`, 1 under `.next/server`. Poisoned probe build deleted
+  (`rm -rf apps/web/.next`) so nothing can serve marker values — the
+  dev-server-hygiene rule.
+- Code-grounding reads for every table cell: lib/api.ts:899, lib/site.ts,
+  app/robots.ts + app/sitemap.ts (force-dynamic declarations + their own
+  doc blocks), apps/web/Dockerfile (ARG stage vs runner ENV),
+  docker-compose web service (build ARG vs runtime `SITEMAP_TTL_SEC`
+  passthrough), root .env.example (both NEXT_PUBLIC keys), env.validation
+  key inventory, playwright.config web env (SITEMAP_TTL_SEC=0). Repo-wide
+  grep: exactly the two NEXT_PUBLIC names, four reading files — the table
+  is COMPLETE by enumeration, not by memory.
+- `node ops/doc-integrity.mjs` rc 0 (issues=0); `git diff --check` clean;
+  sanitizer scan: zero U+2026 / asterisk-mask / literal backslash-u
+  sequences in the added lines (pre-existing example-URL mask-adjacency in
+  env.validation.ts codepoint-verified as NOT-on-disk — display-side
+  masking only).
+- Docs-only increment: no API/web/test source touched, so the
+  jest/next-build/e2e gates are not on this change's critical path (the
+  marker build itself exercised `next build` end-to-end, rc 0).
+
+**Left for next session:** Phase 35 head is now the Perf item — the k6
+crawl-cost regression arm (fold `sitemap.xml` + `robots.txt` legs into
+`ops/load-test-guest.js` with own Trend + statement-count threshold);
+read references/k6-guest-arm.md + references/sitemap-env-smoke-truths.md
+first per the skill. The bake probe recipe (marker build + the four
+greps, ~2 min) is now durable in ARCHITECTURE.md — future sessions cite
+the section instead of re-deriving.
+
 ## 2026-12-26 18:53 — Session 239 — Phase 35 #1 closed: the map pin ceiling became a MEASURED decision — the new `GET /restaurants/pins` answers the map's actual question in ONE bounded hop (slim nine-column rows, every valid-pair restaurant up to the 2000 cap, honest `total`/`unmapped` from a single FILTER aggregate, constant 2-3 statements at ANY corpus size) and `/map` now consumes it. The session-237 rig measured the alternatives first: at a 2006-row corpus the old `limit=50` shape shipped 50 rows of 2006, a sitemap-style page walk costs 41 hops / 122 statements per force-dynamic request, and pins costs 1 hop / 3 statements / 411 kB — the walk was rejected on that data, not on vibes.
 
 **Built:**
