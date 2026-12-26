@@ -2634,7 +2634,7 @@
   stop once an arrow picks a star. Full e2e 260/260 green x2 fresh-seed
   + timing gate OK; bundle margins +45..+55 unchanged (zero app bytes);
   dynamic-guard 11/11/0.)
-- [ ] Perf: per-crawl cost of `sitemap.xml` — every request re-fetches the
+- [x] Perf: per-crawl cost of `sitemap.xml` — every request re-fetches the
   FULL restaurant list through the API (force-dynamic, no cache layer:
   crawlers and monitors hammer it), and the API-down catch() degrades to
   the two static entries. Measure with the session-79 query-logger rig at
@@ -2646,21 +2646,64 @@
   behavior with the flip (e2e or live smoke), and sweep the new knob into
   every registration site per the alert-rule-seven-sites precedent if it
   reaches config validation.
-  (2026-12-25, session 234; FLIPPED: `export const dynamic =
-  'force-dynamic'` rides robots.ts — HEAD built `○ /robots.txt`, the
-  flipped tree builds `ƒ /robots.txt` (both from this session's IN-PATH A/B
-  builds). Live probe on the clean flipped build (runtime-only override at
-  :3100, the session-233 recipe): robots.txt AND sitemap.xml moved to the
-  override origin together — the pre-flip split-brain arm is dead; a
-  runtime garbage value falls back on both surfaces, 200, no crash. The
-  seo.spec doc block moved in the same breath; the declaration is pinned
-  mechanically in e2e/site-origin.test.mjs (RED control: deleting the
-  export fails EXACTLY case 2). Budget N/A MEASURED, and the grep premise
-  corrected: metadata routes DO carry app-build-manifest entries (own
-  route chunks) — the honest argument is the A/B itself: 20 budget rows
-  byte-identical across both builds. Full e2e 255 green x2 fresh-seed +
-  timing gate; `node ops/dynamic-guard.mjs` unchanged 11/11/0; API diff 0
-  so build/jest/drift N/A by construction.)
+  (2026-12-26, session 237; DECISION: snapshot SHIPS — both premise halves
+  corrected by measurement: the old feed never fetched the FULL list (one
+  default-page call, silent truncation at the API's limit-20) and the list
+  route costs TWO statements on a short page (TypeORM 0.3.31 lazyCount
+  skips COUNT — new wire truth, recorded). The fetch became a bounded
+  page walk (50/page × 40 pages, id de-dup, loud `SITEMAP_LIST_TRUNCATED`)
+  behind `SITEMAP_TTL_SEC` (default 600, garbage/blank→default, `0`
+  always-live; resolved once at module load per the knob doctrine; NOT an
+  API-config key — env.validation untouched; docker-compose web gains the
+  runtime passthrough). Outage = last-good snapshot (paths + stamps, so
+  origin re-derivation survives the kill — session-234 contract intact);
+  TTL=0/no-snapshot keeps the static-only shape but LOUD. API-side
+  enabler: every list sort branch ties on `r.id ASC` (5-branch spec pin +
+  real getSql() clause pin). Suite stays live-semantics via web boot
+  `SITEMAP_TTL_SEC=0` (playwright env + boot-env-contract third case,
+  RED control proven). Ladder @2000 rows: cold walk 120 stmts/40 hops/
+  0.606 s; warm 0/40/0.195 s; snapshot 0/0/0.022 s. 47/47 live smoke incl.
+  the re-store, SERVED rung, recovery, bound+warn and byte-identity arms;
+  full e2e 260 ×2, jest 134/2158 (+6), budget rows byte-identical (IN-PATH
+  A/B CI-clean), drift N/A (no entity/migration). Harness truths caught:
+  build-time NEXT_PUBLIC inlining kills runtime overrides (smoke runs on
+  the CI-clean build), the next-server CHILD survives wrapper kills
+  (listener-pid kills + boot identity veto), outage legs must exceed the
+  TTL first, cross-arm legs need a 16 s API-cache flush.)
+
+## Phase 35 — Scale-shape follow-ups from the sitemap audit (opened 2026-12-26, Phase 34 exhausted; from the Perf / Test / Ops evergreen loops)
+
+- [ ] Perf: the storefront MAP page fetches pins via
+  `api.listRestaurants({ limit: MAP_LIMIT })` with `MAP_LIMIT = 50` —
+  exactly the API's hard clamp, so ONE page (max 50 pins) is the shipped
+  ceiling: above 50 restaurants the map silently under-reports while
+  `total` says otherwise. Measure the fetch cost at seed scale AND an
+  inflated corpus with the session-237 rig, then decide: a bounded page
+  walk (the sitemap's shape, now stable thanks to the `r.id` tiebreaker),
+  an explicit server-side "all public pins" endpoint, or keep the bound but
+  make it VISIBLE (honest "N of M pins" UI count). The session-70 map ships
+  deliberate OFF-map rows (Bowl House) — any walk must keep the e2e
+  pin-list contract green.
+- [ ] Test: pagination-stability live-driver spec — seed fixture rows TIED on
+  each sortable column (equal ratings, equal fees, same `createdAt` ms),
+  assert page1 ∩ page2 = ∅ and page1 ∪ page2 = prefix of a full unpaginated
+  read for all three sorts, and pin the lazyCount statement shape (short
+  page: exactly ONE row-select + hours batch, NO count arm; full page: the
+  count arm EXISTS) with the session-171 counter rig — today both facts
+  live only in a scratchpad smoke and a DEVLOG line.
+- [ ] Ops: `docs/ARCHITECTURE.md` deploy-environment contract section —
+  the session-237 probe caught the class head-on: `next build` INLINES
+  `NEXT_PUBLIC_*` keys that exist at BUILD time into BOTH bundles (runtime
+  overrides are dead), keys absent at build stay live server-side reads, and
+  plain server-only knobs (`SITEMAP_TTL_SEC`) never reach the client. Write
+  the bake-time-vs-runtime table down (which key, which moment, which
+  surfaces move), incl. the session-233/234 origin findings and the CI
+  no-`.env.local` shape — today this knowledge is scattered across DEVLOGs.
+- [ ] Perf: k6 crawl-cost regression arm — fold a `sitemap.xml` (+
+  `robots.txt`) leg into the guest read profile (`ops/load-test-guest.js`,
+  session 182) with its own Trend + a statement-count threshold, so the
+  snapshot's amortization is GATED not remembered; read
+  references/k6-guest-arm.md first per the skill.
 
 ## Completed
 

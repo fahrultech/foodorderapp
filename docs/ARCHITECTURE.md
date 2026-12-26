@@ -252,8 +252,13 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   `/restaurants/:id` response uses the canonical restaurant row for its title,
   description, canonical URL, Open Graph card, and Twitter card. Missing
   restaurants are marked `noindex`. `app/sitemap.ts` lists the homepage and every
-  live restaurant while degrading to the homepage if the API is temporarily
-  unavailable; `app/robots.ts` points crawlers at that sitemap and excludes
+  live restaurant through a bounded page walk (50/page, 40-page cap —
+  session 237) cached in-process per `SITEMAP_TTL_SEC` (default 600,
+  garbage/blank to default, `0` always-live, e2e boots with `0`); an API
+  outage serves the last-good snapshot — or the static entries alone when no
+  snapshot exists — so restaurant discovery survives without ever baking URLs
+  into the cache (paths are stored; the origin re-derives per request).
+  `app/robots.ts` points crawlers at that sitemap and excludes
   authenticated/customer workflow routes. `NEXT_PUBLIC_SITE_URL` is the one
   deployment origin used for every absolute URL (localhost is the dev fallback).
 - **Storefront localization uses `next-intl` without locale-prefixed routes** —

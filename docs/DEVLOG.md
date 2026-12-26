@@ -4,6 +4,100 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-26 14:56 — Session 237 — Phase 34 #4 closed: `sitemap.xml` got its crawl-cost treatment AND a premise correction — the pre-session feed never fetched the FULL list at all (one `listRestaurants()` call = the API's DEFAULT page; above 20 rows the sitemap silently shipped 20 entries). Now a bounded page walk (50/page, 40-page cap, id de-dup, loud `SITEMAP_LIST_TRUNCATED` one-shot) behind the new `SITEMAP_TTL_SEC` in-process snapshot (default 600, garbage/blank to default, `0` always-live; e2e boots with `0`, mechanically pinned) that serves the LAST-GOOD list through an API outage instead of collapsing to the two static entries. The walk required an API-side stable total order: the restaurants list now ties on `r.id ASC` in every sort branch (live-proven on the wire: `ORDER BY "r"."rating" DESC, "r"."id" ASC LIMIT 50 OFFSET 0`). 47/47 live smoke, 134/2158 jest (+6), full e2e 260 x2, budget rows byte-identical.
+
+**Built:**
+
+- `apps/web/app/sitemap.ts` (rewrite, one file): `SITEMAP_TTL_SEC` resolved
+  once at module load; `fetchAllRestaurantRows()` page walk de-duped by id
+  with the 2000-restaurant bound; module-scope snapshot storing PATHS + row
+  stamps (never absolute URLs — the session-234 per-request origin
+  derivation keeps working, even mid-outage); cache hit = zero network (hot
+  path deliberately unlogged); expired fetch failure -> `SITEMAP_SNAPSHOT_SERVED
+  entries=N stale_sec=S` last-good rung; TTL=0 (or first-ever failure) keeps
+  the documented static-only degradation but now LOUD (`serving static
+  entries only` warn — the old catch swallowed the outage silently).
+  Session-235 lastmod decision rides unchanged.
+- `apps/api/src/restaurants/restaurants.service.ts` — `addOrderBy('r.id',
+  'ASC')` after the sort switch (one line + comment): rating/fee/createdAt
+  all tie constantly, so page N could gain/lose rows between requests —
+  the sitemap walk (and storefront pagination) is only correct with a
+  unique final key.
+- Specs: `restaurants.service.spec.ts` harness now captures ORDER BY
+  ARGUMENTS (`orderByArgs`), 5-branch `it.each` tiebreaker pin + a real
+  TypeORM `getSql()` probe pinning `ORDER BY r.rating DESC, r.id ASC` +
+  `LIMIT 50 OFFSET` in ONE clause (+6 tests 2152->2158, mock sweeps updated:
+  hours spec, delivery-eta list spec; the Proxy-based fuzz gate proved
+  inert).
+- `e2e/playwright.config.ts` web entry gains `env: { SITEMAP_TTL_SEC: '0' }`
+  (suite stays always-live: the seo.spec live-pairing legs would otherwise
+  be poisonable by any in-suite restaurant mutation inside the TTL window);
+  `e2e/boot-env-contract.test.mjs` third case pins it (RED control proven:
+  deleting the env line fails EXACTLY that case) + the single-env-block
+  veto; `e2e/tests/seo.spec.ts` lastmod doc block gained the snapshot-
+  inertness note.
+- `docker-compose.yml` web service: `SITEMAP_TTL_SEC` runtime passthrough
+  (empty = route default); `docker compose config -q` RC 0.
+
+**Verified:**
+
+- LIVE SMOKE 47/47 (v5; scratch DB, 38-migration chain from empty,
+  `log_statement='all'` set BEFORE boot as postgres, marker windows on the
+  scratch DB): A arm — snapshot stores 6, hit costs ZERO statements AND zero
+  API requests, feed byte-identical within TTL; E arm — TTL=1 re-stores
+  after expiry, outage AFTER expiry logs SERVED entries=6 and keeps all 8
+  locs at 200 with zero statements, recovery re-stores once the API is back;
+  B arm — TTL=0 live request = 2 statements (WIRE TRUTH: TypeORM 0.3.31
+  lazyCount SKIPS the COUNT arm when the page is short of limit — the
+  session-79 "constant 3" figure covers the home list+meta PAIR), warm
+  replay 0 stmts / 1 hop, outage degrades to exactly the 2 static entries
+  with ONE warn line; C/D arms — garbage/blank TTL behave as default;
+  F arm — inflated corpus 2000 rows (injective per-run slug, LATERAL clone):
+  cold walk = 120 statements (=40x3, full pages DO count) / 40 API hops /
+  2002 locs / 2000 lastmods / zero duplicate locs / NO truncation warning at
+  the boundary; warm replay 0 stmts, byte-identical; S arm — snapshot at
+  scale replays at ZERO hops (0.022 s vs 0.195 s warm-live vs 0.606 s cold);
+  G arm — 2051 rows clips at 2000 with EXACTLY ONE `SITEMAP_LIST_TRUNCATED`
+  warn, outage keeps the full capped feed identical.
+- Smoke-harness truths caught by the two earlier arms and fixed in the rig:
+  `next build` inlines NEXT_PUBLIC keys that EXISTED at build time into the
+  SERVER bundle (runtime overrides of `NEXT_PUBLIC_API_URL` are dead when
+  .env.local was present at build — the smoke runs on the CI-clean build;
+  keys unset at build stay live reads, which is why session 234 worked);
+  the npx/next wrapper's next-server CHILD survives wrapper kills and
+  hijacks the port (session-187 class, confirmed) — boots now identify by
+  `ss -ltnp` listener pid; outage legs must exceed the TTL BEFORE the kill
+  (a fresh snapshot = zero fetch = no SERVED line — v4's G2 "fail" was
+  correct behavior, re-pinned honestly); cross-arm measurement needs a
+  16 s API-cache flush after bulk row changes.
+- API: `nest build` clean; jest 134 suites/2158 tests (+6 vs session
+  231-era 2152 baseline) on the 2-worker cap.
+- Full e2e TWICE on fresh seeds: 260/260 x2 (9.5 m / 9.3 m) on the tree —
+  all four seo legs green with the page-walk feed; fixture-timing gate OK
+  (41 labels, 20 prior runs merged).
+- Bundle gate: IN-PATH A/B, CI-clean builds (`.env.local` moved aside), both
+  trees — all 20 budget rows BYTE-IDENTICAL (diff empty) and the enforcing
+  gate RC 0 on my tree (the metadata-route chunk is not a table row; shared
+  client chunks untouched: lib/api is imported for API_URL only, server-side).
+- `node ops/dynamic-guard.mjs` unchanged 11/11/0 (the `force-dynamic` export
+  rides the rewritten file). Drift pipeline N/A by construction: no entity/
+  migration touched (ORDER BY change is query-side).
+- Sanitizer scan: all added lines across the 9 touched files codepoint-
+  checked — zero U+2026 masks, zero asterisk-mask sequences, zero
+  backslash-u escape literals; `git diff --check` clean; the compose edit
+  verified against this file's historical mask class.
+
+**Left for next session:** Phase 34 exhausted — Phase 35 opened from the
+Perf/Test/Ops loops with the audit's direct follow-ups. Queue head: the
+storefront MAP page fetches pins with `listRestaurants({ limit: MAP_LIMIT })`
+— same silent-clamp class the sitemap just died of (the API clamps limit to
+50); measure first, then decide walk vs endpoint vs documented bound. Also
+queued: the pagination-stability + lazyCount counter-rig spec (today both
+live only in the scratchpad smoke), the ARCHITECTURE deploy-environment
+(bake-vs-runtime env) section, and a k6 sitemap/robots crawl-cost leg.
+
+---
+
 ## 2026-12-25 20:31 — Session 236 — Phase 34 #3 closed: keyboard-walk parity reached on ALL customer surfaces — `focus-skip-a11y` gains four full-cycle legs (`/favorites` grouped-heart ladder, `/addresses` book ladder, the receipt OrderVerify island incl. both proof rungs, and the unrated rating card), 256->260 tests. Zero app diff: the walker gained only PAGE-SCOPED naming branches, every new stop passed the exact-ring contract on first live measurement (no focus bug surfaced), and all four legs are read-only by construction — intercepted favorites payload, tabbed-never-clicked address buttons, GET-only receipt unlock, intercepted empty `/reviews/my` for the form state with arrows picking and Submit never pressed.)
 
 **Built:**

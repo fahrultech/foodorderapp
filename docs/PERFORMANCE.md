@@ -2358,6 +2358,83 @@ pins. Honesty gates match the template suite: CI without `DATABASE_URL` goes
 red rather than skipping; fresh-empty-DB CI-shape arm green. The suite runs in
 every api-job push via `npm test`.
 
+## Sitemap crawl cost audit + snapshot decision — December 26, 2026 (session 237, Phase 34 #4)
+
+Method: session-79/150 query-logger rig — scratch DB (38-migration chain +
+seed) with `ALTER DATABASE ... SET log_statement='all'` set as postgres
+BEFORE boot, per-request bracketed marker windows, API on :4100, the SAME
+CI-clean production build of the web app started per arm with different
+`SITEMAP_TTL_SEC` env values on :3100. Full script: scratchpad
+`sitemap-smoke.sh`, 47/47 assertions green; two earlier arms (v1/v3) caught
+harness classes recorded below.
+
+**Premise corrections (both measured, not assumed).**
+
+1. The pre-session feed did NOT "re-fetch the FULL restaurant list":
+   `api.listRestaurants()` sent no `limit`, so the API answered its DEFAULT
+   page — above 20 rows the sitemap silently shipped 20 restaurant entries
+   no matter how many existed. The increment is a bounded page walk
+   (`?limit=50&page=1..40`, id de-dup, `SITEMAP_LIST_TRUNCATED` warn when the
+   40-page bound clips) — the inflated corpus proves it: 2000 rows ->
+   2002 `<loc>` (2000 + the 2 static), zero duplicates, exactly 40 API hops;
+   2051 rows -> clipped at 2000 with ONE warn line.
+2. The list route costs TWO statements per request, not three, whenever the
+   page comes back SHORT of `limit`: TypeORM 0.3.31 `getManyAndCount` runs a
+   **lazyCount** — `items.length < take` proves there is no next page, so the
+   COUNT arm never executes (live windows W2 = 2 at seed scale; W4 = 120 =
+   40x3 when every page is full). Session 79's "constant 3" figure covers the
+   storefront home pair (list + `meta/cuisines`), a different request unit.
+
+**Cost ladder (2000-row corpus, single sitemap.xml request):**
+
+| Arm | stmts | API hops | time | notes |
+| --- | --- | --- | --- | --- |
+| always-live, cache cold | 120 | 40 | 0.606 s | full walk, 392,318 B body |
+| always-live, cache warm (API `HTTP_CACHE_TTL_SEC=15`) | 0 | 40 | 0.195 s | every page served from the session-103 store, byte-identical |
+| snapshot hit (`SITEMAP_TTL_SEC=600`) | 0 | 0 | 0.022 s | zero network, byte-identical |
+
+Seed scale: live request = 2 statements (lazyCount, one short page);
+snapshot hit = 0/0.
+
+**Decision — snapshot ships, default 600 s, `0` = always-live.** The knob
+follows the session-67/80/103 doctrine (resolved once at module load;
+garbage/blank -> default; never crash). Rationale, each half measured:
+(a) the API-side cache already collapses repeat crawls to zero SQL, but every
+request still pays 1 (seed) to 40 (2000-row) internal HTTP round trips +
+body re-serialization — the snapshot removes those too (0.022 s vs 0.195 s);
+(b) the OUTAGE rung is the real win — an expired snapshot + failing list
+serves the last-good restaurant entries (pinned: `SITEMAP_SNAPSHOT_SERVED
+entries=6 stale_sec=...`, feed keeps all rows, recovery re-stores), where the
+pre-session behavior collapsed discovery to the two static entries; (c) the
+snapshot stores PATHS + stamps, so session-234's per-request origin
+derivation still runs during an outage (pinned: locs identical across the
+kill, runtime-override semantics intact).
+
+Harness traps caught live (recorded per doctrine): (1) `next build` INLINES
+`process.env.NEXT_PUBLIC_*` keys that EXISTED at build time (`.env.local`'s
+`NEXT_PUBLIC_API_URL`) into the SERVER bundle — runtime overrides then
+silently do nothing; unset-at-build keys (session 234's
+`NEXT_PUBLIC_SITE_URL`) stay live reads. The smoke therefore runs on the
+CI-clean build. (2) `npx next start` / `node_modules/.bin/next` spawn a
+next-server CHILD that survives a wrapper-pid kill and keeps the port — a
+later arm's assertions were silently served by the earlier boot (session-187
+class, confirmed here by a hijacker still listening 20 minutes later); boots
+now kill/identify by `ss -ltnp` listener pid. (3) Outage legs must exceed
+the TTL before killing the API — a fresh snapshot answers with ZERO fetches,
+so the SERVED line can never appear (v4 G2 "failure" was the correct
+fresh-hit behavior, re-pinned as `no SERVED line == 0`). (4) Cross-arm
+measurements need the API's own 15 s cache flushed (`sleep 16`) after bulk
+row changes — a pre-inflation cached page-1 body (6 rows < limit) broke the
+inflated walk at page 1.
+
+Suite posture: the e2e web boot pins `SITEMAP_TTL_SEC=0`
+(playwright.config.ts env + `e2e/boot-env-contract.test.mjs` third case,
+RED control proven — deleting the env line fails exactly that case), so all
+existing seo.spec live-pairing legs keep their session-235 semantics. The
+`r.id ASC` tiebreaker (API) makes every list walk deterministic — with the
+inflated corpus tied at default rating 4.5 the 2000-row walk would otherwise
+skip and duplicate rows across pages.
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:
