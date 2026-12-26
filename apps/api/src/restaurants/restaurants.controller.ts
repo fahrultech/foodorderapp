@@ -23,6 +23,7 @@ import {
   ApiError,
   PaginatedRestaurantsResponse,
   RestaurantHoursViewResponse,
+  RestaurantPinsResponse,
   RestaurantResponse,
   RestaurantWithMenuResponse,
 } from '../common/swagger-response-models';
@@ -71,6 +72,14 @@ export class RestaurantsController {
   @ApiOkResponse({ type: String, isArray: true, description: 'Sorted distinct non-empty cuisine names.' })
   cuisines() {
     return this.service.distinctCuisines();
+  }
+
+  /** All public map pins (declared before :id like meta/cuisines above). */
+  @Get('pins')
+  @ApiOperation({ summary: 'Storefront map pins (public, bounded)', description: 'Returns `{ items, total, unmapped, limit }`: every restaurant with a valid coordinate pair (half pairs and out-of-range values are NOT pins, session-70 guard semantics), slim columns only, in the list\'s stable rating-DESC / id-ASC order, capped at `limit` (2000). `total` counts valid-pair rows even past the cap (the map renders "showing the first N of M"); `unmapped` counts the coordinate-less rows behind. Constant 2-3 statements at any corpus size (Phase 35 #1 decision record). NOT an http-cache target — like /restaurants/meta/cuisines the uuid gate of cacheTargetOf leaves it a live read.' })
+  @ApiOkResponse({ type: RestaurantPinsResponse })
+  pins() {
+    return this.service.findPins();
   }
 
   /** Owner's own restaurants (declared before :id so it isn't captured). */

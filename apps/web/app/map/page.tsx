@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { api } from '@/lib/api';
+import { fetchRestaurantPins, type RestaurantPin } from '@/lib/api';
 import RestaurantMapView, { type PinnedRestaurant } from '@/components/RestaurantMapView';
 
 export const dynamic = 'force-dynamic';
@@ -10,26 +10,29 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('metaTitle'), description: t('metaDescription') };
 }
 
-/** The storefront map cap — the server page pulls one big page of restaurants. */
-const MAP_LIMIT = 50;
-
 export default async function MapPage() {
   const t = await getTranslations('Map');
 
-  let items: Awaited<ReturnType<typeof api.listRestaurants>>['items'] = [];
+  // Phase 35 #1: the pins endpoint answers the map's ACTUAL question —
+  // every valid-pair restaurant in one bounded hop (server cap 2000, honest
+  // `total`/`unmapped` past it) instead of the list route's 50-row clamp
+  // that capped the map while shipping 21 columns per row.
+  let items: RestaurantPin[] = [];
   let total = 0;
+  let unmapped = 0;
   let apiDown = false;
   try {
-    const list = await api.listRestaurants({ limit: MAP_LIMIT });
-    items = list.items;
-    total = list.total;
+    const pins = await fetchRestaurantPins();
+    items = pins.items;
+    total = pins.total;
+    unmapped = pins.unmapped;
   } catch {
     apiDown = true;
   }
 
-  // Only a VALID, COMPLETE pair earns a pin. The API guarantees the pair
-  // rule, but the storefront map defends the render for legacy rows, raw
-  // SQL writes and any future schema drift.
+  // Only a VALID, COMPLETE pair earns a pin. The endpoint filters the pair
+  // rule server-side (same bounds), but the storefront defends the render
+  // for legacy rows, raw SQL writes and any future schema drift.
   const pinned: PinnedRestaurant[] = items
     .filter(
       (r): r is typeof r & { latitude: number; longitude: number } =>
@@ -74,7 +77,7 @@ export default async function MapPage() {
         <>
           <p className="mb-4 text-sm text-stone-500">
             {t('placesOnMap', { count: pinned.length })}
-            {total > items.length ? ` · ${t('showingFirst', { count: items.length, total })}` : ''}
+            {total > pinned.length ? ` · ${t('showingFirst', { count: pinned.length, total })}` : ''}
           </p>
           <RestaurantMapView restaurants={pinned} />
 
@@ -104,9 +107,9 @@ export default async function MapPage() {
                 </li>
               ))}
             </ul>
-            {items.length > pinned.length && (
+            {unmapped > 0 && (
               <p className="mt-3 text-xs text-stone-400">
-                {t('unmappedHidden', { count: items.length - pinned.length })}
+                {t('unmappedHidden', { count: unmapped })}
               </p>
             )}
           </section>

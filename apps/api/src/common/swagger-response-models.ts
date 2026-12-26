@@ -646,6 +646,55 @@ export class PaginatedRestaurantsResponse {
   limit: number;
 }
 
+/**
+ * Slim storefront map pin (Phase 35 #1) — exactly what `/map` renders, no
+ * menu/pricing/ETA columns. Coordinates are present BY CONSTRUCTION: rows
+ * without a valid pair never enter this response (they are counted in the
+ * envelope's `unmapped` instead).
+ */
+export class RestaurantPinResponse {
+  @ApiProperty({ type: 'string', format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: 'warung-nusantara' })
+  slug: string;
+
+  @ApiProperty({ example: 'Warung Nusantara' })
+  name: string;
+
+  @ApiProperty({ type: 'string', nullable: true, example: 'Indonesian' })
+  cuisine: string | null;
+
+  @ApiProperty({ type: 'string', nullable: true, example: 'Jakarta' })
+  city: string | null;
+
+  @ApiProperty({ description: 'LEGACY manual toggle — `isOpenNow` is the one to trust.' })
+  isOpen: boolean;
+
+  @ApiProperty({ type: 'boolean', description: 'Derived from the weekly schedule (session-68 rule), falling back to `isOpen`.' })
+  isOpenNow: boolean;
+
+  @ApiProperty({ type: 'number', example: -6.1945, description: 'WGS84 decimal degrees, -90..90 (CHECK-backed).' })
+  latitude: number;
+
+  @ApiProperty({ type: 'number', example: 106.8227, description: 'WGS84 decimal degrees, -180..180 (CHECK-backed).' })
+  longitude: number;
+}
+
+export class RestaurantPinsResponse {
+  @ApiProperty({ type: () => [RestaurantPinResponse] })
+  items: RestaurantPinResponse[];
+
+  @ApiProperty({ type: 'integer', description: 'Restaurants with a VALID coordinate pair (all of them, not just the returned window).' })
+  total: number;
+
+  @ApiProperty({ type: 'integer', description: 'Restaurants without a valid pair — off the map, counted honestly.' })
+  unmapped: number;
+
+  @ApiProperty({ type: 'integer', description: 'Server-side cap: `items` never exceeds this; when it equals `total` the map shows everything.' })
+  limit: number;
+}
+
 // ---------------------------------------------------------------------------
 // Search (public fuzzy storefront search, pg_trgm)
 // ---------------------------------------------------------------------------

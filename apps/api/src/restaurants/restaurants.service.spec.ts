@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { RestaurantsService } from './restaurants.service';
+import { MAP_PINS_CAP, RestaurantsService } from './restaurants.service';
 import { Restaurant } from './restaurant.entity';
 import { UserRole } from '../users/user.entity';
 
@@ -762,5 +762,126 @@ describe('RestaurantsService.findOrderScope — order-path projection (perf cont
     const service = new RestaurantsService({ findOne } as any, {} as any);
     await expect(service.findOrderScope('garbage')).resolves.toBeNull();
     expect(findOne).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Phase 35 #1 — GET /restaurants/pins service contract. The map's question is
+ * "every valid-pair restaurant, slim, bounded" — pinned here: the FILTER
+ * aggregate drives total/unmapped, the QB carries the valid-pair predicate +
+ * stable order + hard cap, the hours read stays a single batched-IN, and the
+ * slim view exposes EXACTLY the nine PinnedRestaurant fields (never the raw
+ * schedule rows, never menu/pricing columns).
+ */
+describe('RestaurantsService.findPins — all-public map pins (Phase 35 #1)', () => {
+  const PIN_A = 'aaaaaaaa-4aaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const PIN_B = 'bbbbbbbb-4bbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  function pinsHarness(
+    agg: any,
+    rows: any[] = [],
+    hours?: { find: jest.Mock },
+  ) {
+    const calls: string[] = [];
+    const qb: any = {
+      select: jest.fn((...a: any[]) => (calls.push(`select:${JSON.stringify(a[0])}`), qb)),
+      where: jest.fn((sql: string) => (calls.push(`where:${sql}`), qb)),
+      orderBy: jest.fn((...a: string[]) => (calls.push(`orderBy:${a.join(',')}`), qb)),
+      addOrderBy: jest.fn((...a: string[]) => (calls.push(`addOrderBy:${a.join(',')}`), qb)),
+      limit: jest.fn((n: number) => (calls.push(`limit:${n}`), qb)),
+      getMany: jest.fn(async () => rows),
+    };
+    const repo: any = {
+      createQueryBuilder: jest.fn(() => qb),
+      query: jest.fn(async () => agg),
+    };
+    const service = new RestaurantsService(
+      repo,
+      {} as any,
+      undefined,
+      hours as any,
+    );
+    return { repo, qb, calls, service };
+  }
+
+  it('maps the slim view: exactly nine keys per pin, schedule rows never leak', async () => {
+    const rows = [
+      {
+        id: PIN_A,
+        slug: 'a',
+        name: 'A',
+        cuisine: null,
+        city: undefined,
+        isOpen: true,
+        timeZone: null,
+        latitude: -6.1,
+        longitude: 106.8,
+        // hydrated extras a partial-select entity never carries, but attach
+        // internals must not leak either:
+        rating: 4.5,
+        description: 'should not ship',
+      },
+    ];
+    const hours = { find: jest.fn(async () => []) };
+    const { service } = pinsHarness([{ total: '1', mapped: '1' }], rows, hours);
+    const out = await service.findPins();
+    expect(out.items).toHaveLength(1);
+    expect(Object.keys(out.items[0]).sort()).toEqual(
+      ['city', 'cuisine', 'id', 'isOpen', 'isOpenNow', 'latitude', 'longitude', 'name', 'slug'].sort(),
+    );
+    expect(out.items[0]).toMatchObject({ cuisine: null, city: null, isOpenNow: true });
+    expect((out.items[0] as any).hours).toBeUndefined();
+    expect((out.items[0] as any).description).toBeUndefined();
+    expect(out.total).toBe(1);
+    expect(out.unmapped).toBe(0);
+    expect(out.limit).toBe(MAP_PINS_CAP);
+    // hours stays ONE batched-IN read (session-68 contract)
+    expect(hours.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('aggregate is the truth: string bigints coerce, tuple-shaped driver output normalizes', async () => {
+    // pg delivers COUNT aggregates as STRINGS; a defensive [rows] tuple shape
+    // (session-71 class) must not crash the read.
+    const rows = [
+      { id: PIN_A, slug: 'a', name: 'A', isOpen: true, timeZone: null, latitude: 1, longitude: 2 },
+      { id: PIN_B, slug: 'b', name: 'B', isOpen: true, timeZone: null, latitude: 3, longitude: 4 },
+    ];
+    const { service } = pinsHarness([[{ total: '7', mapped: '2' }]], rows);
+    const out = await service.findPins();
+    expect(out.total).toBe(2);
+    expect(out.unmapped).toBe(5);
+    expect(out.items.map((p) => p.id)).toEqual([PIN_A, PIN_B]);
+    // optional hours repo absent: isOpenNow falls back to isOpen (session-68 rule)
+    expect(out.items.every((p) => p.isOpenNow === p.isOpen)).toBe(true);
+  });
+
+  it('zero pins: 1 statement only — no QB, no hours read; unmapped still honest', async () => {
+    const hours = { find: jest.fn() };
+    const { repo, service } = pinsHarness([{ total: '3', mapped: '0' }], [], hours);
+    const out = await service.findPins();
+    expect(out).toEqual({ items: [], total: 0, unmapped: 3, limit: MAP_PINS_CAP });
+    expect(repo.createQueryBuilder).not.toHaveBeenCalled();
+    expect(hours.find).not.toHaveBeenCalled();
+  });
+
+  it('QB shape: valid-pair predicate + rating DESC / id ASC + hard cap', async () => {
+    const { service, calls } = pinsHarness([{ total: '1', mapped: '1' }], []);
+    // mapped>0 forces the QB leg; rows empty only skips the hours read
+    const out = await service.findPins();
+    expect(out.items).toEqual([]);
+    const where = calls.find((c) => c.startsWith('where:')) ?? '';
+    for (const frag of [
+      'latitude IS NOT NULL',
+      'longitude IS NOT NULL',
+      'latitude BETWEEN -90 AND 90',
+      'longitude BETWEEN -180 AND 180',
+    ]) {
+      expect(where).toContain(frag);
+    }
+    expect(calls).toContain('orderBy:r.rating,DESC');
+    expect(calls).toContain('addOrderBy:r.id,ASC');
+    expect(calls).toContain(`limit:${MAP_PINS_CAP}`);
+    // the aggregate rides the SAME predicate (single definition)
+    expect(calls.some((c) => c.startsWith('where:') && c.includes('BETWEEN -90 AND 90'))).toBe(true);
   });
 });

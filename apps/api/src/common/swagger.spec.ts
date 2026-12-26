@@ -206,6 +206,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants', 'post'],
       ['/restaurants/meta/cuisines', 'get'],
       ['/restaurants/mine', 'get'],
+      ['/restaurants/pins', 'get'],
       ['/restaurants/{id}', 'get'],
       ['/restaurants/{id}', 'patch'],
       ['/restaurants/{id}/hours', 'patch'],
@@ -354,6 +355,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
     // Deliberately public (no Authorization required):
     for (const [path, method] of [
       ['/restaurants', 'get'],
+      ['/restaurants/pins', 'get'],
       ['/search', 'get'],
       ['/orders', 'post'], // optional auth: guest checkout
       ['/promos/validate', 'post'],
@@ -454,6 +456,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/restaurants', 'post', 201, 'ref:RestaurantResponse'],
       ['/restaurants/meta/cuisines', 'get', 200, 'strArray'],
       ['/restaurants/mine', 'get', 200, 'array:RestaurantResponse'],
+      ['/restaurants/pins', 'get', 200, 'ref:RestaurantPinsResponse'],
       ['/restaurants/{id}', 'get', 200, 'ref:RestaurantWithMenuResponse'],
       ['/restaurants/{id}', 'patch', 200, 'ref:RestaurantResponse'],
       ['/restaurants/{id}/hours', 'patch', 200, 'ref:RestaurantHoursViewResponse'],
@@ -522,7 +525,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/admin/promos/{id}/usages', 'get', 200, 'ref:PromoUsageListResponse'],
       ['/search', 'get', 200, 'ref:SearchResultsResponse'],
     ];
-    expect(SUCCESS.length).toBe(91);
+    expect(SUCCESS.length).toBe(92);
     for (const [path, method, code, kind] of SUCCESS) {
       const res = doc.paths[P(path)]?.[method]?.responses?.[String(code)];
       if (!res) throw new Error(`${method} ${path}: no ${code} response documented`);

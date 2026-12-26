@@ -28,7 +28,13 @@ import {
 } from '../common/int-range';
 import { UserRole } from '../users/user.entity';
 import { isUuid } from '../common/uuid';
-import { resolveCoordinatePair } from '../common/map-coordinates';
+import {
+  LATITUDE_MAX,
+  LATITUDE_MIN,
+  LONGITUDE_MAX,
+  LONGITUDE_MIN,
+  resolveCoordinatePair,
+} from '../common/map-coordinates';
 import { City } from '../cities/city.entity';
 import { MenuService } from '../menu/menu.service';
 
@@ -47,6 +53,41 @@ export interface RestaurantHoursView {
   timeZone: string | null;
   days: RestaurantHours[];
   isOpenNow: boolean;
+}
+
+/**
+ * Phase 35 #1: hard server-side bound for GET /restaurants/pins. One map
+ * response never exceeds this; `total` stays honest past the cap so the
+ * storefront keeps rendering "showing the first N of M". Same order of
+ * bound the sitemap walk carries (40 pages x 50).
+ */
+export const MAP_PINS_CAP = 2000;
+
+/** Slim storefront map row — exactly what PinnedRestaurant renders. */
+export interface RestaurantPinView {
+  id: string;
+  slug: string;
+  name: string;
+  cuisine: string | null;
+  city: string | null;
+  isOpen: boolean;
+  isOpenNow: boolean;
+  latitude: number;
+  longitude: number;
+}
+
+/**
+ * Valid coordinate PAIR predicate — bounds come from the single definition
+ * in common/map-coordinates (the migration CHECKs mirror them), and a half
+ * pair is NOT a pin. `ref` prefixes the columns ('r.' inside the QB, '' in
+ * the raw aggregate).
+ */
+function pairSql(ref: string): string {
+  return (
+    `${ref}latitude IS NOT NULL AND ${ref}longitude IS NOT NULL AND ` +
+    `${ref}latitude BETWEEN ${LATITUDE_MIN} AND ${LATITUDE_MAX} AND ` +
+    `${ref}longitude BETWEEN ${LONGITUDE_MIN} AND ${LONGITUDE_MAX}`
+  );
 }
 
 @Injectable()
@@ -218,6 +259,88 @@ export class RestaurantsService {
     // ONE batched hours query for the whole page (the batched-IN contract
     // the option-groups attach set in session 65/66).
     return { items: await this.attachHours(items), total, page, limit };
+  }
+
+  /**
+   * ALL PUBLIC MAP PINS (Phase 35 #1, session 239). The storefront map used
+   * to ride `GET /restaurants?limit=50` — the list's hard clamp, so above 50
+   * restaurants the map capped at 50 pins (the `showingFirst N of M` copy
+   * made the bound visible, never wrong, but the pins stayed missing). A
+   * page walk would repeat the sitemap's cost shape (N/50 hops per
+   * force-dynamic request — snapshot machinery the live map cannot amortize
+   * through); this endpoint answers the map's ACTUAL question instead:
+   * every valid-coordinate-pair row, slim columns only, in the list's
+   * stable rating-DESC / id-ASC order, behind a server-side hard cap.
+   *
+   * Statement shape is CONSTANT 2-3 regardless of corpus size:
+   *  1. one aggregate (`FILTER`) for the honest `total`/`unmapped` counts,
+   *  2. the capped pin SELECT,
+   *  3. the batched hours read (skipped when the aggregate found no pins or
+   *     the optional hours repo is absent — `attachHours` early-return).
+   *
+   * The valid-pair predicate mirrors the migration CHECK domains
+   * (common/map-coordinates bounds) and the storefront render guard, so a
+   * half pair from a raw-SQL write counts as UNMAPPED, never as a pin.
+   */
+  async findPins(): Promise<{
+    items: RestaurantPinView[];
+    total: number;
+    unmapped: number;
+    limit: number;
+  }> {
+    const aggRaw = await this.repo.query(
+      `SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE ${pairSql('')}) AS mapped FROM "restaurants"`,
+    );
+    // Session-71 normalization: the driver hands SELECTs as a row array, but
+    // never trust the shape across wrapper versions. COUNT aggregates arrive
+    // as STRINGS over pg (bigint) — Number() them.
+    const aggRows = Array.isArray(aggRaw?.[0]) ? aggRaw[0] : Array.isArray(aggRaw) ? aggRaw : [];
+    const agg = aggRows[0] ?? { total: 0, mapped: 0 };
+    const totalAll = Number(agg.total ?? 0);
+    const mappedTotal = Number(agg.mapped ?? 0);
+    if (!mappedTotal) {
+      return { items: [], total: 0, unmapped: totalAll, limit: MAP_PINS_CAP };
+    }
+
+    const rows = await this.repo
+      .createQueryBuilder('r')
+      .select([
+        'r.id',
+        'r.slug',
+        'r.name',
+        'r.cuisine',
+        'r.city',
+        'r.isOpen',
+        'r.timeZone',
+        'r.latitude',
+        'r.longitude',
+      ])
+      .where(pairSql('r.'))
+      .orderBy('r.rating', 'DESC')
+      .addOrderBy('r.id', 'ASC')
+      .limit(MAP_PINS_CAP)
+      .getMany();
+
+    // ONE batched hours read shared with the list/detail attaches; the slim
+    // map view ships the DERIVED isOpenNow, never the raw schedule rows.
+    await this.attachHours(rows);
+    const items: RestaurantPinView[] = rows.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      name: r.name,
+      cuisine: r.cuisine ?? null,
+      city: r.city ?? null,
+      isOpen: r.isOpen,
+      isOpenNow: (r as any).isOpenNow ?? r.isOpen,
+      latitude: r.latitude as number,
+      longitude: r.longitude as number,
+    }));
+    return {
+      items,
+      total: mappedTotal,
+      unmapped: Math.max(totalAll - mappedTotal, 0),
+      limit: MAP_PINS_CAP,
+    };
   }
 
   async findOne(id: string) {

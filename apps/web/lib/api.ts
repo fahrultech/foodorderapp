@@ -943,6 +943,40 @@ export function isUnauthorized(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
 
+/** Slim map-pin row — the nine fields GET /restaurants/pins ships (Phase 35 #1). */
+export interface RestaurantPin {
+  id: string;
+  slug: string;
+  name: string;
+  cuisine: string | null;
+  city: string | null;
+  isOpen: boolean;
+  isOpenNow: boolean;
+  latitude: number;
+  longitude: number;
+}
+
+export interface RestaurantPinsResult {
+  items: RestaurantPin[];
+  /** Valid-pair rows in the whole table (honest past the cap). */
+  total: number;
+  /** Coordinate-less rows — off the map, counted not hidden. */
+  unmapped: number;
+  /** Server-side cap: items never exceed this. */
+  limit: number;
+}
+
+/**
+ * ALL PUBLIC MAP PINS (Phase 35 #1). A STANDALONE module export, deliberately
+ * NOT a member of the `api` object literal: only the server-rendered /map
+ * page imports it, and object-literal additions ride EVERY client chunk that
+ * imports `api` (sessions 132/137 uniform +N budget class) — a new named
+ * export tree-shakes out of the client bundles entirely.
+ */
+export function fetchRestaurantPins(): Promise<RestaurantPinsResult> {
+  return request<RestaurantPinsResult>('/restaurants/pins');
+}
+
 /**
  * True when a failed request means "the API itself is unreachable" — a
  * network drop (raw fetch throws TypeError, never an ApiError) or a 5xx.
