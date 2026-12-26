@@ -90,6 +90,15 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   backslash-u escape literals; `git diff --check` clean;
   `node ops/doc-integrity.mjs` issues=0.
 
+**CI STATUS:** the run for this push (`0070d48`) went RED only in the API
+job's `Initialize containers` step - three "Docker pull failed with exit
+code 1" annotations, i.e. the Postgres service image never pulled and jest
+did not run (no jest-detail annotations at all). Infrastructure transient:
+Web build, the FULL E2E job, and BOTH drift-check jobs (PG15 + PG16) passed
+on the same SHA. The follow-up docs push re-triggers the pipeline; if the
+API job is still pull-failing on the next run, escalate instead of assuming
+green.
+
 **Left for next session:** Phase 35 queue head is now the Ops item — the
 `docs/ARCHITECTURE.md` deploy-environment contract section (bake-time-vs-
 runtime env table incl. the session-233/234 origin findings and the CI
