@@ -4,6 +4,99 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-26 18:53 — Session 239 — Phase 35 #1 closed: the map pin ceiling became a MEASURED decision — the new `GET /restaurants/pins` answers the map's actual question in ONE bounded hop (slim nine-column rows, every valid-pair restaurant up to the 2000 cap, honest `total`/`unmapped` from a single FILTER aggregate, constant 2-3 statements at ANY corpus size) and `/map` now consumes it. The session-237 rig measured the alternatives first: at a 2006-row corpus the old `limit=50` shape shipped 50 rows of 2006, a sitemap-style page walk costs 41 hops / 122 statements per force-dynamic request, and pins costs 1 hop / 3 statements / 411 kB — the walk was rejected on that data, not on vibes.
+
+**Built:**
+
+- `apps/api/src/restaurants/restaurants.service.ts` — `MAP_PINS_CAP = 2000`,
+  `RestaurantPinView`, a module-private `pairSql(ref)` predicate (bounds from
+  the single `common/map-coordinates.ts` definition, so a HALF pair from a
+  raw-SQL write counts UNMAPPED, never renders as a pin), and `findPins()`:
+  one `COUNT(*) FILTER` aggregate -> zero-pins short-circuit (QB and hours
+  legs skipped) -> capped slim SELECT in the list's stable rating-DESC /
+  `r.id` ASC order -> `attachHours` reuse (the schedule rows stay internal;
+  the response ships only the derived `isOpenNow`).
+- `apps/api/src/restaurants/restaurants.controller.ts` — `@Get('pins')`
+  declared before `:id` (the literal segment wins; control leg proves a
+  junk segment still 400s on ParseUUIDPipe), public, swagger-documented.
+  Route deliberately NOT added to any http-cache target: like
+  `/restaurants/meta/cuisines` the uuid gate of `cacheTargetOf` leaves it a
+  live read — pinned in the spec via header shape.
+- `apps/api/src/common/swagger-response-models.ts` — `RestaurantPinResponse`
+  + `RestaurantPinsResponse` (defined before consumers per the session-119
+  lazy-thunk rule); `swagger.spec.ts` — expected-ops, the
+  deliberately-public list, SUCCESS entry, count pin 91 -> 92.
+- `apps/web/lib/api.ts` — `fetchRestaurantPins` + types as STANDALONE module
+  exports, NOT `api`-object members: only the server-rendered `/map` imports
+  it, so it tree-shakes out of every client chunk (sessions 132/137
+  uniform-shift class avoided by construction — and proven below).
+- `apps/web/app/map/page.tsx` — data source swapped; `showingFirst` now
+  fires past the 2000 cap (was the 50 clamp), `unmappedHidden` rides the
+  server `unmapped` count instead of fetched-minus-valid; the render-side
+  range re-validation guard stays untouched; zero message-catalog edits.
+- Tests: `apps/api/src/restaurants/map-pins.http.spec.ts` (NEW, the
+  session-171/237 counter rig over the real DataSource: 200 envelope keys,
+  weak-auto-Etag-only + no Cache-Control, fixture membership by PAIR
+  validity against an INDEPENDENT JS oracle with a [before, after]
+  concurrency bracket, rating-then-uuid stable order, EXACTLY
+  [aggregate, capped SELECT, hours-batch] = 3 statements with one
+  `restaurant_hours` mention); +4 units in `restaurants.service.spec.ts`
+  (nine-key slim view no-leak, string-bigint coercion + tuple normalize,
+  zero-pins single-statement short-circuit, predicate/order/cap legs).
+- `docs/ARCHITECTURE.md` — the pins-route contract bullet (decision record
+  incl. why the walk lost).
+
+**Verified:**
+
+- `nest build` clean; full jest 136 suites / 2172 tests (+1 suite / +7 vs
+  session 238's 135/2165) on the 2-worker cap; targeted suites green
+  standalone too.
+- LIVE SMOKE 25/25 (scratch DB, 38-migration chain from empty,
+  `log_statement='all'` as postgres BEFORE boot, per-run marker windows on
+  the scratch DB, `METRICS_SNAPSHOT_INTERVAL_SEC=0` so no tick pollutes a
+  window, GATE leg proves the counter reads non-zero first): A arm —
+  seed scale total 5 / unmapped 1 / bowl-house absent / order == raw-SQL
+  `rating DESC, id ASC` cross-join of slugs / nine keys / 3 statements /
+  1059 B. B arm — +2000 valid inflated rows: pins items 2000 == EXACTLY
+  the canonical 2000-slug prefix of the 2005 mapped rows (cap-clip proof),
+  total 2005 / unmapped 1 / zero dup ids / still 3 statements (1 hop,
+  411,299 B) while the old clamp shipped 50 of 2006; the WALK alternative
+  measured 41 hops / 122 statements for the same rows. C arm — 3 inflated
+  rows flipped to half pairs -> `2002|4|2000`, restore exact. D arm — live
+  docs-json carries the op, no bearer, `$ref` ->
+  `RestaurantPinsResponse`; scratch DB dropped + trap, port 4010 verified
+  free (no survivor). One harness bug (a `.$ref` jq path compile error)
+  re-run against the saved docs-json; zero product bugs.
+- Full e2e TWICE on fresh seeds: 260/260 x2 (9.4 m / 9.4 m) — the
+  session-70 pin-list contract (5 markers, off-map count, Warung popup ->
+  detail nav) passes UNCHANGED against the new data source; fixture-timing
+  gate OK. A :4000 survivor from the spec respawner was killed before
+  arm 2 (session-166 rule).
+- Bundle gate: IN-PATH A/B, CI-clean builds (`.env.local` moved aside for
+  BOTH legs), `git stash push -u` HEAD vs tree — all 20 budget rows
+  BYTE-IDENTICAL (diff empty) and the enforcing gate rc 0 (known +4..+15 B
+  local phantom margins); the server-only-export discipline held.
+- `node ops/dynamic-guard.mjs` unchanged 11/11/0 (`force-dynamic` still
+  exported). Drift pipeline N/A by construction: no entity/migration files
+  in the diff (git status verified).
+- Wire truths caught live (already in spec comments + the skill reference
+  `sitemap-env-smoke-truths.md`, created this session to close the dangling
+  pointer from 237): partial `select([...])` renders the ORDER BY tiebreaker
+  as the PROJECTED ALIAS `"r_id" ASC` and WHERE legs fully quoted; Express
+  `res.json()` weak-auto-Etags every 200, so "no ETag" was the wrong
+  non-target probe.
+- Sanitizer scan: all added lines across the 11 touched files
+  codepoint-checked — zero U+2026 masks, zero asterisk-mask sequences, zero
+  backslash-u escape literals; `git diff --check` clean;
+  `node ops/doc-integrity.mjs` issues=0.
+
+**Left for next session:** Phase 35 queue head is now the Ops item — the
+`docs/ARCHITECTURE.md` deploy-environment contract section (bake-time-vs-
+runtime env table incl. the session-233/234 origin findings and the CI
+no-`.env.local` shape; the session-239 QB-rendering + weak-Etag truths
+belong there too via the new skill reference). Then the k6 crawl-cost leg
+(read references/k6-guest-arm.md first per the skill).
+
 ## 2026-12-26 16:33 — Session 238 — Phase 35 #2 closed: pagination stability and the lazyCount statement shapes are no longer scratchpad lore — the new `pagination-stability.http.spec.ts` runs the session-171 counter rig over the REAL DataSource with SEVEN fixture rows tied on ALL THREE sortable columns (equal `rating`, equal `deliveryFeeCents`, identical `createdAt` wall string via raw INSERT): for every sort branch pages must neither skip nor duplicate, must equal the prefix of a full unpaginated read mirroring the service's own ORDER BY, and the SELECT text must carry the session-237 `r.id ASC` tiebreaker. All three lazyCount rules (rows==take: COUNT arm EXISTS; rows<take: NO COUNT arm; empty page with offset: COUNT fires and the hours batch is SKIPPED) are pinned with exact statement counts. RED controls proven: dropping the tiebreaker fails EXACTLY the three stability arms; the full-page 3-statement pin doubles as the counter-alive control; both CI-shape arms verified (`CI=true` without URL goes RED, plain no-URL skips green).
 
 **Built:**

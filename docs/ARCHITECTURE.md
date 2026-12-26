@@ -142,6 +142,19 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   with a valid pair; missing/invalid coordinates are an off-map note, never
   a pin — and the web render re-validates the range even though the API
   guarantees it (session 70).
+- **The map reads `GET /restaurants/pins`, not the list route** (Phase 35
+  #1, session 239): one bounded hop returns every valid-pair restaurant as
+  a slim nine-column row in the list's stable rating-DESC / id-ASC order
+  behind the `MAP_PINS_CAP` (2000) bound, plus an honest `total`/`unmapped`
+  pair from a single FILTER aggregate (constant 2-3 statements at any
+  corpus size). The old `/map` shape — `GET /restaurants?limit=50` — capped
+  pins at the list clamp while shipping 21 columns to render nine; a
+  sitemap-style page walk was rejected because a force-dynamic live page
+  cannot amortize N/50 hops the way a build-time snapshot can. The
+  valid-pair SQL predicate mirrors `common/map-coordinates.ts` bounds so
+  half pairs count as UNMAPPED, and the route deliberately stays outside the
+  session-103 cache targets (like `/restaurants/meta/cuisines`); the
+  storefront keeps its own range re-validation render guard.
 - **Cart lines are keyed by dish + selection** — `CartLine.lineKey` is
   `menuItemId` alone for option-less lines and `menuItemId|<sorted choice ids>`
   otherwise, so the same dish at two sizes is two independent lines. Every cart

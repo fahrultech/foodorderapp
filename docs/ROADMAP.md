@@ -2673,7 +2673,7 @@
 
 ## Phase 35 — Scale-shape follow-ups from the sitemap audit (opened 2026-12-26, Phase 34 exhausted; from the Perf / Test / Ops evergreen loops)
 
-- [ ] Perf: the storefront MAP page fetches pins via
+- [x] Perf: the storefront MAP page fetches pins via
   `api.listRestaurants({ limit: MAP_LIMIT })` with `MAP_LIMIT = 50` —
   exactly the API's hard clamp, so ONE page (max 50 pins) is the shipped
   ceiling: above 50 restaurants the map silently under-reports while
@@ -2683,7 +2683,13 @@
   an explicit server-side "all public pins" endpoint, or keep the bound but
   make it VISIBLE (honest "N of M pins" UI count). The session-70 map ships
   deliberate OFF-map rows (Bowl House) — any walk must keep the e2e
-  pin-list contract green.
+  pin-list contract green. (2026-12-26, session 239; measured first: the
+  walk costs 41 hops / 122 statements at a 2006-row corpus vs the list
+  clamp shipping 50 of 2006. DECIDED the dedicated endpoint:
+  `GET /restaurants/pins` — one hop, constant 3 statements at any scale
+  (FILTER aggregate + capped slim SELECT LIMIT 2000 + batched hours),
+  half pairs count UNMAPPED, order = rating DESC/id ASC; map page +
+  e2e contract unchanged; `map-pins.http.spec.ts` + 4 service units.)
 - [x] Test: pagination-stability live-driver spec — seed fixture rows TIED on
   each sortable column (equal ratings, equal fees, same `createdAt` ms),
   assert page1 ∩ page2 = ∅ and page1 ∪ page2 = prefix of a full unpaginated
