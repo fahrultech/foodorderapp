@@ -4,6 +4,67 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-26 16:33 — Session 238 — Phase 35 #2 closed: pagination stability and the lazyCount statement shapes are no longer scratchpad lore — the new `pagination-stability.http.spec.ts` runs the session-171 counter rig over the REAL DataSource with SEVEN fixture rows tied on ALL THREE sortable columns (equal `rating`, equal `deliveryFeeCents`, identical `createdAt` wall string via raw INSERT): for every sort branch pages must neither skip nor duplicate, must equal the prefix of a full unpaginated read mirroring the service's own ORDER BY, and the SELECT text must carry the session-237 `r.id ASC` tiebreaker. All three lazyCount rules (rows==take: COUNT arm EXISTS; rows<take: NO COUNT arm; empty page with offset: COUNT fires and the hours batch is SKIPPED) are pinned with exact statement counts. RED controls proven: dropping the tiebreaker fails EXACTLY the three stability arms; the full-page 3-statement pin doubles as the counter-alive control; both CI-shape arms verified (`CI=true` without URL goes RED, plain no-URL skips green).
+
+**Built:**
+
+- `apps/api/src/restaurants/pagination-stability.http.spec.ts` (new; no
+  product-code change — it pins HEAD, the session-237 behavior):
+  session-171 rig (counter logger on the real DataSource, `window()`
+  slicing, per-run md5-style tag, fixtures in PUBLIC under `pst-` slugs +
+  namespace sweep + afterAll deletes) with the corpus isolated via the
+  existing `search=` tag filter, so concurrent suites sharing the schema
+  cannot interleave rows into the measured pages.
+  - `it.each` over the three sorts: repeated page-1 byte-identical id
+    lists; pages 1-3 pairwise-disjoint; concatenation == canonical raw
+    SQL full read (`ORDER BY rating DESC / deliveryFeeCents ASC /
+    createdAt DESC, "id" ASC`); the canonical sequence itself == the
+    fixtures' uuids ASC — the tiebreaker alone decided it; page-2 SELECT
+    matches `LIMIT 3 OFFSET 3` AND `ORDER BY ..."id" ASC`.
+  - Full-page arm (the counter-alive CONTROL): EXACTLY 3 statements in
+    order [restaurants SELECT, COUNT arm, hours batch]; the hours read is
+    ONE `restaurant_hours` mention (batched IN — no N+1); `total` 7.
+  - Short-page arm (`limit=50` over 7 rows): EXACTLY 2 statements, NONE
+    containing COUNT — typeorm 0.3.31 lazyCount answers rows.length +
+    offset instead (session-237's wire truth, now a gate).
+  - Past-end arm (`page=4&limit=3`): EXACTLY 2 statements — COUNT arm
+    fires (the offset may have crossed the end; `total` stays honest),
+    hours batch ABSENT (attachHours early-returns on zero rows);
+    `items: []`.
+- No entity/migration touches -> drift pipeline N/A by construction; no
+  query-param additions -> the session-87 fuzz-registry rule unchanged.
+
+**Verified:**
+
+- `nest build` clean; targeted suite 7/7 green; RED control:
+  `addOrderBy('r.id', 'ASC')` commented out -> EXACTLY the three
+  stability arms fail (3/4), the three shape arms stay green (correct:
+  shapes don't depend on the tiebreaker); source reverted via git
+  checkout, suite re-verified green.
+- Full jest 2-worker cap: 135 suites / 2165 tests green (+1 suite / +7
+  tests vs session 237's 134/2158).
+- Fixture hygiene: `slug LIKE 'pst-%'` count == 0 in the dev DB after all
+  runs — including the deliberately FAILED control run (afterAll
+  deletes held).
+- CI-shape arms for the new file: `.env` moved aside +
+  `env -u DATABASE_URL CI=true` -> the always-on wiring test goes RED
+  (1 failed / 6 skipped); same without CI -> skips green (1/6); `.env`
+  restored afterwards (file verified present).
+- Live-stack sanity: booted the freshly built HEAD dist on :4000, public
+  `GET /api/restaurants` answered 200 with the envelope (page 1 and
+  page 2); server killed, port confirmed free afterwards (no survivor).
+- Sanitizer scan: the new spec + both docs codepoint-checked — zero
+  U+2026 masks, zero asterisk-mask sequences, zero backslash-u literals;
+  `git diff --check` clean; `node ops/doc-integrity.mjs` issues=0.
+
+**Left for next session:** Phase 35 queue head is now the storefront MAP
+pin-ceiling item (measure with the query-logger rig at seed scale and an
+inflated corpus, then decide bounded walk vs all-pins endpoint vs
+visible "N of M" bound — it needs the web bundle A/B alongside). Then
+the ARCHITECTURE deploy-environment (bake-vs-runtime env) section and
+the k6 sitemap/robots crawl-cost leg.
+
+
 ## 2026-12-26 14:56 — Session 237 — Phase 34 #4 closed: `sitemap.xml` got its crawl-cost treatment AND a premise correction — the pre-session feed never fetched the FULL list at all (one `listRestaurants()` call = the API's DEFAULT page; above 20 rows the sitemap silently shipped 20 entries). Now a bounded page walk (50/page, 40-page cap, id de-dup, loud `SITEMAP_LIST_TRUNCATED` one-shot) behind the new `SITEMAP_TTL_SEC` in-process snapshot (default 600, garbage/blank to default, `0` always-live; e2e boots with `0`, mechanically pinned) that serves the LAST-GOOD list through an API outage instead of collapsing to the two static entries. The walk required an API-side stable total order: the restaurants list now ties on `r.id ASC` in every sort branch (live-proven on the wire: `ORDER BY "r"."rating" DESC, "r"."id" ASC LIMIT 50 OFFSET 0`). 47/47 live smoke, 134/2158 jest (+6), full e2e 260 x2, budget rows byte-identical.
 
 **Built:**

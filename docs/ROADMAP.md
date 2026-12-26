@@ -2684,13 +2684,19 @@
   make it VISIBLE (honest "N of M pins" UI count). The session-70 map ships
   deliberate OFF-map rows (Bowl House) — any walk must keep the e2e
   pin-list contract green.
-- [ ] Test: pagination-stability live-driver spec — seed fixture rows TIED on
+- [x] Test: pagination-stability live-driver spec — seed fixture rows TIED on
   each sortable column (equal ratings, equal fees, same `createdAt` ms),
   assert page1 ∩ page2 = ∅ and page1 ∪ page2 = prefix of a full unpaginated
   read for all three sorts, and pin the lazyCount statement shape (short
   page: exactly ONE row-select + hours batch, NO count arm; full page: the
   count arm EXISTS) with the session-171 counter rig — today both facts
-  live only in a scratchpad smoke and a DEVLOG line.
+  live only in a scratchpad smoke and a DEVLOG line. (2026-12-26, session
+  238; `pagination-stability.http.spec.ts` — 7 rows tied on ALL three keys
+  over the real driver, `search=` tag isolation; disjoint pages == canonical
+  full read + `r.id ASC` tiebreaker in the SELECT text for all three sorts;
+  all three lazyCount arms exact-count pinned (3/2/2 statements); RED
+  control = dropping the tiebreaker fails EXACTLY the stability arms; CI
+  harness arms RED-when-starved verified; 135 suites/2165 tests.)
 - [ ] Ops: `docs/ARCHITECTURE.md` deploy-environment contract section —
   the session-237 probe caught the class head-on: `next build` INLINES
   `NEXT_PUBLIC_*` keys that exist at BUILD time into BOTH bundles (runtime
