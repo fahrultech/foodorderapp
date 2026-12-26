@@ -184,6 +184,7 @@ describe('RestaurantsService.findOne — ETA rides the detail read only', () => 
     const qb: any = {
       andWhere: jest.fn(() => qb),
       orderBy: jest.fn(() => qb),
+      addOrderBy: jest.fn(() => qb),
       skip: jest.fn(() => qb),
       take: jest.fn(() => qb),
       getManyAndCount: jest.fn(async () => [[row()], 1]),

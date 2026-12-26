@@ -59,3 +59,27 @@ test('orders bucket is raised on both boot sites (CI run 234 class)', () => {
   assert.equal(Number(restartEnv().RATE_LIMIT_ORDERS_MAX) >= 100, true,
     'specs sorting after the mid-suite re-spawn must ride the same bucket');
 });
+
+// Session 237 (Phase 34 #4): the WEB boot carries its own env contract — the
+// sitemap snapshot knob MUST be pinned to always-live (0) for the suite, or
+// the seo.spec lastmod pairing (served feed vs live API read) can be served
+// a stale list by an in-suite restaurant mutation and forge a FAIL. This is
+// the web-side twin of the two-API-sites rule above: one boot site, one pin.
+test('web boot runs the suite with SITEMAP_TTL_SEC=0 (session 237 sitemap-freshness contract)', () => {
+  const src = readFileSync(join(HERE, 'playwright.config.ts'), 'utf8');
+  const webIdx = src.indexOf("npm run build && npm run start'");
+  assert.ok(webIdx > -1, 'the web webServer command must exist verbatim');
+  // The env block must belong to the WEB entry, not float elsewhere.
+  const envBlock = src.slice(webIdx).match(/env:\s*\{([^}]*)\}/);
+  assert.ok(envBlock, 'the web webServer entry must declare an env block (session 237)');
+  const pairs = Object.fromEntries(
+    [...envBlock[1].matchAll(/([A-Z][A-Z0-9_]*):\s*'([^']*)'/g)].map((m) => [m[1], m[2]]),
+  );
+  assert.equal(pairs.SITEMAP_TTL_SEC, '0',
+    'SITEMAP_TTL_SEC must stay 0 for the suite: any TTL>0 lets an in-suite mutation ' +
+    'serve a stale snapshot into the seo.spec live-pairing legs');
+  // Exactly one env block in the whole config — a second boot site for the
+  // web app would silently dodge this contract (session-167 two-sites lesson).
+  assert.equal((src.match(/\benv:/g) ?? []).length, 1,
+    'the config must keep a single web env block');
+});

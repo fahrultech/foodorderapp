@@ -203,6 +203,13 @@ export class RestaurantsService {
       default:
         qb.orderBy('r.rating', 'DESC');
     }
+    // Session 237 (Phase 34 #4): STABLE total order. Every branch already
+    // sorts on a non-unique key (rating/fee/createdAt tie constantly — an
+    // inflated corpus is ALL default ratings), so an OFFSET walk across
+    // separate requests could skip or duplicate rows. The `app/sitemap.ts`
+    // full-list pagination (50/page) depends on this; storefront pagination
+    // correctness rides it too. Tie-free primary sorts are unaffected.
+    qb.addOrderBy('r.id', 'ASC');
 
     const [items, total] = await qb
       .skip((page - 1) * limit)

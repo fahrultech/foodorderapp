@@ -350,6 +350,13 @@ test('robots Host:/Sitemap: lines and every served absolute crawl URL share the 
  * between). Values are PAIRED against the live API payload, never literals:
  * `updatedAt` drifts with any mutation, and a literal pin would encode
  * seed state into the suite.
+ *
+ * Session 237 adds an in-process snapshot to the sitemap fetch — INERT IN
+ * THIS SUITE BY CONSTRUCTION: the web boot sets SITEMAP_TTL_SEC=0
+ * (playwright.config.ts, pinned by boot-env-contract.test.mjs), so every
+ * served feed here is a live page walk. The snapshot/outage arms live in the
+ * session-237 live smoke (scratch boots with real TTLs, incl. the recovery
+ * re-store and the stale-SERVED rung).
  */
 test('served sitemap pairs every restaurant <loc> with its row stamp and ships none on the static entries', async ({
   request,

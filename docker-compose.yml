@@ -45,6 +45,11 @@ services:
       context: ./apps/web
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
+    environment:
+      # Runtime-only knob (session 237): in-process snapshot TTL for
+      # sitemap.xml. Empty/unset = the route's own 600 s default; 0 =
+      # always-live. NOT a NEXT_PUBLIC_ key — read server-side at boot.
+      SITEMAP_TTL_SEC: ${SITEMAP_TTL_SEC:-}
     restart: unless-stopped
     ports:
       - "3000:3000"

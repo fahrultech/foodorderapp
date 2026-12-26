@@ -562,8 +562,12 @@ describe('RestaurantsService.findAll — query shapes (perf contract)', () => {
   function qbHarness(rawRows: any[] = []) {
     const andWhereArgs: { sql: any; params?: any }[] = [];
     const other: string[] = [];
+    const orderByArgs: string[][] = [];
     const track = (method: string) => (...args: any[]) => {
       if (method === 'andWhere') andWhereArgs.push({ sql: args[0], params: args[1] });
+      // Session 237: ORDER BY legs need their ARGUMENTS pinned, not just the
+      // call order — the walk-stability contract is about WHICH columns.
+      else if (method === 'orderBy' || method === 'addOrderBy') orderByArgs.push([method, ...args.map(String)]);
       else other.push(method);
       return qb;
     };
@@ -572,6 +576,7 @@ describe('RestaurantsService.findAll — query shapes (perf contract)', () => {
       orWhere: track('orWhere'),
       leftJoin: track('leftJoin'),
       orderBy: track('orderBy'),
+      addOrderBy: track('addOrderBy'),
       skip: track('skip'),
       take: track('take'),
       select: jest.fn(track('select')),
@@ -581,7 +586,7 @@ describe('RestaurantsService.findAll — query shapes (perf contract)', () => {
     };
     const repo: any = { createQueryBuilder: jest.fn(() => qb) };
     const service = new RestaurantsService(repo, {} as any);
-    return { qb, service, andWhereArgs, other };
+    return { qb, service, andWhereArgs, other, orderByArgs };
   }
 
   /** Flatten Brackets arms: replay the whereFactory the way SQL-build does. */
@@ -633,6 +638,42 @@ describe('RestaurantsService.findAll — query shapes (perf contract)', () => {
     expect(preds[0].params).toEqual({ city: 'bandung' });
   });
 
+  it.each([
+    [undefined, ['orderBy', 'r.rating', 'DESC']],
+    ['rating', ['orderBy', 'r.rating', 'DESC']],
+    ['deliveryFee', ['orderBy', 'r.deliveryFeeCents', 'ASC']],
+    ['newest', ['orderBy', 'r.createdAt', 'DESC']],
+    ['junk', ['orderBy', 'r.rating', 'DESC']],
+  ])('EVERY sort branch carries the r.id ASC tiebreaker (sort=%s) — stable OFFSET walks (session 237)', async (sort, primary) => {
+    // The sitemap list crawler reads the public list page by page; without a
+    // unique final key, rows tied on the primary column can shift across
+    // pages between requests (skip + duplicate). Pinned per branch: primary
+    // leg first, exactly one addOrderBy('r.id','ASC') after it.
+    const { service, orderByArgs } = qbHarness();
+    await service.findAll({ sort } as any);
+    expect(orderByArgs).toEqual([primary, ['addOrderBy', 'r.id', 'ASC']]);
+  });
+
+  it('the tiebreaker rides WITH the primary sort in one ORDER BY (live-driver SQL probe)', async () => {
+    // TypeORM composes orderBy + addOrderBy into a single ORDER BY clause —
+    // proved here against the real driver class, not a mock's call log: the
+    // walk-stability property lives in the emitted SQL text.
+    const { DataSource } = require('typeorm');
+    const ds = new DataSource({ type: 'postgres', synchronize: false });
+    const qb = ds
+      .createQueryBuilder()
+      .select('r')
+      .from('restaurants', 'r')
+      .orderBy('r.rating', 'DESC')
+      .addOrderBy('r.id', 'ASC')
+      .skip(50)
+      .take(50);
+    const sql = qb.getSql();
+    expect(sql).toMatch(/ORDER BY r\.rating DESC, r\.id ASC/);
+    expect(/LIMIT 50 OFFSET/i.test(sql)).toBe(true);
+    await ds.destroy().catch(() => undefined);
+  });
+
   it('distinctCuisines runs SELECT DISTINCT cuisine and returns plain strings', async () => {
     const { qb, service } = qbHarness([
       { cuisine: 'Indonesian' },
@@ -650,6 +691,7 @@ describe('RestaurantsService.findAll — query shapes (perf contract)', () => {
     const qb: any = {
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
       skip: jest.fn().mockReturnThis(),
       take: jest.fn().mockReturnThis(),
       getManyAndCount: jest.fn(async () => [

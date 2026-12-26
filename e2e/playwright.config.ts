@@ -77,6 +77,15 @@ export default defineConfig({
       url: process.env.E2E_WEB_URL || 'http://localhost:3000',
       reuseExistingServer: true,
       timeout: 300_000,
+      // SITEMAP_TTL_SEC=0 (session 237): the suite's sitemap legs pair the
+      // SERVED feed against LIVE API reads (seo.spec lastmod leg, session 235
+      // harness note). A snapshot with any TTL>0 would let an earlier
+      // mutation-in-suite (review POSTs bump restaurant `updatedAt`) serve a
+      // stale list into that pairing and forge a FAIL — the suite must see
+      // always-live semantics. The snapshot arms themselves are live-smoke
+      // territory (scratch boots with real TTLs). Pinned by
+      // e2e/boot-env-contract.test.mjs; a removal goes red in CI.
+      env: { SITEMAP_TTL_SEC: '0' },
     },
   ],
 });
