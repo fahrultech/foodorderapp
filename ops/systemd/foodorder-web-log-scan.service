@@ -1,0 +1,38 @@
+# systemd unit EXAMPLES for the FoodOrder web-log sentinel scan (not
+# installed — copy to /etc/systemd/system/ and adjust paths for your host).
+#
+#   sudo cp ops/systemd/foodorder-web-log-scan.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now foodorder-web-log-scan.timer
+#   systemctl list-timers foodorder-web-log-scan.timer   # next fire
+#
+# WHAT IT WATCHES: the web process's crawl sentinels (app/sitemap.ts) —
+# SITEMAP_LIST_TRUNCATED (feed clipped at 2000 restaurants -> CRITICAL on a
+# SINGLE line) and a SITEMAP_SNAPSHOT_SERVED storm (API outage masked by the
+# last-good snapshot -> WARNING above N). Exit 1 = ALERTING, 2 = scan broken.
+# No credentials anywhere: the scan reads LOGS only.
+#
+# LOG SOURCE: pick ONE per host and export it in the environment file:
+#   - journald-hosted web:  point the scan at `journalctl -u <web-unit>`
+#     output redirected by the web unit itself (StandardOutput=append:), OR
+#   - docker/compose hosts: leave WEB_LOG_PATH empty and set
+#     WEB_LOG_CONTAINER (or let the scan resolve `docker compose ps -q web`).
+# WEB_LOG_PATH / WEB_LOG_CONTAINER / WEB_LOG_SINCE_MIN (default 1440) /
+# WEB_LOG_SERVED_STORM_MIN / WEB_LOG_TRUNCATED_MIN live in the env file,
+# NEVER in this unit.
+
+[Unit]
+Description=FoodOrder web-log crawl sentinel scan (sitemap truncation + snapshot storm)
+After=network-online.target
+# OnFailure=alert-notify@%n.service   # <- same transport as foodorder-alert-scan
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/foodorderapp
+EnvironmentFile=-/etc/environment.d/foodorder-web-log-scan.conf
+ExecStart=/home/ubuntu/foodorderapp/ops/web-log-scan.sh
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=timers.target

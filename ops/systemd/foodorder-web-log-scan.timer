@@ -1,0 +1,17 @@
+[Unit]
+Description=FoodOrder web-log sentinel scan timer (hourly)
+
+[Timer]
+# The crawl sentinels describe SEO loss, not a burning 5xx: an operator must
+# learn about them the SAME DAY, so hourly is plenty (the marker lines are
+# rare; the scan is one tail read + a regex pass). Persistent=true catches
+# up after host downtime — a web that was down all weekend must still report
+# on Monday's first fire. Window WEB_LOG_SINCE_MIN (default 1440) is the
+# scan's own, so a catch-up fire sees the same day of markers.
+OnBootSec=5min
+OnUnitActiveSec=60min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target
