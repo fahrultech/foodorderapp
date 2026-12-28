@@ -296,6 +296,14 @@ if [[ "$ARM" != write && "$WEB_GATE" != 0 && "$WEB_GATE" != 1 ]]; then
   fail2 "PERF_CHECK_WEB '$WEB_GATE' is not 0|1"
 fi
 if [[ "$ARM" != write && "$WEB_GATE" == 1 ]]; then
+  # git powers the build fingerprint + the generated-file restore. The
+  # systemd unit runs as ROOT against a user-owned tree — git's
+  # dubious-ownership guard would silently fail FPR computation and feed the
+  # cache a tree-blind fingerprint (stale-reuse class). Pass safe.directory
+  # explicitly and refuse the gate when git cannot read the repo.
+  GITW=(git -c "safe.directory=$REPO_ROOT" -C "$REPO_ROOT")
+  "${GITW[@]}" rev-parse HEAD >/dev/null 2>&1 \
+    || fail2 "crawl gate needs a git-readable repo at $REPO_ROOT (fix ownership or set PERF_CHECK_WEB=0)"
   [[ "$WEB_PORT" =~ ^[0-9]+$ ]] || fail2 "PERF_CHECK_WEB_PORT '$WEB_PORT' is not numeric"
   [[ "$SITEMAP_TTL" =~ ^[0-9]+$ ]] \
     || fail2 "PERF_CHECK_SITEMAP_TTL_SEC '$SITEMAP_TTL' is not a non-negative integer (0 = always-live shape)"
@@ -478,8 +486,8 @@ if [[ "$ARM" != write ]]; then
     # BAKED at build time, so changing either port rebuilds automatically).
     if [[ "$WEB_GATE" == 1 ]]; then
       mkdir -p "$WEB_CACHE" || fail2 "cannot create the scratch web cache $WEB_CACHE"
-      WEB_FPR="$( { git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null;
-                    git -C "$REPO_ROOT" status --porcelain -- apps/web;
+      WEB_FPR="$( { "${GITW[@]}" rev-parse HEAD 2>/dev/null;
+                    "${GITW[@]}" status --porcelain -- apps/web;
                     printf '|api=%s|site=http://127.0.0.1:%s' "$PORT" "$WEB_PORT"; } \
                   | sha256sum | cut -d' ' -f1 )"
       if [[ -f "$WEB_CACHE/BUILDINFO" && "$(cat "$WEB_CACHE/BUILDINFO")" == "$WEB_FPR" \
@@ -494,7 +502,7 @@ if [[ "$ARM" != write ]]; then
         # build (a deliberately dirty tree is left exactly as the user made
         # it).
         WEB_GEN_CLEAN=""
-        if [[ -z "$(git -C "$REPO_ROOT" status --porcelain -- apps/web/next-env.d.ts apps/web/tsconfig.json)" ]]; then
+        if [[ -z "$("${GITW[@]}" status --porcelain -- apps/web/next-env.d.ts apps/web/tsconfig.json)" ]]; then
           WEB_GEN_CLEAN=1
         fi
         ( cd "$REPO_ROOT/apps/web" \
@@ -504,9 +512,13 @@ if [[ "$ARM" != write ]]; then
              npx next build ) >"$RUN_DIR/web-build.log" 2>&1 \
           || fail2 "scratch web build failed (tail: $(tail -3 "$RUN_DIR/web-build.log" | tr '\n' ' ')) — or set PERF_CHECK_WEB=0"
         if [[ "$WEB_GEN_CLEAN" == 1 ]]; then
-          git -C "$REPO_ROOT" checkout -- apps/web/next-env.d.ts apps/web/tsconfig.json 2>/dev/null \
+          "${GITW[@]}" checkout -- apps/web/next-env.d.ts apps/web/tsconfig.json 2>/dev/null \
             && log "restored next-env.d.ts/tsconfig.json (build side effects with a custom distDir)" \
             || log "WARNING: could not restore the generated type files — inspect git status apps/web"
+          # A root run rewriting USER-owned files would flip ownership —
+          # restore it from the containing dir so human git keeps working.
+          [[ "$(id -u)" == "0" ]] && chown --reference="$REPO_ROOT/apps/web" \
+            apps/web/next-env.d.ts apps/web/tsconfig.json 2>/dev/null || true
         fi
         printf '%s\n' "$WEB_FPR" >"$WEB_CACHE/BUILDINFO"
       fi

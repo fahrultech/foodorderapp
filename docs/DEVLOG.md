@@ -96,6 +96,19 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
   default-shape build (`NEXT_DIST_DIR` unset) green + bundle-budget gate
   ran against it, then the transient `.next` was removed (dev-host hygiene,
   the `.next-perf` nightly cache stays).
+- CI on the pushed SHA: ALL FIVE JOBS GREEN (API incl. the grown
+  `node --test` line, Web build + budget table, E2E, both PG drift
+  matrices) — also confirming the E2E red on the pre-session chore commit
+  was the flake-net class, not this diff. Post-push follow-up commit:
+  because the systemd unit runs as ROOT against a user-owned tree, git's
+  dubious-ownership guard would have silently made the web build
+  fingerprint tree-blind (stale-reuse class), so all web-phase git calls
+  now run through `git -c safe.directory=$REPO_ROOT` with a rev-parse
+  preflight refusal, plus a root-mode `chown --reference` after the
+  generated-file restore; the live guest arm was re-run GREEN after the
+  refactor (and it correctly REBUILT once because HEAD had moved — the
+  fingerprint staleness-prevention proven incidentally; the reuse branch
+  stays proven by the immediate second run above).
 
 **Left for next sessions:** Phase 36 #1 is the natural pair — the
 `SITEMAP_SNAPSHOT_STORED/SERVED` + `SITEMAP_LIST_TRUNCATED` markers this
