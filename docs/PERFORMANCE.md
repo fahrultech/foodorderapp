@@ -1843,6 +1843,61 @@ From now on the analyzer selftests keep the scaled arithmetic honest
 reproducible on demand. No CI workflow change — the nightly stays at seed
 scale (pages=1) exactly as shipped in 241.
 
+### Nightly verdict history + the dead-nightly sentinel — December 28, 2026 (session 245, Phase 36 #4)
+
+Problem: every perf-check verdict JSON carried the whole story but lived in
+the mktemp `RUN_DIR` — pruned within 24 h, so "was the gate green last
+week?" was archaeology, and a nightly that STOPPED running looked exactly
+like a nightly that kept passing.
+
+Writer (`ops/perf-check.sh`):
+
+- `PERF_CHECK_HISTORY` (default `$HOME/.cache/foodorder/perf-check-history.jsonl`):
+  `finish()` now derives ONE compact JSONL record FROM the full verdict JSON
+  (`ts, runId, verdict, exitCode, arms, profile, reasons` — single source,
+  cannot drift) and appends it on EVERY exit, rig-broken included. Inline
+  prune to the last 20 records via `tail -n 19` + temp-file + `mv` (an
+  interrupted write can never truncate the file). Best-effort by contract
+  (session 110's trend-plumbing rule): every failure mode prints a stderr
+  WARNING and NEVER moves the doctrine exit code.
+
+Sentinel (`src/scripts/alert-scan.ts` fourth side-read, zero HTTP — the
+three-request healthy-poll shape stands):
+
+- The scan reads the newest VALID record (torn trailing lines are skipped,
+  never hidden behind) and prints `nightlyVerdict`
+  (`status/verdict/exitCode/ageHours/ts/runId/records[/error]`) in its
+  stdout JSON.
+- `ALERT_NIGHTLY_STALE_HOURS` (default 30 — daily 04:20 timer + jitter +
+  one missed slot; garbage falls back): age STRICTLY above it merges
+  `nightly_stale` into firingRules, escalates ok -> alerting and prints a
+  `NIGHTLY STALE` stderr note — the session-109 rule that a dead detector
+  must never look like a quiet gate.
+- Path semantics split on CONFIGURATION: an explicit `ALERT_NIGHTLY_HISTORY`
+  that is missing/empty/no-valid-record PAGES (the operator wired the path,
+  silence is a fault); the silent default path with no file means "this host
+  never ran the gate" and rides `status:'unavailable'`, never pages — the
+  same unavailable-never-pages doctrine as the slow/disk/trend reads.
+  `ALERT_NIGHTLY=off` skips the read entirely.
+- Units: the example systemd pair pins the SAME absolute path on both sides
+  (`StateDirectory=foodorder` + `Environment=PERF_CHECK_HISTORY=` on the
+  writer, `Environment=ALERT_NIGHTLY_HISTORY=/var/lib/foodorder/...` on the
+  scanner) — the writer unit runs as root (different `$HOME`) and the scanner
+  runs with `PrivateTmp=true`, so a $HOME- or /tmp-derived default would
+  silently desync the two.
+
+Measured live (scratch history file + real dev API): green write arm ->
+record `verdict=green exitCode=0 ts` exact; 24-line prefill + fast rig-broken
+arm -> EXACTLY 20 records kept (sentinels 6..24 + the new
+`rig-broken`/reasons line, first 5 dropped); default-path run wrote the
+$HOME file. Scan arms: FRESH -> `nightlyVerdict {status:'ok', ageHours:0,
+records:20}` and no rule; STALE-40h -> `nightly_stale` merged + stderr note;
+configured-MISSING and configured-EMPTY -> alerting `never reported`;
+DEFAULT-no-file -> `unavailable`, exit class untouched;
+`ALERT_NIGHTLY=off` -> field absent. Unit rung: +14 jest cases
+(`alert-scan.spec.ts` 50 -> 64; full suite 136/2186). Ops selftests 173
+byte-identical (no pinned literals touched).
+
 ## Order-read path audit — November 27, 2026 (session 144)
 
 Phase 16 roadmap item "query-logger + EXPLAIN audit of the ORDER reads".

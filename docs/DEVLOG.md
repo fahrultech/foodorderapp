@@ -4,6 +4,91 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-28 19:40 — Session 245 — Phase 36 #4 closed: the nightly perf-check verdict now persists — one compact JSONL record appended per run to a stable path (default `$HOME/.cache/foodorder/perf-check-history.jsonl`, inline-pruned to the last 20) — and `alert-scan` grew its FOURTH side-read: the dead-nightly sentinel that merges `nightly_stale` when the newest record is strictly older than 30 h, so a nightly that stopped running can never masquerade as a quiet gate.
+
+**Built:**
+
+- `ops/perf-check.sh` — the history writer: `PERF_CHECK_HISTORY` knob;
+  `finish()` captures the full verdict JSON, prints it (stdout contract
+  byte-identical to before — the jq payload itself untouched), then derives
+  the compact record FROM that same JSON with `jq -c` (ts, runId, verdict,
+  exitCode, arms, profile, reasons — single source, cannot drift) and
+  appends it on EVERY exit including the pre-flight fail2 arms. Prune is
+  `tail -n 19` + new line through a temp file + `mv` (interrupted writes
+  cannot truncate; flock already serializes runs). Best-effort doctrine
+  (session 110): every failure path logs a stderr WARNING and never moves
+  the exit code; unset HOME with no knob degrades to a warning, not a crash.
+- `apps/api/src/scripts/alert-scan.ts` — fourth side-read `nightlyVerdict`:
+  `defaultNightlyProbe` (injectable env + clock, never throws) resolves the
+  SAME default path as the writer, reads the newest VALID record backwards
+  (torn lines skipped, garbage counted out), ages it to one decimal
+  (future-clamped) against `ALERT_NIGHTLY_STALE_HOURS` (default 30, positive
+  -int fallback). STRICTLY-above or configured-path-empty merges
+  `nightly_stale` -> escalates ok->alerting (exit 1, rule list, escalation
+  history read included) + a `NIGHTLY STALE` stderr note; the silent default
+  path with no file rides `unavailable` and NEVER pages (the slow/disk/trend
+  unavailable-never-pages doctrine); `ALERT_NIGHTLY=off` skips it. Zero
+  HTTP — the three-request healthy-poll shape stands. `ScanConfig.nightly`,
+  `ScanOutcome.nightly`, stdout field, header contract all documented.
+- `ops/alert-scan.sh` + both example systemd units — the knobs' entry in the
+  scan header, and the timer-env path pairing: `StateDirectory=foodorder` +
+  `Environment=PERF_CHECK_HISTORY=/var/lib/foodorder/perf-check-history.jsonl`
+  on the writer, matching `Environment=ALERT_NIGHTLY_HISTORY=` on the
+  scanner (root writer HOME vs PrivateTmp scanner would otherwise desync).
+- `apps/api/src/scripts/alert-scan.spec.ts` — +14 cases: 6 runScan merge
+  arms (fresh leaves rules+exit AND poll-URL sequence untouched; stale
+  merges + escalation runs; unavailable never pages; throwing probe folds;
+  cfg-off skips; no double-merge on an already-firing verdict), 7 probe
+  file-contract arms (path resolution incl. configured flag, no-path
+  unavailable, missing default-vs-configured page split, newest-valid with
+  torn tail + records count, STRICT boundary 31-vs-31 + knob override +
+  garbage default, junk-only/empty split, read-only: never creates a file,
+  directory path folds) + the resolveScanConfig off-set case.
+- `docs/PERFORMANCE.md` — new "Nightly verdict history + the dead-nightly
+  sentinel" section (writer contract, sentinel semantics, unit pairing,
+  measured numbers). `docs/ROADMAP.md` — Phase 36 #4 ticked.
+
+**Verified:**
+
+- Full jest 136 suites / 2186 tests (+14, same suite count — the spec grew
+  in place) on the 2-worker cap, all green; `nest build` clean; targeted
+  alert-scan suite 64/64 standalone.
+- Ops selftests (CI full line, `env -i` clean env): 173 pass / 0 fail —
+  SAME as session 244 (no pinned literal touched). `bash -n` clean on both
+  ops scripts.
+- LIVE writer: `PERF_CHECK_ARM=write PERF_CHECK_BUILD=0` green arm RC=0 —
+  appended record byte-shape exact (`ts` == verdict finishedAt, verdict
+  green, exitCode 0, arms write, reasons []). Pruning arm: 24-line sentinel
+  prefill + fast rig-broken run -> RC=2 passthrough, file EXACTLY 20 lines,
+  first kept = sentinel-6 (5 oldest dropped), last = the rig-broken record
+  with its reason string. Default-path arm (no knob) wrote
+  `$HOME/.cache/foodorder/perf-check-history.jsonl` — the documented
+  default resolution proven live.
+- LIVE sentinel (dev API booted fresh on :4000, seeded ADMIN creds derived
+  at runtime in a scratch script, other three side-reads off): FRESH file
+  -> `nightlyVerdict {status ok, ageHours 0, records 20}`, firingRules
+  UNCHANGED from the ALONE baseline (snapshot_stale, pending_backlog —
+  pre-existing dev-box rules, the delta is what was asserted); STALE-40h ->
+  `nightly_stale` merged + NIGHTLY STALE stderr note; configured-MISSING and
+  configured-EMPTY -> alerting "the nightly never reported"; DEFAULT-no-file
+  -> `unavailable` with NO rule merge and no stderr page line;
+  `ALERT_NIGHTLY=off` -> field absent.
+- Sanitizer scan: every added line across the six touched files checked
+  (python codepoint read-back) — no U+2026 masks, no asterisk-mask
+  sequences, no literal backslash-u escapes; `git diff --check` clean.
+  No entity/migration touched — the CI drift pipeline is out of scope.
+- Post-smoke hygiene: scratch DB dropped by the trap, dev API on :4000
+  stopped, only intended files dirty.
+
+**Left for next sessions:** Phase 36 #5 (bidirectional public-route
+coverage). Natural follow-ups riding this history file: a nightly-trend
+section in the fixture-timing-summary style (the 20-record JSONL is now the
+data source for a "p95 over the last 20 nights" sparkline), and wiring
+`ALERT_NIGHTLY_HISTORY` into the real timer install notes in docs/WORKFLOW.md
+if the host ever swaps cron for systemd.
+
+---
+
 ## 2026-12-28 17:45 — Session 244 — Phase 36 #3 closed: the amortization gate's pages arm ran LIVE past pages=1 for the first time — a one-off inflated corpus (new `PERF_CHECK_INFLATE_RESTAURANTS` rig knob, default 0 keeps the nightly byte-identical) put 51 restaurants (2 walk pages) through the real guest gate + live control and hit every EXACT prediction: window 2 walk fetches / 1 STORED, control 8/8 fetches (= K x 2 pages) / 0 stores.
 
 **Built:**

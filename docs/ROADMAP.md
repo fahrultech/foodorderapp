@@ -2815,7 +2815,7 @@
   page= lines 10 = 2 arm + 8 control, STORED entries=51; guest shape
   unchanged 30 iters/194 reqs; ops selftests 173/173 green under CI
   clean-env; recorded in docs/PERFORMANCE.md "Scaled one-off arm".)
-- [ ] Ops: the nightly verdict is ephemeral — the run JSON lands in a
+- [x] Ops: the nightly verdict is ephemeral — the run JSON lands in a
   TMPDIR dir pruned in 24 h, so "was the gate green last week?" is
   archaeology (session 110 solved the same class for fixture timings via
   bounded history). Append one JSONL line per run to a stable path
@@ -2823,6 +2823,19 @@
   `ops/alert-scan.sh`'s output (a dead nightly must never look like a
   quiet gate — session 109's smoke-detector rule), + a systemd-path note
   for the timer env.
+  (2026-12-28, session 245; `PERF_CHECK_HISTORY` writer — finish() derives
+  the compact record FROM the full verdict JSON via jq -c, appends on EVERY
+  exit incl. pre-flight rig-broken, tail-19+mv inline prune to 20,
+  best-effort never moves the exit code; alert-scan FOURTH side-read
+  `nightlyVerdict` — newest VALID record back-scan, STRICT `nightly_stale`
+  merge above ALERT_NIGHTLY_STALE_HOURS (default 30) + NIGHTLY STALE stderr
+  note, configured-path-empty pages / silent-default absent rides
+  unavailable and never pages, zero HTTP so the healthy-poll shape stands;
+  both example systemd units pin the same absolute path (StateDirectory +
+  Environment pair); live proof — green arm exact record, 24->20 prune with
+  rig-broken tail, default-path write, and all six scan arms on the real
+  dev API; jest 136/2186 (+14), ops selftests 173 unchanged,
+  PERFORMANCE.md section shipped.)
 - [ ] Test: bidirectional public-route coverage — seo.spec pins served
   shapes (disallow set, loc origins, no-leak invariant) but nothing
   enumerates: EVERY genuinely-public page must appear in the sitemap, and
