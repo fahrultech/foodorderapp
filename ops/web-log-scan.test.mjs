@@ -19,7 +19,8 @@ import {
 } from './web-log-scan.mjs';
 
 // ---------------------------------------------------------------------------
-// Fixtures: BYTE-SHAPES emitted by apps/web/app/sitemap.ts (sessions 237/241).
+// Fixtures: BYTE-SHAPES emitted by apps/web/lib/sitemap-snapshot.ts
+// (sessions 237/241; extracted from app/sitemap.ts in session 243).
 // The source-drift guard below fails if the product lines ever change shape.
 // ---------------------------------------------------------------------------
 const LINE_STORED = 'SITEMAP_SNAPSHOT_STORED entries=6';
@@ -178,9 +179,9 @@ test('resolveConfig: flags win over env; garbage -> DEFAULTS; truncatedMin floor
 
 // ------------------------------------------------------- source drift ----
 
-test('DRIFT GUARD: marker tokens + key= grammar still live in apps/web/app/sitemap.ts', () => {
+test('DRIFT GUARD: marker tokens + key= grammar still live in apps/web/lib/sitemap-snapshot.ts', () => {
   const src = readFileSync(
-    join(fileURLToPath(new URL('.', import.meta.url)), '..', 'apps', 'web', 'app', 'sitemap.ts'),
+    join(fileURLToPath(new URL('.', import.meta.url)), '..', 'apps', 'web', 'lib', 'sitemap-snapshot.ts'),
     'utf8',
   );
   for (const token of Object.values(MARKER_TOKENS)) assert.ok(src.includes(token), `marker token gone: ${token}`);
@@ -192,6 +193,17 @@ test('DRIFT GUARD: marker tokens + key= grammar still live in apps/web/app/sitem
   assert.ok(src.includes('SITEMAP_SNAPSHOT_SERVED entries='), 'entries= leg gone from the served line');
   assert.ok(src.includes(' stale_sec='), 'stale_sec= leg gone from the served line');
   assert.ok(src.includes('SITEMAP_SNAPSHOT_STORED entries='), 'entries= leg gone from the stored line');
+  // Session 243 moved the emitter app/sitemap.ts -> lib/sitemap-snapshot.ts;
+  // the route must still DELEGATE (a rewritten route that stops calling the
+  // module would keep this guard green over a dead scanner feed).
+  const route = readFileSync(
+    join(fileURLToPath(new URL('.', import.meta.url)), '..', 'apps', 'web', 'app', 'sitemap.ts'),
+    'utf8',
+  );
+  assert.ok(
+    route.includes("from '@/lib/sitemap-snapshot'") && route.includes('await listRowsForSitemap()'),
+    'app/sitemap.ts no longer consumes the snapshot module',
+  );
 });
 
 test('fixture BYTE-IDENTITY: fixtures match the templates the product emits', () => {

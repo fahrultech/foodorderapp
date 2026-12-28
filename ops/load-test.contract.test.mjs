@@ -650,7 +650,9 @@ assert.equal(robotsOk(undefined, WEB_ORIGIN), false);
 //  2. robots stays request-dynamic (session 234 contract) and keeps its
 //     Sitemap line derivation.
 assert.equal(SITEMAP_WALK_QUERY, 'limit=50&page=');
-const webSrc = readFileSync(join(here, '..', 'apps', 'web', 'app', 'sitemap.ts'), 'utf8');
+// Session 243: the walk (PAGE_LIMIT + the fetch template) lives in the
+// extracted snapshot module; app/sitemap.ts is now a thin caller.
+const webSrc = readFileSync(join(here, '..', 'apps', 'web', 'lib', 'sitemap-snapshot.ts'), 'utf8');
 const pageLimit = /const PAGE_LIMIT = (\d+)/.exec(webSrc)?.[1];
 assert.equal(pageLimit, '50', 'sitemap PAGE_LIMIT moved — update SITEMAP_WALK_QUERY + the perf-check grep together');
 assert.ok(

@@ -3,7 +3,8 @@
  * Web-log CRAWL SENTINEL scan (Phase 36 Ops, session 242).
  *
  * The web process logs crawl-integrity facts to stdout that nobody reads
- * between deploys (app/sitemap.ts, sessions 237/241):
+ * between deploys (lib/sitemap-snapshot.ts, extracted from app/sitemap.ts in
+ * session 243; the walk/TTL logic is sessions 237/241):
  *
  *   SITEMAP_LIST_TRUNCATED    - the feed clipped at MAX_PAGES x PAGE_LIMIT
  *                               (2000 restaurants): silent SEO loss above the
@@ -41,8 +42,8 @@
  *
  * Stdlib only, NO side effects on import (unit-tested via
  * ops/web-log-scan.test.mjs, incl. a source-drift guard: the marker tokens
- * below must still EXIST in apps/web/app/sitemap.ts — a renamed log line
- * fails the selftest, not the nightly). No credentials anywhere: this scan
+ * below must still EXIST in apps/web/lib/sitemap-snapshot.ts — a renamed log
+ * line fails the selftest, not the nightly). No credentials anywhere: this scan
  * reads LOGS, never the database or the API.
  *
  * Usage:
@@ -75,7 +76,7 @@ export const DEFAULTS = {
   stormMin: 5,
 };
 
-/** Marker tokens, byte-identical to apps/web/app/sitemap.ts console lines. */
+/** Marker tokens, byte-identical to apps/web/lib/sitemap-snapshot.ts console lines. */
 export const MARKER_TOKENS = {
   truncated: 'SITEMAP_LIST_TRUNCATED',
   served: 'SITEMAP_SNAPSHOT_SERVED',

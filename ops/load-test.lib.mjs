@@ -644,7 +644,7 @@ export function guestProfile(name) {
 
 /**
  * The API-side walk-shape fragment the page walk emits on every hop. MIRRORS
- * apps/web/app/sitemap.ts (`limit=${PAGE_LIMIT}&page=${page}` with
+ * apps/web/lib/sitemap-snapshot.ts (`limit=${PAGE_LIMIT}&page=${page}` with
  * PAGE_LIMIT = 50) — the ops contract test pins BOTH the product literal and
  * the perf-check.sh grep string against this constant, so a product-side
  * PAGE_LIMIT change or a route move reds the selftest instead of silently
