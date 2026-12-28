@@ -7,11 +7,13 @@ import {
   RECEIPT_TOKEN_PURPOSE,
   RECEIPT_TOKEN_TTL_SEC,
   REPLAYS_PER_ITERATION,
+  SITEMAP_WALK_QUERY,
   authProfile,
   base64UrlFromBase64,
   browsePath,
   buyAgainPlanOk,
   cacheBrowsePath,
+  crawlLegPaths,
   guestFixtureCount,
   guestFixtureIdentity,
   guestPaymentListOk,
@@ -31,6 +33,8 @@ import {
   postCheckoutReadPaths,
   restaurantIds,
   revalidateProfile,
+  robotsOk,
+  sitemapOk,
   thresholds,
   writeProfile,
 } from './load-test.lib.mjs';
@@ -588,4 +592,93 @@ assert.ok(
 assert.ok(!/JWT[_]?SECRET\s*=\s*[^$\s]/.test(guestSrc), 'no JWT secret literal may ever land on disk in the arm');
 assert.ok(guestSrc.includes('__ENV.RT_KEY'), 'the secret arrives via RT_KEY, resolved by the rig at runtime');
 
-console.log('load-test contract: ok (browse + auth + conditional + write + mixed + private-replay + guest-read)');
+// --- crawl-cost legs (session 241, Phase 35 #4) ----------------------------
+
+// The two web routes ride ONE source, byte-stable, exact literals (the
+// contract test is the ONLY place the route shapes are pinned outside the
+// profile itself — a Next route move must red here, never 404 at run time).
+const WEB_ORIGIN = 'http://127.0.0.1:4121';
+assert.deepEqual(crawlLegPaths(), ['/sitemap.xml', '/robots.txt']);
+assert.deepEqual(crawlLegPaths(), crawlLegPaths(), 'crawl legs are byte-stable');
+assert.ok(crawlLegPaths().every((p) => !p.startsWith('/api/')), 'crawl legs are WEB routes, never API paths');
+
+// sitemapOk: the served XML body, checked against the RUN's own origin.
+// Fixture reproduces the real Next metadata-sitemap serializer shape.
+const SITEMAP_FIXTURE = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+  `<url><loc>${WEB_ORIGIN}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`,
+  `<url><loc>${WEB_ORIGIN}/map</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>`,
+  `<url><loc>${WEB_ORIGIN}/restaurants/0f9a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8</loc><lastmod>2026-12-01T00:00:00.000Z</lastmod></url>`,
+  '</urlset>',
+].join('');
+assert.equal(sitemapOk(SITEMAP_FIXTURE, WEB_ORIGIN), true);
+assert.equal(sitemapOk(SITEMAP_FIXTURE.replace(/<url><loc>[^<]*restaurants[^]*?<\/url>/, ''), WEB_ORIGIN), false,
+  'no restaurant entries = the pre-session-237 silent-truncation bug class');
+assert.equal(sitemapOk(SITEMAP_FIXTURE, 'http://127.0.0.1:9999'), false, 'origin cross-check, never a literal');
+assert.equal(sitemapOk(SITEMAP_FIXTURE.replace('</urlset>', ''), WEB_ORIGIN), false, 'torn XML envelope');
+assert.equal(sitemapOk('<!DOCTYPE html><html><body>Server Error</body></html>', WEB_ORIGIN), false);
+assert.equal(sitemapOk('', WEB_ORIGIN), false);
+assert.equal(sitemapOk(undefined, WEB_ORIGIN), false);
+assert.equal(sitemapOk(SITEMAP_FIXTURE, ''), false, 'no origin -> never passes');
+
+// robotsOk: the served robots.txt body — the SAME literals the e2e seo
+// suite pins on the wire (User-Agent casing comes from Next's serializer).
+const ROBOTS_FIXTURE = [
+  'User-Agent: *',
+  'Allow: /',
+  'Disallow: /dashboard',
+  'Disallow: /account',
+  `Sitemap: ${WEB_ORIGIN}/sitemap.xml`,
+  `Host: ${WEB_ORIGIN}`,
+  '',
+].join('\n');
+assert.equal(robotsOk(ROBOTS_FIXTURE, WEB_ORIGIN), true);
+assert.equal(
+  robotsOk(ROBOTS_FIXTURE.replace(`Sitemap: ${WEB_ORIGIN}/sitemap.xml`, 'Sitemap: https://elsewhere.test/sitemap.xml'), WEB_ORIGIN),
+  false,
+  'the Sitemap line must point at the run\'s own origin',
+);
+assert.equal(robotsOk(SITEMAP_FIXTURE, WEB_ORIGIN), false);
+assert.equal(robotsOk('', WEB_ORIGIN), false);
+assert.equal(robotsOk(undefined, WEB_ORIGIN), false);
+
+// SOURCE-DRIFT guards (session 139/238 doctrine — a product move REDS the
+// selftest instead of silently vacuating the amortization gate):
+//  1. the API-side walk-shape grep mirrors the product PAGE_LIMIT + fetch
+//     template AND the perf-check.sh grep string — all three byte-equal;
+//  2. robots stays request-dynamic (session 234 contract) and keeps its
+//     Sitemap line derivation.
+assert.equal(SITEMAP_WALK_QUERY, 'limit=50&page=');
+const webSrc = readFileSync(join(here, '..', 'apps', 'web', 'app', 'sitemap.ts'), 'utf8');
+const pageLimit = /const PAGE_LIMIT = (\d+)/.exec(webSrc)?.[1];
+assert.equal(pageLimit, '50', 'sitemap PAGE_LIMIT moved — update SITEMAP_WALK_QUERY + the perf-check grep together');
+assert.ok(
+  webSrc.includes('limit=${PAGE_LIMIT}&page=${page}'),
+  'the walk fetch template moved — the API-side access-line grep follows it',
+);
+assert.equal(SITEMAP_WALK_QUERY, `limit=${pageLimit}&page=`, 'the lib mirror matches the product literal');
+const rigSrc = readFileSync(join(here, 'perf-check.sh'), 'utf8');
+assert.ok(
+  rigSrc.includes(`WALK_GREP='GET /api/restaurants?${SITEMAP_WALK_QUERY}'`),
+  'perf-check.sh must grep the exact walk shape (API global prefix + list route)',
+);
+const robotsSrc = readFileSync(join(here, '..', 'apps', 'web', 'app', 'robots.ts'), 'utf8');
+assert.ok(robotsSrc.includes("dynamic = 'force-dynamic'"), 'robots went build-static — the crawl leg would measure a baked page, not the live surface (session 234)');
+assert.ok(robotsSrc.includes("absoluteSiteUrl('/sitemap.xml')"), 'the robots Sitemap derivation moved — update robotsOk together');
+
+// Profile source pins: the crawl legs are rig-paired through __ENV.WEB_URL,
+// ride the ONE-source helpers, count into their OWN counter, and add the
+// crawl_reads threshold ONLY when enabled (the pre-241 manual run keeps its
+// exact threshold set). Folding into guest_reads would break the existing
+// '/guestReads.add(1);\n sleep' pin above — that stays the drift canary.
+assert.ok(guestSrc.includes('__ENV.WEB_URL'), 'the crawl legs are rig-paired via WEB_URL');
+assert.ok(guestSrc.includes('crawlLegPaths'), 'crawl URLs ride the ONE-source lib helper');
+assert.ok(guestSrc.includes('sitemapOk') && guestSrc.includes('robotsOk'), 'the legs enforce the lib body contracts');
+assert.ok(/crawlReads\.add\(1\)/.test(guestSrc), 'the crawl legs count into crawl_reads');
+assert.ok(
+  guestSrc.includes("crawlEnabled ? { crawl_reads: ['count>0'] } : {}"),
+  'the crawl threshold exists ONLY when the legs ran (pre-241 shape stays exact)',
+);
+
+console.log('load-test contract: ok (browse + auth + conditional + write + mixed + private-replay + guest-read + crawl)');

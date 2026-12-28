@@ -396,3 +396,199 @@ test('CLI: --arm guest green + --arm garbage exits 2 (input invalid)', () => {
   assert.equal(badN.code, 2, badN.out);
   assert.match(JSON.parse(badN.out).reasons.join(' '), /--guest-fixtures expects a number/);
 });
+
+// ---------------------------------------------------------------------------
+// CRAWL GATE (session 241, Phase 35 #4) — the guest arm's sitemap/robots
+// legs + the SITEMAP_TTL_SEC amortization rules. The 6-leg shape mirrors
+// ops/load-test-guest.js with WEB_URL set: iters*6 requests, crawl_reads
+// 2-per-iteration, per-leg sitemap_ms/robots_ms trends. The API-side walk
+// fetch / snapshot store COUNTS arrive from ops/perf-check.sh as options —
+// these cases pin every rule at its boundary, plus the non-vacuity doctrine:
+// missing measurements must be RIG-BROKEN, never a silent green.
+// ---------------------------------------------------------------------------
+
+/** Post-session-241 smoke shape: 30 iters, fixtures 4, one cold walk, clean. */
+function healthyCrawlSummary(iters = 30, fixtures = 4, overrides = {}) {
+  return healthyGuestSummary(iters, fixtures, {
+    http_reqs: { count: iters * 6 + 2 + 3 * fixtures, rate: 4.4 },
+    http_req_failed: { passes: iters * 6 + 2 + 3 * fixtures, fails: 0, value: 0 },
+    checks: { passes: 1 + iters * 10, fails: 0, value: 1 },
+    crawl_reads: { count: iters * 2, rate: 2.0 },
+    sitemap_ms: { avg: 2.1, 'p(95)': 4.4 },
+    robots_ms: { avg: 1.3, 'p(95)': 2.2 },
+    ...overrides,
+  });
+}
+
+/** Smoke window: 32 s < TTL 600 -> windows 1+2(headroom), pages 1 -> ceiling 3. */
+const crawlOpts = (o = {}) => ({
+  k6Rc: 0,
+  arm: 'guest',
+  crawlArms: 'on',
+  walkFetches: 1,
+  snapshotStores: 1,
+  crawlPages: 1,
+  crawlWindowSec: 32,
+  sitemapTtl: 600,
+  ...o,
+});
+
+test('crawl: healthy summary is green and exposes the crawl facts', () => {
+  const r = analyzeSummary(healthyCrawlSummary(), crawlOpts());
+  assert.equal(r.verdict, 'green', JSON.stringify(r.reasons));
+  assert.equal(r.facts.crawlReads, 60);
+  assert.equal(r.facts.expectedRequests, 194); // 30*6 + 2 + 3*4
+  assert.equal(r.facts.crawlWindows, 3);
+  assert.equal(r.facts.crawlFetchCeiling, 3);
+});
+
+test('crawl: OFF keeps the guest facts key set byte-identical to session-188', () => {
+  const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 0, arm: 'guest' });
+  assert.equal(r.verdict, 'green');
+  const keys = Object.keys(r.facts);
+  assert.deepEqual(keys, [
+    'k6Rc', 'iterations', 'requests', 'p95Ms', 'avgMs', 'ordersPlaced',
+    'paymentsCaptured', 'throttled429', 'failedRate', 'checksPassRate',
+    'arm', 'guestReads', 'guestPlanReads', 'fixtures', 'expectedRequests',
+  ]);
+});
+
+test('crawl: ON appends exactly the four crawl fact keys (additive only)', () => {
+  const r = analyzeSummary(healthyCrawlSummary(), crawlOpts());
+  const off = analyzeSummary(healthyGuestSummary(), { k6Rc: 0, arm: 'guest' });
+  const onKeys = Object.keys(r.facts);
+  assert.deepEqual(onKeys.slice(0, 15), Object.keys(off.facts));
+  assert.deepEqual(onKeys.slice(15), ['crawlArms', 'crawlReads', 'crawlWindows', 'crawlFetchCeiling']);
+});
+
+test('crawl: --crawl-arms on REQUIRES --arm guest (never judges the write file)', () => {
+  const r = analyzeSummary(healthySummary(), { k6Rc: 0, crawlArms: 'on' });
+  assert.equal(r.verdict, 'rig-broken');
+  assert.match(r.reasons.join(' '), /requires --arm guest/);
+});
+
+test('crawl: unknown --crawl-arms value is rig-broken', () => {
+  const r = analyzeSummary(healthyGuestSummary(), { k6Rc: 0, arm: 'guest', crawlArms: 'maybe' });
+  assert.equal(r.verdict, 'rig-broken');
+  assert.match(r.reasons.join(' '), /expected on\|off/);
+});
+
+test('crawl: MISSING measurements are rig-broken, never a silent green (dead-gate doctrine)', () => {
+  const missing = analyzeSummary(healthyCrawlSummary(), crawlOpts({ walkFetches: undefined }));
+  assert.equal(missing.verdict, 'rig-broken');
+  assert.match(missing.reasons.join(' '), /--walk-fetches/);
+  const zeroPages = analyzeSummary(healthyCrawlSummary(), crawlOpts({ crawlPages: 0 }));
+  assert.equal(zeroPages.verdict, 'rig-broken');
+  assert.match(zeroPages.reasons.join(' '), /--crawl-pages \(needs >= 1\)/);
+  const negTtl = analyzeSummary(healthyCrawlSummary(), crawlOpts({ sitemapTtl: -1 }));
+  assert.equal(negTtl.verdict, 'rig-broken');
+  assert.match(negTtl.reasons.join(' '), /--sitemap-ttl/);
+});
+
+test('crawl: crawl_reads 0 (or absent counter) is a regression', () => {
+  const zero = analyzeSummary(
+    healthyCrawlSummary(30, 4, { crawl_reads: { count: 0, rate: 0 } }),
+    crawlOpts(),
+  );
+  assert.equal(zero.verdict, 'regression');
+  assert.match(zero.reasons.join(' '), /crawl_reads count is 0/);
+  const stripped = healthyCrawlSummary();
+  delete stripped.metrics.crawl_reads;
+  const absent = analyzeSummary(stripped, crawlOpts());
+  assert.equal(absent.verdict, 'regression');
+  assert.match(absent.reasons.join(' '), /crawl_reads count is 0/);
+});
+
+test('crawl: crawl_reads 59 of 60 — a leg failed its body contract', () => {
+  const r = analyzeSummary(
+    healthyCrawlSummary(30, 4, { crawl_reads: { count: 59, rate: 1.97 } }),
+    crawlOpts(),
+  );
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /crawl_reads 59 != 2 x iterations 30/);
+});
+
+test('crawl: a pre-241 4-leg summary with crawl ON is an arithmetic drift', () => {
+  // 134 requests (4 legs) while the gate expects 194 (6 legs): the shape
+  // drifted between profile and rig pairing.
+  const r = analyzeSummary(healthyGuestSummary(), crawlOpts());
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /http_reqs 134 != 194 \(iterations 30 x 6 legs/);
+});
+
+test('crawl: the amortization ceiling fires when EVERY leg walks', () => {
+  // Broken snapshot: 30 iterations x 1 page = 30 fetches vs ceiling 3.
+  const r = analyzeSummary(healthyCrawlSummary(), crawlOpts({ walkFetches: 30, snapshotStores: 30 }));
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /sitemap snapshot amortization regressed: 30 walk fetches in 32s exceed ceiling 3/);
+});
+
+test('crawl: the LIVENESS FLOOR reds a vacuous gate (zero walk fetches seen)', () => {
+  const r = analyzeSummary(healthyCrawlSummary(), crawlOpts({ walkFetches: 0, snapshotStores: 0 }));
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /crawl gate vacuous: 0 walk fetches < 1 pages/);
+});
+
+test('crawl: a partial walk (fetches not a whole number of pages) reds', () => {
+  // 2 pages per walk; 3 fetches is one walk + a torn second — grep-shape split.
+  const r = analyzeSummary(
+    healthyCrawlSummary(),
+    crawlOpts({ walkFetches: 3, snapshotStores: 2, crawlPages: 2 }),
+  );
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /not a whole number of 2-page walks/);
+});
+
+test('crawl: multi-page cold walk that amortizes is GREEN, pages scale the ceiling', () => {
+  // 130 restaurants -> 3 pages; TTL window fully amortized: exactly 3 fetches.
+  const r = analyzeSummary(healthyCrawlSummary(), crawlOpts({ walkFetches: 3, snapshotStores: 1, crawlPages: 3 }));
+  assert.equal(r.verdict, 'green', JSON.stringify(r.reasons));
+});
+
+test('crawl: snapshot-store lines disagreeing with implied walks reds', () => {
+  const r = analyzeSummary(healthyCrawlSummary(), crawlOpts({ walkFetches: 3, snapshotStores: 2, crawlPages: 1 }));
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /SITEMAP_SNAPSHOT_STORED lines 2 != 3 walks/);
+});
+
+test('crawl: ttl=0 (always-live boot) — windows = iterations, stores rule INERT', () => {
+  // Every leg may walk; 30 fetches across 30+2 windows is green, and stores
+  // are never expected (TTL=0 never stores) — 0 stores must NOT red.
+  const ok = analyzeSummary(healthyCrawlSummary(), crawlOpts({ sitemapTtl: 0, walkFetches: 30, snapshotStores: 0 }));
+  assert.equal(ok.verdict, 'green', JSON.stringify(ok.reasons));
+  const over = analyzeSummary(healthyCrawlSummary(), crawlOpts({ sitemapTtl: 0, walkFetches: 33, snapshotStores: 0 }));
+  assert.equal(over.verdict, 'regression');
+  assert.match(over.reasons.join(' '), /exceed ceiling 32 \(32 TTL windows/);
+});
+
+test('crawl: --walk-fetches-max overrides the derived ceiling (tighten-to-prove knob)', () => {
+  const r = analyzeSummary(healthyCrawlSummary(), crawlOpts({ walkFetchesMax: 0 }));
+  assert.equal(r.verdict, 'regression');
+  assert.match(r.reasons.join(' '), /exceed ceiling 0 \(.*--walk-fetches-max override\)/);
+});
+
+test('crawl: exit 99 names crawl_reads only when the arms are ON', () => {
+  const on = analyzeSummary(healthyCrawlSummary(), { ...crawlOpts(), k6Rc: 99 });
+  assert.match(on.reasons.join(' '), /crawl_reads count>0/);
+  const off = analyzeSummary(healthyGuestSummary(), { k6Rc: 99, arm: 'guest' });
+  assert.doesNotMatch(off.reasons.join(' '), /crawl_reads/);
+});
+
+test('CLI: --crawl-arms round trip + garbage exits 2', () => {
+  const ok = runCli(
+    ['--k6-rc', '0', '--arm', 'guest', '--crawl-arms', 'on', '--walk-fetches', '1',
+     '--snapshot-stores', '1', '--crawl-pages', '1', '--crawl-window-sec', '32', '--sitemap-ttl', '600'],
+    healthyCrawlSummary(),
+  );
+  assert.equal(ok.code, 0, ok.out);
+  assert.equal(JSON.parse(ok.out).facts.crawlReads, 60);
+  const bad = runCli(['--arm', 'guest', '--crawl-arms', 'ladder'], healthyGuestSummary());
+  assert.equal(bad.code, 2, bad.out);
+  assert.match(JSON.parse(bad.out).reasons.join(' '), /--crawl-arms expects on\|off/);
+  const badN = runCli(
+    ['--arm', 'guest', '--crawl-arms', 'on', '--walk-fetches', 'many'],
+    healthyCrawlSummary(),
+  );
+  assert.equal(badN.code, 2, badN.out);
+  assert.match(JSON.parse(badN.out).reasons.join(' '), /--walk-fetches expects a number/);
+});

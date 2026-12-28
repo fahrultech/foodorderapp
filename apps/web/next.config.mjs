@@ -8,6 +8,14 @@ const withNextIntl = createNextIntlPlugin();
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Session 241 (perf rig): the nightly crawl-cost gate builds a scratch
+  // web instance with the SCRATCH API origin baked in (session-240 deploy
+  // contract). The value MUST be an appDir-RELATIVE name — Next 15.5
+  // concatenates absolute distDirs under the app dir AND escapes the
+  // node_modules tree on ../ paths (both classes live-caught in session
+  // 241) — and .gitignore keeps the artifact out of `git status`. Unset
+  // env -> plain '.next', byte-identical default for every other consumer.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   output: 'standalone',
   images: {
     remotePatterns: [{ protocol: 'https', hostname: 'images.unsplash.com' }],

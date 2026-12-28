@@ -626,6 +626,76 @@ export function guestProfile(name) {
   return profile;
 }
 
+// ---------------------------------------------------------------------------
+// CRAWL-COST legs (session 241, Phase 35 #4). The guest profile gained the
+// two routes a crawler hits FIRST — the web server's /sitemap.xml and
+// /robots.txt. They ride the WEB origin (the sitemap snapshot lives in the
+// Next process, not the API), so the profile takes a second base URL
+// (WEB_URL); unset means the legs are skipped and every pre-session pin
+// keeps its exact meaning. What the legs GATE is amortization: session 237's
+// SITEMAP_TTL_SEC snapshot means a warm sitemap.xml request fetches NOTHING
+// from the API (the page walk's list hops are the crawl cost), so during an
+// arm window the API must see only ONE cold walk (ceil(restaurants/PAGE_LIMIT)
+// list fetches) no matter how many sitemap legs ran. ops/perf-check.sh
+// counts the walk-shaped fetches from the API's own access lines (pino logs
+// the FULL req.url, query included — apps/api/src/common/logging/http-
+// logging.ts customSuccessMessage) and feeds the analyzer the exact number.
+// ---------------------------------------------------------------------------
+
+/**
+ * The API-side walk-shape fragment the page walk emits on every hop. MIRRORS
+ * apps/web/app/sitemap.ts (`limit=${PAGE_LIMIT}&page=${page}` with
+ * PAGE_LIMIT = 50) — the ops contract test pins BOTH the product literal and
+ * the perf-check.sh grep string against this constant, so a product-side
+ * PAGE_LIMIT change or a route move reds the selftest instead of silently
+ * vacuating the amortization gate.
+ */
+export const SITEMAP_WALK_QUERY = 'limit=50&page=';
+
+/**
+ * Pure: the two crawl legs in iteration order, ONE source (the write-arm
+ * postCheckoutReadPaths doctrine — what the profile runs and what the docs
+ * measure can never drift; the contract test pins the literals against
+ * apps/web/app/sitemap.ts + robots.ts).
+ */
+export function crawlLegPaths() {
+  return ['/sitemap.xml', '/robots.txt'];
+}
+
+/**
+ * Pure: the served sitemap.xml body contract, all-against-the-run's own
+ * WEB origin (never a literal, session 235's cross-check doctrine):
+ *  - an XML document (<urlset> envelope),
+ *  - BOTH static entries (home + /map, session 62/70),
+ *  - AT LEAST ONE /restaurants/<id> entry — the page-walk proof: a sitemap
+ *    that silently lost the restaurant list (the pre-session-237 bug class)
+ *    fails the leg instead of re-baselining the docs.
+ */
+export function sitemapOk(text, origin) {
+  if (typeof text !== 'string' || !origin) return false;
+  const body = text.trimStart();
+  if (!body.startsWith('<?xml')) return false;
+  if (!body.includes('<urlset') || !body.includes('</urlset>')) return false;
+  if (!body.includes(`<loc>${origin}/</loc>`)) return false;
+  if (!body.includes(`<loc>${origin}/map</loc>`)) return false;
+  return body.includes(`<loc>${origin}/restaurants/`);
+}
+
+/**
+ * Pure: the served robots.txt body contract — the SAME literals the e2e
+ * seo suite pins (User-Agent casing is what Next 15 emits on the wire,
+ * session 229/233), plus the Sitemap line pointing at the run's own origin.
+ */
+export function robotsOk(text, origin) {
+  if (typeof text !== 'string' || !origin) return false;
+  return (
+    text.includes('User-Agent: *') &&
+    text.includes('Allow: /') &&
+    text.includes('Disallow:') &&
+    text.includes(`Sitemap: ${origin}/sitemap.xml`)
+  );
+}
+
 /**
  * Pure: the buy-again plan shape — money stays INTEGER CENTS (hard rule),
  * every ordered line rides OR is named-skipped (never silently dropped:

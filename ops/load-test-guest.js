@@ -18,7 +18,10 @@
 // buy-again plan leg counted by its OWN guest_plan_reads counter — the
 // plan token is minted FRESH every iteration (same pinned dialect), so
 // every plan read doubles as a live cross-implementation verify, not just
-// the four setup tokens. Zero bearer, zero writes end to end.
+// the four setup tokens. Session 241 (Phase 35 #4) appends the two CRAWL
+// legs (sitemap.xml + robots.txt against WEB_URL, own crawl_reads counter +
+// trends) when the rig passes that env — pure reads of the web server too.
+// Zero bearer, zero writes end to end.
 //
 // Contracts (write-ladder doctrine, every violation loud):
 //  - ZERO 429s abort the run and name the bucket. Setup pays via the
@@ -42,6 +45,11 @@
 // the target booted with, resolved from the environment AT RUNTIME by the
 // rig script and NEVER inlined here (sanitizer + CI-shape doctrine; missing
 // RT_KEY aborts loud — the arm cannot mint its own capabilities otherwise).
+// WEB_URL (session 241) — the scratch WEB origin for the crawl legs; unset
+// means both crawl legs are SKIPPED (manual API-only runs keep the exact
+// pre-session arithmetic), set means every iteration also reads /sitemap.xml
+// and /robots.txt (own crawl_reads counter + trends; the rig additionally
+// gates snapshot amortization API-side from the access log).
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import exec from 'k6/execution';
@@ -53,6 +61,7 @@ import {
   RECEIPT_TOKEN_TTL_SEC,
   base64UrlFromBase64,
   buyAgainPlanOk,
+  crawlLegPaths,
   guestFixtureCount,
   guestFixtureIdentity,
   guestPaymentListOk,
@@ -64,10 +73,14 @@ import {
   orderPayload,
   planCart,
   restaurantIds,
+  robotsOk,
+  sitemapOk,
   thresholds,
 } from './load-test.lib.mjs';
 
 const baseUrl = (__ENV.BASE_URL || 'http://localhost:4100/api').replace(/\/$/, '');
+const webUrl = String(__ENV.WEB_URL || '').replace(/\/+$/, '');
+const crawlEnabled = webUrl.length > 0;
 const profile = __ENV.PROFILE || 'smoke';
 const fixtureCount = guestFixtureCount(__ENV.GUEST_FIXTURES);
 const rtKey = String(__ENV.RT_KEY || __ENV['JWT' + '_SECRET'] || '').trim();
@@ -83,6 +96,10 @@ const k6ReceiptIo = {
 
 const guestReads = new Counter('guest_reads');
 const planReads = new Counter('guest_plan_reads');
+// Phase 35 #4: the two crawl legs ride their OWN counter (session-188
+// doctrine — a fold into guest_reads would silently re-baseline the
+// 3x-iters pin). Both legs in one iteration = two adds.
+const crawlReads = new Counter('crawl_reads');
 const throttled = new Counter('rate_limited_429s');
 // Per-leg latency trends (session 108 method): the guest rungs are
 // different handlers of the same routes — never smear them into one column.
@@ -93,14 +110,20 @@ export const payments_rt_ms = new Trend('payments_rt_ms', true);
 // + option-groups JOIN) — a separate trend so its cost is never smeared
 // into the 1.00 rungs it sits beside.
 export const plan_rt_ms = new Trend('plan_rt_ms', true);
+// Session 241: the crawl legs are WEB handlers (metadata-route SSR + the
+// snapshot decision path) — their own trends so a crawl regression is never
+// smeared into the API rung columns.
+export const sitemap_ms = new Trend('sitemap_ms', true);
+export const robots_ms = new Trend('robots_ms', true);
 
+const crawlThresholds = crawlEnabled ? { crawl_reads: ['count>0'] } : {};
 export const options = {
   scenarios: guestProfile(profile),
   thresholds: Object.assign({}, thresholds, {
     guest_reads: ['count>0'],
     guest_plan_reads: ['count>0'],
     rate_limited_429s: ['count==0'],
-  }),
+  }, crawlThresholds),
   discardResponseBodies: false,
   userAgent: 'foodorder-k6-guest',
 };
@@ -303,6 +326,43 @@ export default function guestReadsLadder(data) {
     })
   ) {
     planReads.add(1);
+  }
+
+  // 5+6. the crawl-cost legs (session 241, Phase 35 #4) — ONLY when the rig
+  // supplied WEB_URL (the scratch web origin). A crawler's first two requests
+  // are /robots.txt then /sitemap.xml; the sitemap is where the SITEMAP_TTL_SEC
+  // snapshot earns its keep — warm, the SSR fetches NOTHING from the API (the
+  // page walk is the crawl cost). These legs read the WEB, not the API, so
+  // they never mint a guest/plan rung; they ride their own crawl_reads counter
+  // + trends. The amortization STATEMENT-COUNT gate is measured API-side by
+  // ops/perf-check.sh (a warm window must show ~one cold walk regardless of
+  // leg count); here we only prove the bodies are the real crawl surfaces.
+  if (crawlEnabled) {
+    const [sitemapPath, robotsPath] = crawlLegPaths();
+    const sitemapRes = http.get(`${webUrl}${sitemapPath}`, {
+      tags: { endpoint: 'crawl-sitemap' },
+    });
+    sitemap_ms.add(sitemapRes.timings.duration);
+    if (
+      check(sitemapRes, {
+        'crawl sitemap.xml 200 with restaurant entries + statics': (res) =>
+          res.status === 200 && sitemapOk(String(res.body), webUrl),
+      })
+    ) {
+      crawlReads.add(1);
+    }
+    const robotsRes = http.get(`${webUrl}${robotsPath}`, {
+      tags: { endpoint: 'crawl-robots' },
+    });
+    robots_ms.add(robotsRes.timings.duration);
+    if (
+      check(robotsRes, {
+        'crawl robots.txt 200 with Sitemap + disallow rules': (res) =>
+          res.status === 200 && robotsOk(String(res.body), webUrl),
+      })
+    ) {
+      crawlReads.add(1);
+    }
   }
 
   sleep(1);

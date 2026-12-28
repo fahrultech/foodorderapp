@@ -40,6 +40,28 @@
 // equal the EXACT run arithmetic iters*4 + 2 bootstrap + 3*fixtures setup
 // calls (the fixture count can never silently drift from what the rig will
 // cross-check).
+//
+// CRAWL ARMS (session 241, Phase 35 #4): --crawl-arms on (rig-paired with
+// the guest arm) extends the shape with the two WEB legs — crawl_reads must
+// equal 2 x iterations and http_reqs becomes iters*6 + 2 + 3*fixtures — and
+// adds the SNAPSHOT-AMORTIZATION gate the item exists for. The rig measured
+// how many API list fetches in the page-walk shape (`?limit=50&page=`)
+// reached the API inside the arm window (--walk-fetches N, counted from the
+// pino access lines), alongside the web log's SITEMAP_SNAPSHOT_STORED lines
+// (--snapshot-stores S), the pages one full walk costs (--crawl-pages P =
+// ceil(restaurants/50) from the DB, never a remembered number), the window
+// seconds (--crawl-window-sec) and the booted knob (--sitemap-ttl). Rules:
+//   ceiling  fetches <= windows x P with windows = floor(sec/ttl)+1
+//            (ttl=0 -> every sitemap read walks: windows = iterations);
+//            --walk-fetches-max overrides the ceiling (tighten-to-prove knob)
+//   liveness fetches >= P — the cold walk MUST land in the window: a grep
+//            shape drift would otherwise leave the ceiling vacuously green
+//            (session 115/238 dead-gate doctrine);
+//   whole    fetches % P == 0 — walks arrive complete (a partial walk means
+//            the grep or the walk shape split);
+//   stores   S == fetches / P — one STORED line per walk, the web-log count
+//            must agree with the API-side fetch count (ttl=0 never stores).
+// Missing/unparsable crawl inputs are RIG-BROKEN, never a silent green.
 'use strict';
 
 const DEFAULTS = Object.freeze({
@@ -83,6 +105,28 @@ export function analyzeSummary(summary, opts = {}) {
       facts: {},
     };
   }
+  // Session 241: the crawl gate rides the GUEST arm only (the legs are part
+  // of ops/load-test-guest.js); 'off'/absent keeps every pre-session shape
+  // and fact key byte-identical.
+  const crawlArms =
+    opts.crawlArms === undefined || opts.crawlArms === null || opts.crawlArms === ''
+      ? 'off'
+      : String(opts.crawlArms);
+  if (crawlArms !== 'off' && crawlArms !== 'on') {
+    return {
+      verdict: 'rig-broken',
+      reasons: [`unknown --crawl-arms '${crawlArms}' — expected on|off`],
+      facts: {},
+    };
+  }
+  const crawlOn = crawlArms === 'on';
+  if (crawlOn && arm !== 'guest') {
+    return {
+      verdict: 'rig-broken',
+      reasons: ['--crawl-arms on requires --arm guest (the crawl legs ride the guest profile)'],
+      facts: {},
+    };
+  }
   const p95MaxMs = num(opts.p95MaxMs) ?? DEFAULTS.p95MaxMs;
   const minIterations = num(opts.minIterations) ?? DEFAULTS.minIterations;
   const captureMinRatio = num(opts.captureMinRatio) ?? DEFAULTS.captureMinRatio;
@@ -91,6 +135,38 @@ export function analyzeSummary(summary, opts = {}) {
   const guestFixtures = num(opts.guestFixtures) ?? DEFAULTS.guestFixtures;
   const k6Rc = num(opts.k6Rc);
   const reasons = [];
+
+  // Crawl inputs: a missing/unparsable measurement must NEVER judge green —
+  // classify as rig-broken BEFORE anything else (session 115's dead-gate
+  // doctrine, the class sessions 139/238 keep hunting).
+  let walkFetches = null;
+  let snapshotStores = null;
+  let crawlPages = null;
+  let crawlWindowSec = null;
+  let sitemapTtl = null;
+  let walkFetchesMax = null;
+  if (crawlOn) {
+    walkFetches = num(opts.walkFetches);
+    snapshotStores = num(opts.snapshotStores);
+    crawlPages = num(opts.crawlPages);
+    crawlWindowSec = num(opts.crawlWindowSec);
+    sitemapTtl = num(opts.sitemapTtl);
+    walkFetchesMax = num(opts.walkFetchesMax);
+    const bad = [];
+    if (!Number.isInteger(walkFetches) || walkFetches < 0) bad.push('--walk-fetches');
+    if (!Number.isInteger(snapshotStores) || snapshotStores < 0) bad.push('--snapshot-stores');
+    if (!Number.isInteger(crawlPages) || crawlPages < 1) bad.push('--crawl-pages (needs >= 1)');
+    if (crawlWindowSec === null || crawlWindowSec < 0) bad.push('--crawl-window-sec');
+    if (sitemapTtl === null || sitemapTtl < 0) bad.push('--sitemap-ttl');
+    if (walkFetchesMax !== null && walkFetchesMax < 0) bad.push('--walk-fetches-max');
+    if (bad.length) {
+      return {
+        verdict: 'rig-broken',
+        reasons: [`crawl gate inputs missing/invalid: ${bad.join(', ')}`],
+        facts: { arm: 'guest', crawlArms: true },
+      };
+    }
+  }
 
   const metricsOk = summary && typeof summary === 'object' && summary.metrics;
   if (!metricsOk) {
@@ -129,14 +205,43 @@ export function analyzeSummary(summary, opts = {}) {
     facts.guestReads = num(metric(summary, 'guest_reads')?.count) ?? 0;
     facts.guestPlanReads = num(metric(summary, 'guest_plan_reads')?.count) ?? 0;
     facts.fixtures = guestFixtures;
-    facts.expectedRequests = iters === null ? null : iters * 4 + 2 + 3 * guestFixtures;
+    // Session 241: the crawl legs (2 per iteration) only join the arithmetic
+    // when the rig booted them — the pre-session 4-leg shape stays EXACT.
+    const legsPerIter = crawlOn ? 6 : 4;
+    facts.expectedRequests = iters === null ? null : iters * legsPerIter + 2 + 3 * guestFixtures;
+    if (crawlOn) {
+      facts.crawlArms = true;
+      facts.crawlReads = num(metric(summary, 'crawl_reads')?.count) ?? 0;
+      // TTL windows a fully-amortized arm can produce: cold walk + one per
+      // crossed expiry. ttl=0 means ALWAYS-LIVE (session 237's knob
+      // semantics): every sitemap leg may walk, windows = iterations. A
+      // small COLD_START_HEADROOM absorbs the concurrent-VU race on the very
+      // first window (several VUs may walk before the store lands) without
+      // weakening the gate: a genuinely BROKEN snapshot walks EVERY leg,
+      // which is orders of magnitude above this ceiling at any run length.
+      const COLD_START_HEADROOM = 2;
+      facts.crawlWindows =
+        sitemapTtl > 0
+          ? Math.floor((crawlWindowSec ?? 0) / sitemapTtl) + 1 + COLD_START_HEADROOM
+          : iters === null
+            ? null
+            : iters + COLD_START_HEADROOM;
+      facts.crawlFetchCeiling =
+        walkFetchesMax !== null
+          ? walkFetchesMax
+          : facts.crawlWindows === null || crawlPages === null
+            ? null
+            : facts.crawlWindows * crawlPages;
+    }
   }
 
   // ---- run-level classification from the k6 exit code -------------------
   if (k6Rc === 99) {
     reasons.push(
       arm === 'guest'
-        ? 'k6 internal thresholds crossed (exit 99) — one of: http_req_failed rate<0.01 / p95<500 / p99<1000 / checks rate>0.99 / guest_reads count>0 / guest_plan_reads count>0 / zero-429'
+        ? 'k6 internal thresholds crossed (exit 99) — one of: http_req_failed rate<0.01 / p95<500 / p99<1000 / checks rate>0.99 / guest_reads count>0 / guest_plan_reads count>0' +
+            (crawlOn ? ' / crawl_reads count>0' : '') +
+            ' / zero-429'
         : 'k6 internal thresholds crossed (exit 99) — one of: http_req_failed rate<0.01 / p95<500 / checks rate>0.99 / orders>0 / zero-429',
     );
   } else if (k6Rc !== null && k6Rc !== 0) {
@@ -192,8 +297,36 @@ export function analyzeSummary(summary, opts = {}) {
     }
     if (reqs !== facts.expectedRequests) {
       reasons.push(
-        `http_reqs ${reqs} != ${facts.expectedRequests} (iterations ${iters} x 4 legs + 2 bootstrap + 3 x ${guestFixtures} setup fixtures) — the guest arm's request arithmetic drifted`,
+        `http_reqs ${reqs} != ${facts.expectedRequests} (iterations ${iters} x ${crawlOn ? 6 : 4} legs + 2 bootstrap + 3 x ${guestFixtures} setup fixtures) — the guest arm's request arithmetic drifted`,
       );
+    }
+    if (crawlOn) {
+      // Session 241 — the amortization gate the crawl legs exist for.
+      if (facts.crawlReads === 0) {
+        reasons.push('crawl_reads count is 0 — the crawl legs never completed');
+      } else if (facts.crawlReads !== iters * 2) {
+        reasons.push(
+          `crawl_reads ${facts.crawlReads} != 2 x iterations ${iters} — some crawl leg failed its body contract`,
+        );
+      }
+      if (walkFetches < crawlPages) {
+        reasons.push(
+          `crawl gate vacuous: ${walkFetches} walk fetches < ${crawlPages} pages of one cold walk — the sitemap never fetched the API through the walk shape inside the window (grep pattern drifted or the web server never walked)`,
+        );
+      } else if (walkFetches % crawlPages !== 0) {
+        reasons.push(
+          `walk fetches ${walkFetches} is not a whole number of ${crawlPages}-page walks — partial walk / grep-shape split`,
+        );
+      } else if (facts.crawlFetchCeiling !== null && walkFetches > facts.crawlFetchCeiling) {
+        reasons.push(
+          `sitemap snapshot amortization regressed: ${walkFetches} walk fetches in ${crawlWindowSec}s exceed ceiling ${facts.crawlFetchCeiling} (${facts.crawlWindows} TTL windows x ${crawlPages} pages, ttl=${sitemapTtl}${walkFetchesMax !== null ? `, --walk-fetches-max override` : ''})`,
+        );
+      }
+      if (sitemapTtl > 0 && snapshotStores !== walkFetches / crawlPages) {
+        reasons.push(
+          `SITEMAP_SNAPSHOT_STORED lines ${snapshotStores} != ${walkFetches / crawlPages} walks implied by ${walkFetches} fetches — web-log/API-side window disagreement`,
+        );
+      }
     }
   } else {
     if (ordersPlaced === 0) {
@@ -228,6 +361,13 @@ const NUMERIC_KNOBS = Object.freeze({
   '--checks-min': 'checksMin',
   '--k6-rc': 'k6Rc',
   '--guest-fixtures': 'guestFixtures',
+  // Session 241 crawl gate (only judged with --crawl-arms on --arm guest):
+  '--walk-fetches': 'walkFetches',
+  '--snapshot-stores': 'snapshotStores',
+  '--crawl-pages': 'crawlPages',
+  '--crawl-window-sec': 'crawlWindowSec',
+  '--sitemap-ttl': 'sitemapTtl',
+  '--walk-fetches-max': 'walkFetchesMax',
 });
 
 export function parseArgs(argv) {
@@ -242,6 +382,12 @@ export function parseArgs(argv) {
         throw new Error(`--arm expects write|guest, got ${JSON.stringify(value)}`);
       }
       out.opts.arm = value;
+    } else if (flag === '--crawl-arms') {
+      const value = argv[(i += 1)];
+      if (value !== 'on' && value !== 'off') {
+        throw new Error(`--crawl-arms expects on|off, got ${JSON.stringify(value)}`);
+      }
+      out.opts.crawlArms = value;
     } else if (NUMERIC_KNOBS[flag]) {
       const raw = argv[(i += 1)];
       const value = Number(raw);

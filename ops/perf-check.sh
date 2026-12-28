@@ -28,11 +28,19 @@
 #                    smoke detector must never page like a fire — and must
 #                    never report green either)
 #
-# What is deliberately NOT asserted here: statements-per-request (needs the
-# query-logger ALTER-before-boot windowing of session 79/104 — a manual
-# follow-up, not a nightly gate) and the TTL=0 control arm (session 121
-# established it as a one-off A/B; the scheduled check guards ONE arm: the
-# shipped defaults, which is what production runs).
+# What is deliberately NOT asserted here: full-run statements-per-request
+# (needs the query-logger ALTER-before-boot windowing of session 79/104 — a
+# manual follow-up, not a nightly gate) and the TTL=0 control arm (session
+# 121 established it as a one-off A/B; the scheduled check guards ONE arm:
+# the shipped defaults, which is what production runs). The exception is
+# the CRAWL surface (session 241): the guest arm's sitemap/robots legs ride
+# a scratch `next start`, and the SITEMAP_TTL_SEC snapshot's amortization is
+# GATED — the API access lines carry the exact walk-shape query, so the rig
+# counts walk fetches in the arm window and the analyzer demands the
+# arithmetic (cold walk in, N legs out; no SQL-log tampering needed, the
+# fetch count is the statement-count proxy pinned at 2-3 stmts/hop by
+# pagination-stability.http.spec.ts). A TTL=0 live-control then proves the
+# grep is not vacuously green.
 #
 # Env knobs (all optional):
 #   PERF_CHECK_PORT        throwaway API port        (default 4110)
@@ -40,6 +48,23 @@
 #   PERF_CHECK_PROFILE     k6 profile                (default smoke; load = full ladder)
 #   PERF_CHECK_ARM         write | guest | both      (default both)
 #   PERF_CHECK_GUEST_FIXTURES  guest arm fixture count 1..12 (default 4)
+#   PERF_CHECK_WEB         1 = crawl gate with a scratch next start (DEFAULT),
+#                          0 = legacy guest arm without WEB_URL (pre-241 shape)
+#   PERF_CHECK_WEB_PORT    throwaway web port        (default 4121)
+#   PERF_CHECK_SITEMAP_TTL_SEC  snapshot TTL the scratch web boots with
+#                          (default 600 = the shipped default — the gate
+#                          guards production behavior; tighten e.g. to 2 to
+#                          watch the amortization ceiling fire)
+#   PERF_CHECK_CRAWL_CONTROL  live-control sitemap fetches 1..12 (default 4)
+#   PERF_CHECK_WALK_FETCH_MAX  override of the amortization ceiling (the
+#                          --p95-max analogue: set 0 to prove the gate reds)
+#   PERF_CHECK_WEB_DIST    scratch web distDir NAME (default .next-perf — the
+#                          IGNORED apps/web sibling; must stay appDir-relative:
+#                          Next 15.5 breaks on both absolute and ../ distDir)
+#   PERF_CHECK_WEB_CACHE   fingerprint marker dir  (default ~/.cache/foodorder/perf-web —
+#                          holds ONLY BUILDINFO now; the dist itself is the
+#                          .next-perf dir above, so the repo stays clean via
+#                          .gitignore while types resolve like the default build)
 #   PERF_CHECK_P95_MS_MAX  p95 latency ceiling (ms)  (default 120, ~7x the smoke baseline)
 #   PERF_CHECK_MIN_ITERS   below this the sample is unjudgeable (default 5)
 #   PERF_CHECK_RATE_MAX    boot-time RATE_LIMIT_*_MAX (default 20000)
@@ -53,6 +78,7 @@
 #   ops/perf-check.sh                     # both smoke arms, ~2.5 min end to end
 #   PERF_CHECK_PROFILE=load ops/perf-check.sh   # full ladder + full guest arm
 #   PERF_CHECK_ARM=write ops/perf-check.sh      # session-124 gate exactly
+#   PERF_CHECK_WEB=0 ops/perf-check.sh          # pre-241 guest shape
 # The scratch DATABASE_URL is derived from ENV_FILE at runtime; credentials
 # never appear in this file, in argv, or in the report. The guest arm's rt
 # minting rides the target's JWT secret through a 0600 --env-file temp
@@ -69,6 +95,24 @@ SCRATCH_DB="${PERF_CHECK_DB:-foodorder_perfcheck}"
 PROFILE="${PERF_CHECK_PROFILE:-smoke}"
 ARM="${PERF_CHECK_ARM:-both}"
 GFIX="${PERF_CHECK_GUEST_FIXTURES:-4}"
+WEB_GATE="${PERF_CHECK_WEB:-1}"
+WEB_PORT="${PERF_CHECK_WEB_PORT:-4121}"
+SITEMAP_TTL="${PERF_CHECK_SITEMAP_TTL_SEC:-600}"
+CRAWL_CTRL_K="${PERF_CHECK_CRAWL_CONTROL:-4}"
+WALK_MAX="${PERF_CHECK_WALK_FETCH_MAX:-}"
+# The scratch web build (session 241): distDir is appDir-RELATIVE by
+# necessity — Next 15.5 CONCATENATES even an absolute distDir under the app
+# dir (`path.join(dir, config.distDir)`, build/index.js:406 — live-caught:
+# an absolute NEXT_DIST_DIR built 212 MB into apps/web/home/...) and a
+# `../`-escape puts the generated types outside the node_modules tree,
+# breaking metadata type resolution (live-caught: "Cannot find module
+# next/dist/lib/metadata/types/metadata-interface.js"). So the build lands
+# in the IGNORED apps/web/.next-perf sibling of .next — proven resolution,
+# repo-clean via .gitignore. The fingerprint marker rides ~/.cache (it must
+# survive dist pruning).
+WEB_DIST_NAME="${PERF_CHECK_WEB_DIST:-.next-perf}"
+WEB_DIST_DIR="$REPO_ROOT/apps/web/$WEB_DIST_NAME"
+WEB_CACHE="${PERF_CHECK_WEB_CACHE:-$HOME/.cache/foodorder/perf-web}"
 P95_MAX="${PERF_CHECK_P95_MS_MAX:-120}"
 MIN_ITERS="${PERF_CHECK_MIN_ITERS:-5}"
 RATE_MAX="${PERF_CHECK_RATE_MAX:-20000}"
@@ -76,6 +120,14 @@ K6_IMAGE="${PERF_CHECK_K6_IMAGE:-grafana/k6:latest}"
 DO_BUILD="${PERF_CHECK_BUILD:-1}"
 KEEP_DB="${PERF_CHECK_KEEP_DB:-0}"
 LOCK_FILE="${PERF_CHECK_LOCK:-/tmp/foodorder-perf-check.lock}"
+
+# The exact API access-line fragment of the sitemap page walk (every hop is
+# `GET /api/restaurants?limit=50&page=N -> <status>`). MIRRORS
+# ops/load-test.lib.mjs
+# SITEMAP_WALK_QUERY + apps/web/app/sitemap.ts — the ops contract test pins
+# all three byte-equal, so a product-side PAGE_LIMIT move reds the selftest
+# instead of silently vacuating the amortization gate.
+WALK_GREP='GET /api/restaurants?limit=50&page='
 
 RUN_ID="perf124-$$-$(date +%s)"
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/foodorder-perfcheck-XXXXXX")"
@@ -91,6 +143,13 @@ GUEST_CROSSCHECK="skipped"
 G_ANALYZE_JSON=""
 EXTRA_REASONS=""
 GUEST_EXTRA_REASONS=""
+# Crawl-gate state (session 241): skipped until the scratch web is up.
+CRAWL_CONTROL="skipped"
+WALK_FETCHES=""
+SNAP_STORES=""
+CRAWL_PAGES=""
+ARM_SECONDS=""
+WEB_PID=""
 
 log()  { echo "perf-check: $*" >&2; }
 RIG=2  # current failure classification until proven otherwise
@@ -108,6 +167,7 @@ finish() { # $1=code $2=verdict $3..=extra reasons (appended)
     --arg logDir "$RUN_DIR" --arg crosscheck "$CROSSCHECK" \
     --arg guestCrosscheck "$GUEST_CROSSCHECK" \
     --arg guestAnalyze "${G_ANALYZE_JSON:-{\}}" \
+    --arg crawlControl "$CRAWL_CONTROL" \
     --arg seedOrders "${SEED_ORDERS:-}" --arg anchor "${SEED_ANCHOR:-}" \
     --arg analyze "${ANALYZE_JSON:-{\}}" --arg reasons "$reasons" \
     '{verdict: $verdict, exitCode: $code, runId: $runId, rig:
@@ -118,6 +178,7 @@ finish() { # $1=code $2=verdict $3..=extra reasons (appended)
       analyze: ($analyze|fromjson? // {}), dbCrosscheck: $crosscheck,
       guestAnalyze: ($guestAnalyze|fromjson? // {}),
       guestDbCrosscheck: $guestCrosscheck,
+      crawlControl: (if ($crawlControl|length) > 0 then $crawlControl else null end),
       reasons: ($reasons | split("; ") | map(select(length > 0)))}'
   case "$code" in
     0) log "GREEN — all gated arms within baseline ceilings" ;;
@@ -135,6 +196,10 @@ fail2() { # rig-broken with a named reason
 
 cleanup() {
   [[ -n "${GUESTENV:-}" ]] && rm -f "$GUESTENV"
+  if [[ -n "${WEB_PID:-}" ]] || [[ -n "$(web_listener_pid)" ]]; then
+    kill_web
+    log "stopped scratch web (crawl gate)"
+  fi
   if [[ -n "$API_PID" ]] && kill -0 "$API_PID" 2>/dev/null; then
     kill "$API_PID" 2>/dev/null
     for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$API_PID" 2>/dev/null || break; sleep 0.5; done
@@ -163,6 +228,51 @@ pgadmin() {
 pscratch() { psql -X -tA "$PERF_DB_URL" "$@"; }
 
 # ---------------------------------------------------------------------------
+# Scratch WEB helpers (session 241, Phase 35 #4) — defined early so the
+# cleanup trap can always call kill_web, even on an early rig-broken exit.
+# The listener, not the npx wrapper, holds the port (session 237 trap: the
+# wrapper kill leaves next-server serving a STALE build) — every teardown
+# goes through web_listener_pid.
+# ---------------------------------------------------------------------------
+web_listener_pid() {
+  ss -ltnp 2>/dev/null | awk -v port="$WEB_PORT" '$4 ~ (":" port "$") { print $NF; exit }' \
+    | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2
+}
+
+start_web() { # $1 = SITEMAP_TTL_SEC, $2 = log file; returns 0 once /robots.txt answers
+  ( cd "$REPO_ROOT/apps/web" \
+    && exec env NEXT_DIST_DIR="$WEB_DIST_NAME" SITEMAP_TTL_SEC="$1" \
+       npx next start -p "$WEB_PORT" ) >"$2" 2>&1 &
+  WEB_PID=$!
+  local _
+  for _ in $(seq 1 90); do
+    kill -0 "$WEB_PID" 2>/dev/null || return 1
+    # Readiness on robots.txt ONLY: it never triggers the page walk, so the
+    # cold walk stays inside the measured arm window (liveness floor).
+    if curl -fsS --max-time 3 "http://127.0.0.1:${WEB_PORT}/robots.txt" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+kill_web() {
+  local lp
+  lp="$(web_listener_pid)"
+  [[ -n "$lp" ]] && kill "$lp" 2>/dev/null
+  [[ -n "${WEB_PID:-}" ]] && kill "$WEB_PID" 2>/dev/null
+  local _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [[ -z "$(web_listener_pid)" ]] && break
+    sleep 0.5
+  done
+  lp="$(web_listener_pid)"
+  [[ -n "$lp" ]] && kill -9 "$lp" 2>/dev/null
+  WEB_PID=""
+}
+
+# ---------------------------------------------------------------------------
 # Preflight (everything before this point is side-effect free)
 # ---------------------------------------------------------------------------
 RUN_START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -180,6 +290,25 @@ command -v npm   >/dev/null || fail2 "npm not found in PATH"
   || fail2 "PERF_CHECK_GUEST_FIXTURES '$GFIX' is not an integer 1..12 (the guest arm clamps identically — a drifted count would fabricate the arithmetic FAIL)"
 if [[ "$ARM" != write ]]; then
   [[ -f "$REPO_ROOT/ops/load-test-guest.js" ]] || fail2 "ops/load-test-guest.js missing"
+fi
+# Crawl gate preflight (session 241) — side-effect-free, like everything here.
+if [[ "$ARM" != write && "$WEB_GATE" != 0 && "$WEB_GATE" != 1 ]]; then
+  fail2 "PERF_CHECK_WEB '$WEB_GATE' is not 0|1"
+fi
+if [[ "$ARM" != write && "$WEB_GATE" == 1 ]]; then
+  [[ "$WEB_PORT" =~ ^[0-9]+$ ]] || fail2 "PERF_CHECK_WEB_PORT '$WEB_PORT' is not numeric"
+  [[ "$SITEMAP_TTL" =~ ^[0-9]+$ ]] \
+    || fail2 "PERF_CHECK_SITEMAP_TTL_SEC '$SITEMAP_TTL' is not a non-negative integer (0 = always-live shape)"
+  [[ "$CRAWL_CTRL_K" =~ ^([1-9]|1[0-2])$ ]] \
+    || fail2 "PERF_CHECK_CRAWL_CONTROL '$CRAWL_CTRL_K' is not an integer 1..12"
+  [[ -z "$WALK_MAX" || "$WALK_MAX" =~ ^[0-9]+$ ]] \
+    || fail2 "PERF_CHECK_WALK_FETCH_MAX '$WALK_MAX' is not a non-negative integer"
+  [[ -d "$REPO_ROOT/apps/web/node_modules" ]] \
+    || fail2 "crawl gate needs apps/web/node_modules (or run with PERF_CHECK_WEB=0)"
+  [[ -f "$REPO_ROOT/apps/web/next.config.mjs" ]] || fail2 "apps/web/next.config.mjs missing"
+  if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${WEB_PORT}\$"; then
+    fail2 "web port $WEB_PORT already listening — free it or set PERF_CHECK_WEB_PORT"
+  fi
 fi
 
 # docker: plain if the caller can talk to the socket, else sudo -n.
@@ -340,9 +469,65 @@ fi   # ARM 1 (write ladder)
 if [[ "$ARM" != write ]]; then
   if [[ "$CODE" == 2 ]]; then
     GUEST_CROSSCHECK="skipped (write arm already proved the rig broken)"
+    CRAWL_CONTROL="skipped (rig already broken)"
     log "guest arm SKIPPED: the rig verdict is already untrustworthy"
   else
-    log "k6 guest read arm: PROFILE=$PROFILE fixtures=$GFIX"
+    # ---- scratch web for the crawl legs (session 241, Phase 35 #4) --------
+    # Build lives OUTSIDE the repo in a fingerprint-keyed cache (dev-server
+    # hygiene + session-240 bake contract: the scratch API/SITE origins are
+    # BAKED at build time, so changing either port rebuilds automatically).
+    if [[ "$WEB_GATE" == 1 ]]; then
+      mkdir -p "$WEB_CACHE" || fail2 "cannot create the scratch web cache $WEB_CACHE"
+      WEB_FPR="$( { git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null;
+                    git -C "$REPO_ROOT" status --porcelain -- apps/web;
+                    printf '|api=%s|site=http://127.0.0.1:%s' "$PORT" "$WEB_PORT"; } \
+                  | sha256sum | cut -d' ' -f1 )"
+      if [[ -f "$WEB_CACHE/BUILDINFO" && "$(cat "$WEB_CACHE/BUILDINFO")" == "$WEB_FPR" \
+            && -f "$WEB_DIST_DIR/BUILD_ID" ]]; then
+        log "scratch web build reused (fingerprint $WEB_FPR, dist $WEB_DIST_NAME)"
+      else
+        log "next build for the crawl gate (scratch origins baked into $WEB_DIST_NAME; first run costs minutes)"
+        # `next build` REWRITES apps/web/next-env.d.ts (type-reference path
+        # computed against the CUSTOM distDir — it lands garbage, live-caught
+        # session 241) and reformats tsconfig.json. The nightly must never
+        # dirty the repo: restore both ONLY when they were clean before the
+        # build (a deliberately dirty tree is left exactly as the user made
+        # it).
+        WEB_GEN_CLEAN=""
+        if [[ -z "$(git -C "$REPO_ROOT" status --porcelain -- apps/web/next-env.d.ts apps/web/tsconfig.json)" ]]; then
+          WEB_GEN_CLEAN=1
+        fi
+        ( cd "$REPO_ROOT/apps/web" \
+          && env NEXT_DIST_DIR="$WEB_DIST_NAME" \
+             NEXT_PUBLIC_API_URL="http://127.0.0.1:${PORT}/api" \
+             NEXT_PUBLIC_SITE_URL="http://127.0.0.1:${WEB_PORT}" \
+             npx next build ) >"$RUN_DIR/web-build.log" 2>&1 \
+          || fail2 "scratch web build failed (tail: $(tail -3 "$RUN_DIR/web-build.log" | tr '\n' ' ')) — or set PERF_CHECK_WEB=0"
+        if [[ "$WEB_GEN_CLEAN" == 1 ]]; then
+          git -C "$REPO_ROOT" checkout -- apps/web/next-env.d.ts apps/web/tsconfig.json 2>/dev/null \
+            && log "restored next-env.d.ts/tsconfig.json (build side effects with a custom distDir)" \
+            || log "WARNING: could not restore the generated type files — inspect git status apps/web"
+        fi
+        printf '%s\n' "$WEB_FPR" >"$WEB_CACHE/BUILDINFO"
+      fi
+      start_web "$SITEMAP_TTL" "$RUN_DIR/web.log" \
+        || fail2 "scratch web never answered /robots.txt on :$WEB_PORT (tail: $(tail -3 "$RUN_DIR/web.log" | tr '\n' ' '))"
+      log "scratch web healthy (:$WEB_PORT, SITEMAP_TTL_SEC=$SITEMAP_TTL)"
+      # Pages one FULL walk costs, from the live DB — never a remembered
+      # constant (session 124 cross-check doctrine). Seed ships 6..10 rows
+      # (single page); an inflated corpus scales the ceiling automatically.
+      R_TOTAL="$(pscratch -c 'SELECT count(*) FROM restaurants' | tr -d '[:space:]')"
+      [[ "$R_TOTAL" =~ ^[0-9]+$ ]] && (( R_TOTAL > 0 )) \
+        || fail2 "cannot read the restaurants total for the crawl page budget"
+      CRAWL_PAGES=$(( (R_TOTAL + 49) / 50 )); (( CRAWL_PAGES < 1 )) && CRAWL_PAGES=1
+      # Window anchors: API access-line offset BEFORE the k6 run (the write
+      # arm's earlier traffic must never count) and the wall-clock instant.
+      CRAWL_BASE="$(wc -l < "$LOG")"
+      ARM_START="$(date +%s)"
+    else
+      log "crawl gate DISABLED (PERF_CHECK_WEB=0): guest arm runs the pre-241 4-leg shape"
+    fi
+    log "k6 guest read arm: PROFILE=$PROFILE fixtures=$GFIX crawl=$([[ "$WEB_GATE" == 1 ]] && echo on || echo off)"
     # The rt mint secret rides a mktemp --env-file (0600, deleted right
     # after the run, cleanup-trapped): sudo -n docker strips the caller
     # env, so the -e NAME forward only works socket-direct — and the
@@ -351,11 +536,15 @@ if [[ "$ARM" != write ]]; then
     # so no credential-shaped adjacency exists in this source.
     GUESTENV="$(mktemp "${TMPDIR:-/tmp}/fo-perfguest-XXXXXX")" || fail2 "cannot create the guest env temp file"
     printf '%s=%s\n' "RT""_KEY" "${!JWTK}" >"$GUESTENV"
-    $DOCKER run --rm --network host \
-      --env-file "$GUESTENV" \
-      -e BASE_URL="http://127.0.0.1:${PORT}/api" \
-      -e PROFILE="$PROFILE" \
-      -e GUEST_FIXTURES="$GFIX" \
+    DOCKER_ARGS=(run --rm --network host
+      --env-file "$GUESTENV"
+      -e BASE_URL="http://127.0.0.1:${PORT}/api"
+      -e PROFILE="$PROFILE"
+      -e GUEST_FIXTURES="$GFIX")
+    if [[ "$WEB_GATE" == 1 ]]; then
+      DOCKER_ARGS+=(-e WEB_URL="http://127.0.0.1:${WEB_PORT}")
+    fi
+    $DOCKER "${DOCKER_ARGS[@]}" \
       -v "$REPO_ROOT/ops:/scripts:ro" \
       -v "$RUN_DIR:/out:rw" \
       "$K6_IMAGE" run --summary-export=/out/k6-guest-summary.json /scripts/load-test-guest.js \
@@ -363,11 +552,35 @@ if [[ "$ARM" != write ]]; then
     G_K6_RC=$?
     rm -f "$GUESTENV"
     log "k6 guest arm exited $G_K6_RC (log: $G_K6LOG)"
+    if [[ "$WEB_GATE" == 1 ]]; then
+      sleep 2   # pino access lines flush just after the responses; the settle
+                # keeps the final leg's line inside the window count
+      ARM_SECONDS=$(( $(date +%s) - ARM_START ))
+      # Walk fetches that reached the API inside the arm window: EVERY
+      # request writes one pino access line (served-from-cache hits too —
+      # session 103 registers the middleware last), and only the web page
+      # walk fetches `/restaurants` in the `limit=50&page=` shape, so this
+      # count IS the crawl's API-facing statement load (2-3 stmts/hop per
+      # pagination-stability.http.spec.ts).
+      WALK_FETCHES="$(tail -n +$((CRAWL_BASE + 1)) "$LOG" | grep -cF "$WALK_GREP" || true)"
+      [[ "$WALK_FETCHES" =~ ^[0-9]+$ ]] || fail2 "cannot count walk fetches in the arm window"
+      SNAP_STORES="$(grep -cF 'SITEMAP_SNAPSHOT_STORED' "$RUN_DIR/web.log" || true)"
+      [[ "$SNAP_STORES" =~ ^[0-9]+$ ]] || fail2 "cannot count snapshot stores in the web log"
+      log "crawl window: ${ARM_SECONDS}s, walk fetches $WALK_FETCHES, stores $SNAP_STORES, pages $CRAWL_PAGES (restaurants $R_TOTAL)"
+    fi
     G_ANALYZE_RC=0
+    G_ARGS=(--summary "$G_SUMMARY" --k6-rc "$G_K6_RC"
+      --p95-max "$P95_MAX" --min-iterations "$MIN_ITERS"
+      --arm guest --guest-fixtures "$GFIX")
+    if [[ "$WEB_GATE" == 1 ]]; then
+      G_ARGS+=(--crawl-arms on
+        --walk-fetches "$WALK_FETCHES" --snapshot-stores "$SNAP_STORES"
+        --crawl-pages "$CRAWL_PAGES" --crawl-window-sec "$ARM_SECONDS"
+        --sitemap-ttl "$SITEMAP_TTL")
+      [[ -n "$WALK_MAX" ]] && G_ARGS+=(--walk-fetches-max "$WALK_MAX")
+    fi
     G_ANALYZE_JSON="$(node "$REPO_ROOT/ops/perf-check.analyze.mjs" \
-      --summary "$G_SUMMARY" --k6-rc "$G_K6_RC" \
-      --p95-max "$P95_MAX" --min-iterations "$MIN_ITERS" \
-      --arm guest --guest-fixtures "$GFIX" 2>/dev/null)" || G_ANALYZE_RC=$?
+      "${G_ARGS[@]}" 2>/dev/null)" || G_ANALYZE_RC=$?
     case "$G_ANALYZE_RC:$G_ANALYZE_JSON" in
       0:*) G_VERDICT=green;      G_CODE=0 ;;
       1:*) G_VERDICT=regression; G_CODE=1 ;;
@@ -403,6 +616,49 @@ if [[ "$ARM" != write ]]; then
           GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }$G_BAD guest run-window orders lack exactly one succeeded payment"
         fi
       fi
+    fi
+    # ---- live control (session 241): the amortization ceiling above is
+    # only trustworthy if the walk-fetch grep SEES real walks. Restart the
+    # web with SITEMAP_TTL_SEC=0 (session 237's always-live semantics:
+    # every sitemap read walks) and fetch it K times directly — the fetch
+    # count must be EXACTLY K x pages and the store count exactly 0. A
+    # grep-pattern or walk-shape drift lands here as an arithmetic miss,
+    # reding the nightly instead of silently vacuating the main gate
+    # (sessions 115/238 doctrine). Zero k6, zero fixtures, seconds.
+    if [[ "$WEB_GATE" == 1 && "$G_VERDICT" != rig-broken ]]; then
+      kill_web
+      if start_web 0 "$RUN_DIR/web-control.log"; then
+        CTRL_BASE="$(wc -l < "$LOG")"
+        CTRL_OK=0
+        for i in $(seq 1 "$CRAWL_CTRL_K"); do
+          code="$(curl -s -o "$RUN_DIR/sitemap-control-$i.xml" -w '%{http_code}' \
+            --max-time 15 "http://127.0.0.1:${WEB_PORT}/sitemap.xml")" || code=000
+          [[ "$code" == 200 ]] && CTRL_OK=$((CTRL_OK + 1))
+        done
+        sleep 2   # same flush-settle doctrine as the arm window
+        CTRL_FETCHES="$(tail -n +$((CTRL_BASE + 1)) "$LOG" | grep -cF "$WALK_GREP" || true)"
+        CTRL_STORES="$(grep -cF 'SITEMAP_SNAPSHOT_STORED' "$RUN_DIR/web-control.log" || true)"
+        CTRL_EXPECT=$((CRAWL_CTRL_K * CRAWL_PAGES))
+        CRAWL_CONTROL="fetches=$CTRL_FETCHES/$CTRL_EXPECT stores=$CTRL_STORES ok=$CTRL_OK/$CRAWL_CTRL_K"
+        log "crawl live control: $CRAWL_CONTROL"
+        if [[ "$CTRL_OK" != "$CRAWL_CTRL_K" ]]; then
+          G_VERDICT=regression; G_CODE=1
+          GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }crawl live control: only $CTRL_OK of $CRAWL_CTRL_K always-live sitemap fetches answered 200"
+        fi
+        if [[ "$CTRL_FETCHES" != "$CTRL_EXPECT" ]]; then
+          G_VERDICT=regression; G_CODE=1
+          GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }crawl live control: $CTRL_FETCHES walk fetches seen for $CRAWL_CTRL_K always-live sitemap reads x $CRAWL_PAGES pages ($CTRL_EXPECT expected) — the access-line grep or the product walk shape drifted"
+        fi
+        if [[ "$CTRL_STORES" != 0 ]]; then
+          G_VERDICT=regression; G_CODE=1
+          GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }crawl live control: SITEMAP_TTL_SEC=0 stored $CTRL_STORES snapshots — the always-live knob semantics broke"
+        fi
+      else
+        G_VERDICT=rig-broken; G_CODE=2
+        GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }crawl live control: the SITEMAP_TTL_SEC=0 web restart never became ready — the control (and with it the main gate's non-vacuity) is unjudgeable"
+        CRAWL_CONTROL="rig-broken (web TTL=0 restart failed)"
+      fi
+      kill_web
     fi
     # Worst class wins: rig-broken(2) > regression(1) > green(0).
     if [[ "$G_CODE" -gt "$CODE" ]]; then CODE="$G_CODE"; VERDICT="$G_VERDICT"; fi

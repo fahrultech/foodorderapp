@@ -16,3 +16,5 @@ e2e/fixture-timing-history.jsonl
 
 # database backups (pg_dump archives + checksums)
 ops/backups/
+# session-241 perf rig: scratch web build (NEXT_DIST_DIR sibling of .next)
+.next-perf/
