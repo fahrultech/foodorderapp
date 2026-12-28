@@ -1790,6 +1790,59 @@ error-page negatives, PAGE_LIMIT + fetch-template + rig-grep source-drift
 trio, robots force-dynamic + Sitemap derivation, profile WEB_URL pairing +
 own-counter + conditional-threshold pins).
 
+### Scaled one-off arm — pages=2, the multi-page ceiling runs LIVE — December 28, 2026 (session 244, Phase 36 #3)
+
+The session-241 gate shipped and every nightly row above ran at SEED scale
+(6 restaurants → `crawl_pages=1`), so the pages-multiplication in three
+rules — the ceiling `<= (floor(window/ttl)+1+2) × pages`, the liveness
+floor `>= pages`, and the live-control `== K × pages` — had only ever been
+exercised by the analyzer's OWN unit fixtures (the 2-page / 3-page arms in
+`perf-check.analyze.test.mjs`), never against a real two-page walk. Phase
+36 #3 closes that gap with a one-off inflated corpus: `ops/perf-check.sh`
+gained `PERF_CHECK_INFLATE_RESTAURANTS=N`, which — right after the seed,
+BEFORE the API boot so every window (write ladder, crawl arm, live control)
+observes the same data — inserts N synthetic `restaurants` rows via psql
+(`rating 1.0` sorts them BELOW every seeded 4.4..4.9, so both arms'
+`?sort=rating` bootstrap pick and its menu stay on the real fixtures;
+slug-prefixed `perf-inflate-*` keeps the shape inspectable and the INSERT
+conflict-free). `crawl_pages` reads the count from the LIVE DB (session-241
+"never a remembered constant"), so `N=45` over the 6-row seed lands 51 rows
+→ `ceil(51/50) = TWO` pages with zero CI/nightly change (default 0).
+
+`PERF_CHECK_ARM=guest PERF_CHECK_INFLATE_RESTAURANTS=45 ops/perf-check.sh`
+(smoke profile, scratch DB, real `next start` on :4121 booted with
+SITEMAP_TTL_SEC=600, 2026-12-28), verdict **0 green**:
+
+| measurement | value | exact rule hit |
+| --- | --- | --- |
+| restaurants | **6 seed + 45 synthetic = 51** | `R_NOW == R_SEED + INFLATE` self-verified |
+| crawl_pages | **2** | `ceil(51/50)` from the live count |
+| amortized window | 35 s / **2 walk fetches / 1 store** | cold walk = page 1 + page 2 (2 rows in the pino access log at 09:28:54, `page=1` then `page=2`), then ~30 sitemap legs served from the snapshot for ZERO further fetches — the `stores == fetches/pages` rule (1 == 2/2) with pages=2 |
+| ceiling | **6** | `(floor(35/600)+1+2) × 2 = 6`; observed 2 ≤ 6, and it is DOUBLE the pages=1 ceiling of 3 — the multiplication is real, not a constant |
+| liveness floor | 2 ≥ 2 | `>= pages` (not `>= 1`) — a one-page grep would have red |
+| whole-walk | 2 % 2 == 0 | one COMPLETE 2-page walk, no torn page |
+| live control (TTL=0 restart, K=4) | **8/8 fetches, 0 stores, ok 4/4** | `== K × pages` (4×2=8); the four control page-pairs at 09:29:28 are the second witness the walk fetches scale with pages, and stores stay 0 (always-live never snapshots) |
+| guest arm shape | 30 iters / 194 reqs / crawl_reads 60 / guest_reads 90 / p95 12.5 ms / 4 fixtures orphans 0 | unchanged by the corpus size (crawl is read-side only; the 6-leg arithmetic is corpus-independent) |
+
+The whole log's `page=` access lines were 10: exactly 2 (the arm's cold
+walk) + 8 (the control's four always-live fetches) — no leak between the
+two windows, and `SITEMAP_SNAPSHOT_STORED entries=51` (not 6) is the
+third, web-log-side witness that the snapshot captured the inflated list.
+
+Non-vacuity: this is the SAME live-control the nightly runs, but at pages=2
+the `== K × pages` control would fabricate a FAIL if the grep collapsed the
+two hops (it saw 8, not 4) — so the multi-page fetch-count is proven on the
+wire, not just in the analyzer's fixtures. The amortization PROMISE holds
+under scale: the ~30 sitemap legs inside the window cost the API exactly
+ONE complete 2-page walk (2 list fetches, 2–3 statements each) — double the
+pages=1 cold walk, and the snapshot still absorbs every repeat leg to
+zero.
+
+From now on the analyzer selftests keep the scaled arithmetic honest
+(they already carried 2-page/3-page arms); this session's rig knob makes it
+reproducible on demand. No CI workflow change — the nightly stays at seed
+scale (pages=1) exactly as shipped in 241.
+
 ## Order-read path audit — November 27, 2026 (session 144)
 
 Phase 16 roadmap item "query-logger + EXPLAIN audit of the ORDER reads".

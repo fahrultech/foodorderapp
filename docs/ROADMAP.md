@@ -2800,13 +2800,21 @@
   smoke 22/22 on real next start + compiled API (STORED byte-exact, silent
   in-TTL hit byte-identical XML, expiry re-walk, kill-the-API SERVED last-
   good with 8/8 urls, recovery re-store, dev DB row deltas 0/0).)
-- [ ] Perf: seed scale = ONE page, so the amortization gate's pages arm
+- [x] Perf: seed scale = ONE page, so the amortization gate's pages arm
   has only ever run live at pages=1. Execute a one-off inflated arm the
   session-181/237 way: scratch DB + psql-inserted extra restaurants to 51
   rows (2 pages), run the guest gate with WEB_URL, pin the EXACT
   predictions (amortized window = 2 walk fetches / 1 store; live control =
   2K fetches / 0 stores), record in docs/PERFORMANCE.md — no CI change,
   the selftests keep the scaled arm honest from now on.
+  (2026-12-28, session 244; `PERF_CHECK_INFLATE_RESTAURANTS=45` rig knob
+  (default 0, nightly byte-identical) landed 6 seed + 45 rating-1.0
+  synthetic = 51 restaurants = 2 walk pages, INSERTed post-seed pre-boot;
+  live green EXACT — window 2 walk fetches / 1 STORED / pages 2 / ceiling
+  6=(1+2)×2 double-scaling, control 8/8 fetches (=K×2)/0 stores, log-wide
+  page= lines 10 = 2 arm + 8 control, STORED entries=51; guest shape
+  unchanged 30 iters/194 reqs; ops selftests 173/173 green under CI
+  clean-env; recorded in docs/PERFORMANCE.md "Scaled one-off arm".)
 - [ ] Ops: the nightly verdict is ephemeral — the run JSON lands in a
   TMPDIR dir pruned in 24 h, so "was the gate green last week?" is
   archaeology (session 110 solved the same class for fixture timings via

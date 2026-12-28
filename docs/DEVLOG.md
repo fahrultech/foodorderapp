@@ -4,6 +4,73 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-28 17:45 — Session 244 — Phase 36 #3 closed: the amortization gate's pages arm ran LIVE past pages=1 for the first time — a one-off inflated corpus (new `PERF_CHECK_INFLATE_RESTAURANTS` rig knob, default 0 keeps the nightly byte-identical) put 51 restaurants (2 walk pages) through the real guest gate + live control and hit every EXACT prediction: window 2 walk fetches / 1 STORED, control 8/8 fetches (= K x 2 pages) / 0 stores.
+
+**Built:**
+
+- `ops/perf-check.sh` — the scaled-corpus knob:
+  `PERF_CHECK_INFLATE_RESTAURANTS=N` (preflight-validated integer
+  0..9999) runs `INSERT INTO restaurants (slug, name, rating) SELECT
+  'perf-inflate-' || g, ..., 1.0 FROM generate_series(1, $N)` right
+  AFTER the seed + baseline reads and BEFORE the API boot, so every
+  window (write ladder, crawl arm, TTL=0 live control) observes the
+  same inflated corpus. Design pins that made it safe: rating 1.0
+  sorts the synthetic rows BELOW every seeded 4.4..4.9 so BOTH arms'
+  bootstrap `?sort=rating&limit=20` ids[0] pick (and its menu) stay
+  on the real fixtures; the sitemap walk's default rating-DESC/id-
+  ASC order then puts the seeded six on page 1 and tail rows on
+  page 2 — a genuine multi-page walk. The block self-verifies the
+  delta (`R_NOW == R_SEED + INFLATE`, else rig-broken) and logs the
+  resulting walk pages. Default 0 = the nightly shape untouched; the
+  header env-knob list documents it. No product, CI, or lockfile
+  change — the analyzer's 2-page/3-page selftest arms (session 241)
+  already pin the scaled arithmetic this run proves live.
+- `docs/PERFORMANCE.md` — new "Scaled one-off arm — pages=2" section:
+  the exact rule-by-rule table (ceiling `6 = (floor(35/600)+1+2) x 2`
+  DOUBLE-scaling vs the pages=1 value 3, liveness floor `2 >= 2`,
+  whole-walk `2 % 2 == 0`, stores `1 == 2/2`, control `8 = K x 2`,
+  log-wide `page=` lines `10 = 2 arm + 8 control`, `entries=51` in
+  the single STORED line as the web-log witness), the non-vacuity
+  argument (the same live-control would fabricate a FAIL if the
+  grep collapsed the two hops), and the knob/usage record.
+- `docs/ROADMAP.md` — Phase 36 #3 ticked with the verification line.
+
+**Verified:**
+
+- The one-off run IS the runtime gate: `PERF_CHECK_ARM=guest
+  PERF_CHECK_INFLATE_RESTAURANTS=45 ops/perf-check.sh` exit 0 GREEN
+  end to end (real nest build + full migration chain + seed +
+  inflation + scratch `next start` on :4121 TTL=600 + k6 guest arm +
+  analyzer + TTL=0 live control). Log lines: `restaurants inflated:
+  6 seed + 45 synthetic = 51 total (walk pages 2)`; `crawl window:
+  35s, walk fetches 2, stores 1, pages 2 (restaurants 51)`; `crawl
+  live control: fetches=8/8 stores=0 ok=4/4`. Verdict JSON:
+  iterations 30 / requests 194 = expectedRequests EXACT, crawlArms
+  true, crawlWindows 3, crawlFetchCeiling 6, guest_orders=4/4
+  orphans=0, p95 12.5 ms, 0 throttled, checks 100%.
+- Access-line + web-log witnesses read back from the run's logDir:
+  the arm window carried EXACTLY the page=1 + page=2 pair then
+  silence; the control carried four page-pairs; `entries=51` in the
+  single STORED line (51-row snapshot, not 6).
+- Ops selftests under the CI clean-env shape (`env -i`): 173 pass /
+  0 fail — SAME count as HEAD (the 243 baseline), so the shell
+  edit touched no pinned literal. `bash -n ops/perf-check.sh`
+  clean; `node ops/doc-integrity.mjs` issues=0; sanitizer scan of
+  every added line: no U+2026 / asterisk-mask / backslash-u tokens.
+- Post-run hygiene: scratch DB dropped by the trap, scratch web
+  stopped, `git status apps/web` clean (the build's next-env.d.ts/
+  tsconfig.json restore worked), only the intended files dirty.
+
+**Left for next sessions:** Phase 36 #4 next (nightly-verdict JSONL
+history + alert-scan age line). The inflated arm also proved the
+corpus knob leaves the guest-write cross-checks untouched — a future
+statement-budget sweep could reuse `PERF_CHECK_INFLATE_RESTAURANTS`
+for a 2000-row feed-bound drill (the SITEMAP_LIST_TRUNCATED arm at
+MAX_PAGES), which is the natural pair with #4's dead-nightly
+detector.
+
+---
+
 ## 2026-12-28 16:50 — Session 243 — Phase 36 #2 closed: the SITEMAP_TTL_SEC snapshot state machine moved out of `app/sitemap.ts` into a DI-free `lib/sitemap-snapshot.ts` (logic verbatim, markers byte-stable) and gained a PR-time node:test matrix — 20 cases including an emitter-to-scanner round-trip through the real `parseWebLog` — plus the bundle-safe twin-home trick that kept all 20 budgeted route sums BYTE-IDENTICAL.
 
 **Built:**
