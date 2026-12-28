@@ -2766,6 +2766,16 @@
   one line means the ceiling hit; served storm = warning above N), systemd
   timer + unit table like the other ops runners. The log lines themselves
   may gain the machine-shape prefix per session 181's MARK-window lessons.
+  (2026-12-28, session 242; `ops/web-log-scan.mjs` pure analyzer + thin
+  `.sh` wrapper: bounded-tail FILE source (`next start` writes bare lines —
+  the tail IS the window, `windowEnforced:false` says so) OR `docker logs -t
+  --since` window; 4 sentinel counts with entries/total/stale_sec detail;
+  CRITICAL `sitemap_list_truncated` fires at >=1 (floor 1), WARNING
+  `sitemap_snapshot_served_storm` strictly above N (default 5); dead/empty
+  source exits 2 never green; hourly systemd timer; 22-case selftest incl.
+  the marker source-drift guard against `app/sitemap.ts`; ops selftests
+  104->126; LIVE smoke 29/29 incl. the real TRUNCATED line at 2006 rows
+  and storm/truncated knobs flipping the verdict.)
 - [ ] Test: the SITEMAP_TTL_SEC snapshot logic (store / in-TTL hit /
   expiry re-fetch / outage last-good serve / TTL=0 bypass / garbage->
   default) lives inline in `app/sitemap.ts` and is exercised ONLY by the

@@ -4,6 +4,100 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-28 14:55 — Session 242 — Phase 36 #1 closed: the web process's crawl sentinels now have a reader — `ops/web-log-scan.sh` counts the four sitemap marker lines in a bounded tail (file path) or timestamped `docker logs -t` window and turns them into the alert-scan vocabulary: a SINGLE `SITEMAP_LIST_TRUNCATED` is CRITICAL (the 2000-row feed ceiling hit = silent SEO loss), a `SITEMAP_SNAPSHOT_SERVED` storm above N is WARNING (API outage masked by the last-good snapshot), and a dead/empty log source exits 2 — never a green.
+
+**Built:**
+
+- `ops/web-log-scan.mjs` — stdlib-only, import-safe analyzer (unit-tested
+  pure functions: `parseWebLog` / `windowEvents` / `summarizeEvents` /
+  `evaluateRules` / `buildReport` / `resolveConfig` / `readTail` reused
+  from the slow-statements shape). Marker grammar captures
+  `entries=/of total=/stale_sec=` details for the last-seen line per kind
+  (the report names the operator-relevant numbers, not just counts).
+  Window doctrine: a BARE `next start` stream cannot be clock-windowed —
+  the bounded tail IS the window and the JSON says so
+  (`windowEnforced:false`); a stamped stream (docker `-t`) filters by
+  `WEB_LOG_SINCE_MIN` (default 1440 = same day) and UN-stamped marker
+  lines on a stamped stream are skipped AND counted in the report, never
+  laundered into ok (session 115). Rules:
+  `sitemap_list_truncated` count >= `WEB_LOG_TRUNCATED_MIN` (default 1,
+  FLOOR 1 — a 0-threshold critical rule would fire on silence),
+  `sitemap_snapshot_served_storm` count > `WEB_LOG_SERVED_STORM_MIN`
+  (default 5 — one blip is the outage-tolerance design working).
+  `SITEMAP_SNAPSHOT_STORED` + `sitemap restaurant list unavailable` are
+  informational counts (the k6 amortization gate + PERFORMANCE.md own
+  those arms). `--json` one machine line; human summary names the fired
+  rule + why; ALERT note also to stderr; exit 0/1/2.
+- `ops/web-log-scan.sh` — thin exec wrapper (restock-repair precedent),
+  chmod +x.
+- `ops/web-log-scan.test.mjs` — 22 node:test cases: bare-stamp/mixed/
+  docker `-t` parse shapes, window cutoff + `sinceMin=0` + skipped-
+  untimestamped, storm STRICTLY-above-N boundary, single-truncated
+  CRITICAL, stored/unavailable never fire, flag>env>default knob order +
+  garbage->default + truncatedMin floor, CLI subprocess arms (healthy 0,
+  truncated 1, storm-min env decides, windowed old markers drop out,
+  missing + whitespace-only file 2, docker absent 2) run under a MINIMAL
+  env with `mkdtempSync(join(tmpdir(), ...))` (CI-clean-env rule);
+  PLUS the source-drift guard: every marker token AND its `entries=` /
+  ` of total=` / ` at MAX_PAGES=` / ` stale_sec=` grammar must still
+  exist in `apps/web/app/sitemap.ts`, and fixture byte-identity is
+  asserted against templates rebuilt from `MARKER_TOKENS` — a renamed
+  log line fails PR CI, not the nightly.
+- `.github/workflows/ci.yml` — ops-selftests line gains the suite.
+- `ops/systemd/foodorder-web-log-scan.{service,timer}` — hourly,
+  `Persistent=true` (a weekend outage still reports Monday's first fire),
+  `RandomizedDelaySec=60`, env file never carries credentials because the
+  scan needs NONE (reads logs, never the DB or API).
+- `docs/LOGGING.md` — streams table gains the web-process row; new §6
+  documents the four markers, both sources, window honesty, the knobs,
+  the systemd install block, and WHY it is a standalone runner instead of
+  an alert-scan side-read (the web process is a different host and
+  runtime — the scan must not require the API to be up to report that
+  the API is down).
+- `docs/ROADMAP.md` — item ticked.
+
+**Verified:**
+
+- Ops selftests: `node --test ops/*.test.mjs` 104 to 126 (+22, zero
+  failures); the FULL CI selftests line (ops + e2e helpers) 153/153
+  green. `node ops/doc-integrity.mjs` issues=0 (257 gated bullets, 37
+  phases).
+- LIVE smoke 29/29 against REAL product lines (log dir
+  wls-3f866559, teardown verified: ports 4110/4121 free, no
+  `foodorder_wls` databases left): scratch DB owned by the app role,
+  full migration chain from empty on boot, seed, scratch `next start`
+  on :4121 reusing the session-241 `.next-perf` dist (baked 127.0.0.1:4110)
+  with `SITEMAP_TTL_SEC=3`. (A) first crawl: exactly 1 `STORED` line,
+  sitemap = 6 seeded + 2 static = 8 entries; scan exit 0, counts
+  0/0/1/0, `windowEnforced:false` on the bare stream,
+  `latest.stored.entries=6`. (B) kill the API past the TTL: exactly 1
+  `SERVED` line and the snapshot served all 8 entries (no collapse to
+  statics); scan exit 0 (blip), `WEB_LOG_SERVED_STORM_MIN=0` flips the
+  SAME log to exit 1 naming the warning rule, `stale_sec` parsed.
+  (C) restart API, psql-insert 2000 restaurants (count 2006): the walk
+  emitted `SITEMAP_LIST_TRUNCATED entries=2000 of total=2006 at
+  MAX_PAGES=40` LIVE — the roadmap's "silent SEO loss above 2000" claim
+  is now a witnessed truth — sitemap clipped at 2002 urls; scan exit 1
+  CRITICAL with the real entries/total in the report; `--truncated-min
+  2` quiets it again (knob honored); human summary prints the ALERT
+  line. (D) broken-source arms all exit 2 with named reasons: missing
+  file, whitespace-only log (dead gate), absent docker container, and
+  the compose-ps fallback resolving nothing on this host.
+- Two smoke FAILs on the first run were both harness asserts, zero
+  product bugs: a partial JSON projection compare (actual value was
+  correct) and the documented psql-`t`-vs-jq-`true` twin trap; both
+  fixed, rerun green. Sanitizer scan on every added file: no U+2026,
+  no asterisk-mask sequences, no backslash-u escapes; `git diff
+  --check` clean. API/web sources untouched, so the jest/next-build
+  gates are not in scope this session; `git status apps/web` after the
+  live rig: clean (`.next-perf` is git-ignored).
+
+**Left for next sessions:** Phase 36 #2 is the natural pair — extracting
+`lib/sitemap-snapshot.ts` (the TTL state machine currently inline in
+`app/sitemap.ts`, exercised only by the nightly k6 gate) and pinning its
+full matrix with node:test; the scanner's drift guard already points at
+those exact marker lines, so the extraction must keep them byte-stable.
+
 ## 2026-12-28 13:15 — Session 241 — Phase 35 #4 closed (the phase EXHAUSTS, Phase 36 opens): the sitemap snapshot's crawl-cost amortization — session 237's measured truth ("warm request = zero API fetches") — is now a nightly GATED assertion: the k6 guest arm gained `/sitemap.xml` + `/robots.txt` legs riding a real scratch `next start`, and the amortization is proven by ACCESS-LINE arithmetic with a liveness floor and a TTL=0 live-control, no SQL-log tampering anywhere.
 
 **Built:**
