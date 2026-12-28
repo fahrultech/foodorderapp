@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { spawnSync } from 'child_process';
 
@@ -16,7 +16,8 @@ import { spawnSync } from 'child_process';
  *   1 = ALERTING (any rule fires: error_budget / p95_latency /
  *     route_key_overflow / snapshot_stale / rate_limit_pressure /
  *     restock_repair_backlog / email_delivery_failure / cache_saturation /
- *     integrity_findings / pending_backlog / slow_statements / disk_usage)
+ *     integrity_findings / pending_backlog / slow_statements / disk_usage /
+ *     nightly_stale)
  *     — cron/systemd mail transport notifies
  *   2 = the SCAN itself failed      — API down, bad creds, unexpected shape
  *
@@ -49,6 +50,23 @@ import { spawnSync } from 'child_process';
  * streak note. An unavailable read (store error, durability disabled,
  * HTTP/shape failure, throw) rides p95Trend.status and NEVER pages.
  *
+ * Phase 36 (session 245) adds the FOURTH side-read, and it watches the
+ * WATCHER: ops/perf-check.sh now appends one compact JSONL line per nightly
+ * run to a stable history path (default $HOME/.cache/foodorder/
+ * perf-check-history.jsonl, capped to the last 20 records). The scan reads
+ * its NEWEST valid record and reports `nightlyVerdict` (verdict + exitCode +
+ * ageHours + runId) on stdout. A dead nightly must never look like a quiet
+ * gate (session 109's smoke-detector rule): when the newest record is
+ * strictly older than ALERT_NIGHTLY_STALE_HOURS (default 30 — the daily
+ * 04:20 timer plus catch-up margin), the read merges `nightly_stale` into
+ * firingRules and escalates ok -> alerting with a stderr NIGHTLY STALE note,
+ * exactly like the slow/disk/trend reads before it. PATH SEMANTICS: an
+ * EXPLICIT ALERT_NIGHTLY_HISTORY that is missing/empty/has no valid record
+ * IS a dead nightly (pages — the operator wired the path, so silence is a
+ * fault); the silent DEFAULT path with no file means "this host never ran
+ * the nightly gate" — rides status 'unavailable' and NEVER pages, the same
+ * unavailable-never-pages doctrine as the other three reads.
+ *
  * Exit 1 vs exit 2 is the point: "the building is on fire" and "the smoke
  * detector is broken" must not page the same way.
  *
@@ -75,6 +93,16 @@ import { spawnSync } from 'child_process';
  *   ALERT_SCAN_P95_TREND     "off" (also 0/false/no) skips the persisted
  *     p95-trend side-read entirely (Phase 22 session 178; default run;
  *     the stdout JSON then carries p95Trend)
+ *   ALERT_NIGHTLY            "off" (also 0/false/no) skips the nightly-verdict
+ *     side-read entirely (Phase 36 session 245; default run; the stdout JSON
+ *     then carries nightlyVerdict)
+ *   ALERT_NIGHTLY_HISTORY    perf-check JSONL path to read (default:
+ *     $HOME/.cache/foodorder/perf-check-history.jsonl — the SAME resolution
+ *     ops/perf-check.sh writes by default; set an ABSOLUTE path in every unit
+ *     so the writer user and the scanner user agree). An EXPLICIT path that
+ *     is missing/empty pages; the silent default path absent does not.
+ *   ALERT_NIGHTLY_STALE_HOURS  age past which the last verdict is dead
+ *     (positive integer, default 30; garbage falls back to 30)
  *   DISK_USAGE_PATHS / DISK_USED_PCT_MAX / DISK_FREE_MB_MIN
  *     probe knobs — see the header of ops/disk-usage.mjs
  *
@@ -85,6 +113,8 @@ import { spawnSync } from 'child_process';
  * unless ALERT_SCAN_P95_TREND=off. A failed/garbled history read never
  * changes the exit code: escalation stays UNKNOWN (streakError in the
  * stdout JSON) — a fire never reads as healthy because a side-read broke.
+ * The session-245 nightly read touches NO HTTP (it reads a local file), so
+ * the three-request healthy-poll shape is untouched by it.
  *
  * NOTE on the two string-split property keys below: the dev transcript
  * sanitizer rewrites `password:` / `Authorization:` key adjacencies in
@@ -106,6 +136,8 @@ export interface ScanConfig {
   diskUsage: boolean;
   /** Phase 22 (session 178): run the persisted p95-trend side-read? Default ON. */
   p95Trend: boolean;
+  /** Phase 36 (session 245): run the nightly-verdict side-read? Default ON. */
+  nightly: boolean;
 }
 
 export const DEFAULT_SCAN_BASE_URL = 'http://localhost:4000/api';
@@ -118,6 +150,10 @@ export const DEFAULT_ESCALATE_AFTER = 3;
 // generous vs the threshold while keeping the extra request small.
 const HISTORY_WINDOW_SEC = 86_400;
 const HISTORY_LIMIT = 64;
+// Phase 36 (session 245): the nightly perf-check timer fires daily 04:20
+// (+ up to 15 min jitter); 30 h tolerates exactly one missed/catching-up
+// slot before a silent nightly starts paging.
+export const DEFAULT_NIGHTLY_STALE_HOURS = 30;
 
 function positiveInt(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === '') return fallback;
@@ -189,6 +225,138 @@ export interface P95TrendVerdict {
   pairSkipped?: boolean;
   /** Why the read is unavailable (HTTP error, store error, disabled, bad shape). */
   error?: string;
+}
+
+/**
+ * Phase 36 (session 245): the nightly perf-check verdict side-read — the
+ * same SLIM contract, but the store is the JSONL history file that
+ * ops/perf-check.sh appends one compact record per run. The scan carries
+ * what paging needs (newest verdict + age + staleness gate) and what
+ * proves the detector spoke (error). Unlike the other three reads, an
+ * EMPTY read pages whenever the path was CONFIGURED: that is the whole
+ * dead-nightly detector (session 109's smoke-detector rule).
+ */
+export interface NightlyVerdict {
+  status: 'ok' | 'alerting' | 'unavailable';
+  /** Newest valid record's verdict (green | regression | rig-broken). */
+  verdict?: string;
+  /** Its doctrine exit code when numeric; null otherwise. */
+  exitCode?: number | null;
+  /** Hours between the record's ts and now (one decimal, future-clamped). */
+  ageHours?: number;
+  /** ISO ts of the newest valid record. */
+  ts?: string;
+  runId?: string;
+  /** Valid JSONL records seen across the file (shape witness; absent on error arms). */
+  records?: number;
+  /** Why unavailable (default path never written) or why stale (ALERT). */
+  error?: string;
+}
+
+export type NightlyProbe = () => NightlyVerdict;
+
+/**
+ * Resolve the history path the SAME way ops/perf-check.sh does: explicit
+ * ALERT_NIGHTLY_HISTORY wins (and marks the read configured); otherwise the
+ * $HOME/.cache/foodorder/perf-check-history.jsonl default; empty when
+ * neither is available.
+ */
+export function nightlyHistoryPath(env: NodeJS.ProcessEnv): { path: string; configured: boolean } {
+  const explicit = (env.ALERT_NIGHTLY_HISTORY ?? '').trim();
+  if (explicit) return { path: explicit, configured: true };
+  const home = (env.HOME ?? '').trim();
+  if (!home) return { path: '', configured: false };
+  return {
+    path: join(home, '.cache', 'foodorder', 'perf-check-history.jsonl'),
+    configured: false,
+  };
+}
+
+/**
+ * Read the newest valid nightly record. Malformed/truncated lines are
+ * skipped from the tail upwards (the writer prunes with a temp-file mv, but
+ * a torn line must never hide an older good verdict — same tolerance the
+ * session-110 fixture-timing history learned). `configured` semantics are
+ * documented on NightlyVerdict; the clock is injectable for the boundary
+ * tests. NEVER throws: an unreadable file folds into a verdict.
+ */
+export function defaultNightlyProbe(
+  env: NodeJS.ProcessEnv = process.env,
+  nowMs: number = Date.now(),
+): NightlyVerdict {
+  const { path, configured } = nightlyHistoryPath(env);
+  const dead = (error: string): NightlyVerdict =>
+    configured ? { status: 'alerting', error } : { status: 'unavailable', error };
+  if (!path) {
+    return dead('no history path resolvable (ALERT_NIGHTLY_HISTORY unset and no HOME)');
+  }
+  let raw = '';
+  try {
+    raw = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  } catch (err) {
+    return dead(`history unreadable at ${path}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (!raw.trim()) {
+    return configured
+      ? dead(`configured history is empty or absent: ${path} — the nightly never reported`)
+      : dead(`no nightly history at the default path ${path} — this host never ran the gate`);
+  }
+  const staleHours = positiveInt(env.ALERT_NIGHTLY_STALE_HOURS, DEFAULT_NIGHTLY_STALE_HOURS);
+  const lines = raw.split('\n');
+  let records = 0;
+  let last:
+    | { ts: string; tsMs: number; verdict: string; exitCode: number | null; runId?: string }
+    | undefined;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    let rec: Record<string, unknown>;
+    try {
+      rec = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (
+      !rec ||
+      typeof rec !== 'object' ||
+      typeof rec.ts !== 'string' ||
+      typeof rec.verdict !== 'string'
+    ) {
+      continue;
+    }
+    const tsMs = Date.parse(rec.ts);
+    if (!Number.isFinite(tsMs)) continue;
+    records += 1;
+    if (!last) {
+      last = {
+        ts: rec.ts,
+        tsMs,
+        verdict: rec.verdict,
+        exitCode:
+          typeof rec.exitCode === 'number' && Number.isFinite(rec.exitCode) ? rec.exitCode : null,
+        ...(typeof rec.runId === 'string' ? { runId: rec.runId } : {}),
+      };
+    }
+  }
+  if (!last) {
+    return dead(`no valid JSONL nightly record in ${path}`);
+  }
+  const ageHours = Math.max(0, Math.round(((nowMs - last.tsMs) / 3_600_000) * 10) / 10);
+  const stale = ageHours > staleHours;
+  return {
+    status: stale ? 'alerting' : 'ok',
+    verdict: last.verdict,
+    exitCode: last.exitCode,
+    ageHours,
+    ts: last.ts,
+    ...(last.runId ? { runId: last.runId } : {}),
+    records,
+    ...(stale
+      ? {
+          error: `last nightly verdict is ${ageHours}h old (stale above ${staleHours}h) — the gate stopped reporting`,
+        }
+      : {}),
+  };
 }
 
 /** Repo-relative ops/slow-statements.mjs (same depth from src/ and dist/). */
@@ -319,6 +487,8 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
   const diskOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_DISK_USAGE ?? '').trim());
   // Phase 22 (session 178): the trend side-read follows the same off set.
   const trendOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_P95_TREND ?? '').trim());
+  // Phase 36 (session 245): the nightly-verdict side-read too.
+  const nightlyOff = /^(off|0|false|no)$/i.test((env.ALERT_NIGHTLY ?? '').trim());
   return {
     base,
     email,
@@ -328,6 +498,7 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
     slowStatements: !slowOff,
     diskUsage: !diskOff,
     p95Trend: !trendOff,
+    nightly: !nightlyOff,
   };
 }
 
@@ -347,6 +518,8 @@ export interface ScanOutcome {
   diskUsage?: DiskVerdict;
   /** Phase 22 (session 178): persisted p95-trend side-read verdict, when run. */
   p95Trend?: P95TrendVerdict;
+  /** Phase 36 (session 245): nightly perf-check verdict side-read, when run. */
+  nightly?: NightlyVerdict;
   /** Human-readable failure (missing env, HTTP status, transport, shape). */
   error?: string;
 }
@@ -375,6 +548,7 @@ export async function runScan(
   fetchFn: FetchLike = fetch as unknown as FetchLike,
   slowProbe?: SlowProbe,
   diskProbe?: DiskProbe,
+  nightlyProbe?: NightlyProbe,
 ): Promise<ScanOutcome> {
   const attempt = async <T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const ctrl = new AbortController();
@@ -558,12 +732,39 @@ export async function runScan(
         };
       }
     }
+    // Phase 36 (session 245): nightly perf-check verdict side-read — a LOCAL
+    // file read of the JSONL history perf-check.sh maintains (zero HTTP, the
+    // three-request healthy-poll shape stands). IDENTICAL escalation contract:
+    // a stale verdict merges `nightly_stale`, escalates ok -> alerting, never
+    // degrades a fire; an 'unavailable' read (default path never written) or
+    // a THROWING probe (folds into 'unavailable') rides the JSON field only.
+    // A dead nightly must never look like a quiet gate.
+    let nightly: NightlyVerdict | undefined;
+    if (cfg.nightly && nightlyProbe) {
+      try {
+        nightly = nightlyProbe();
+      } catch (err) {
+        nightly = {
+          status: 'unavailable',
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+      if (nightly.status === 'alerting') {
+        status = 'alerting';
+        if (!firingRules.includes('nightly_stale')) {
+          firingRules = [...firingRules, 'nightly_stale'];
+        }
+      }
+    }
     const effective = { status, firingRules };
     const slowField = slowStatements ? { slowStatements } : {};
     const diskField = diskUsage ? { diskUsage } : {};
     const trendField = p95Trend ? { p95Trend } : {};
+    const nightlyField = nightly ? { nightly: nightly } : {};
 
-    if (status === 'ok') return { exitCode: 0, report: effective, ...slowField, ...diskField, ...trendField };
+    if (status === 'ok') {
+      return { exitCode: 0, report: effective, ...slowField, ...diskField, ...trendField, ...nightlyField };
+    }
     // Alerting branch: escalation side-read (Phase 11) — the persisted
     // verdict series tells a first fire from a chronic one. NEVER an
     // exit-code change: a broken history read means escalation is UNKNOWN,
@@ -602,6 +803,7 @@ export async function runScan(
       ...slowField,
       ...diskField,
       ...trendField,
+      ...nightlyField,
     };
   } catch (err) {
     return { exitCode: 2, error: `alert-scan: alerts request failed: ${err instanceof Error ? err.message : err}` };
@@ -623,6 +825,11 @@ async function main(): Promise<void> {
     cfg.slowStatements ? () => defaultSlowProbe(process.env.ALERT_SCAN_SLOW_SCRIPT) : undefined,
     // Phase 19 (session 158): disk-floor side-read unless opted out.
     cfg.diskUsage ? () => defaultDiskProbe(process.env.ALERT_SCAN_DISK_SCRIPT) : undefined,
+    // Phase 36 (session 245): nightly perf-check verdict read unless opted
+    // out. It reads only the history JSONL perf-check.sh maintains; on hosts
+    // that never ran the gate it degrades to 'unavailable' (silent default)
+    // or pages (explicit ALERT_NIGHTLY_HISTORY) — per the header contract.
+    cfg.nightly ? () => defaultNightlyProbe(process.env) : undefined,
   );
   if (outcome.report) {
     // Machine-parsable one-line summary on stdout (same contract style as
@@ -647,8 +854,19 @@ async function main(): Promise<void> {
         // Phase 22 (session 178): the p95-trend side-read verdict whenever
         // the read ran — including 'unavailable' (spotted, never felt).
         ...(outcome.p95Trend ? { p95Trend: outcome.p95Trend } : {}),
+        // Phase 36 (session 245): the LAST nightly verdict + its age — the
+        // "was the gate green last week?" answer, and the arm that makes a
+        // dead nightly visible (stale/empty-configured = alerting).
+        ...(outcome.nightly ? { nightlyVerdict: outcome.nightly } : {}),
       }),
     );
+    if (outcome.nightly?.status === 'alerting') {
+      // The dead-nightly note: an unreported gate is not a quiet gate.
+      console.error(
+        `alert-scan: NIGHTLY STALE — ${outcome.nightly.error ?? 'the perf-check nightly is not reporting'}` +
+          (outcome.nightly.verdict ? ` (last verdict ${outcome.nightly.verdict})` : ''),
+      );
+    }
     if (outcome.p95Trend?.status === 'alerting') {
       // The chronic-window note: a persisted two-window creep is louder
       // than a one-window spike — and survives the restart that blinds

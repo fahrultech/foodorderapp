@@ -33,6 +33,16 @@ Wants=postgresql.service
 Type=oneshot
 WorkingDirectory=/home/ubuntu/foodorderapp
 TimeoutStartSec=20min
+# Nightly-verdict history (Phase 36 session 245): a stable STATE directory
+# pinned to an absolute path so foodorder-alert-scan.service can read
+# "was the gate green last week?" and page when the nightly died. Without
+# these two lines the writer falls back to $HOME/.cache/foodorder — which
+# under a root system unit is /root/.cache, and any scanner running as a
+# different user would honestly report it absent. Never point it at /tmp:
+# the alert-scan unit runs with PrivateTmp=true and the RUN_DIR itself is
+# pruned within 24 h — that is exactly the amnesia this line cures.
+StateDirectory=foodorder
+Environment=PERF_CHECK_HISTORY=/var/lib/foodorder/perf-check-history.jsonl
 # Locking lives in the script (flock); a manual run and the timer can never
 # overlap the scratch port/DB.
 ExecStart=/home/ubuntu/foodorderapp/ops/perf-check.sh

@@ -31,6 +31,15 @@ Wants=network-online.target
 Type=oneshot
 WorkingDirectory=/home/ubuntu/foodorderapp
 EnvironmentFile=-/home/ubuntu/foodorderapp/apps/api/.env
+# Nightly-verdict side-read (Phase 36 session 245): point the scan at the
+# SAME stable history path the perf-check unit writes. Both pin the absolute
+# path precisely because PrivateTmp=true (below) hides /tmp and the writer
+# unit runs as root with a different $HOME — without this line an operator
+# would install the perf-check history under one path and the scanner would
+# honestly read a missing one. The perf-check unit's StateDirectory= creates
+# /var/lib/foodorder; before the nightly has ever reported the path is simply
+# absent and the configured-path dead-nightly semantics correctly page.
+Environment=ALERT_NIGHTLY_HISTORY=/var/lib/foodorder/perf-check-history.jsonl
 ExecStart=/home/ubuntu/foodorderapp/ops/alert-scan.sh
 NoNewPrivileges=true
 PrivateTmp=true

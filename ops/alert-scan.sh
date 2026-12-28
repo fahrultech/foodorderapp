@@ -10,8 +10,8 @@
 #                      snapshot_stale / rate_limit_pressure /
 #                      restock_repair_backlog / email_delivery_failure /
 #                      cache_saturation / integrity_findings fired, or the
-#                      slow-statements / disk-usage / p95-trend side-reports
-#                      went ALERTING;
+#                      slow-statements / disk-usage / p95-trend /
+#                      nightly-verdict side-reports went ALERTING;
 #                      cron MAILTO (or systemd's OnFailure= unit) notifies
 #   2 = scan broken  — API unreachable, bad credentials, unexpected shape
 #
@@ -63,6 +63,12 @@
 #     With the read ON a healthy poll is three requests instead of two.)
 #   DISK_USAGE_PATHS / DISK_USED_PCT_MAX / DISK_FREE_MB_MIN
 #     disk probe knobs — see the header of ops/disk-usage.mjs
+#   ALERT_NIGHTLY / ALERT_NIGHTLY_HISTORY / ALERT_NIGHTLY_STALE_HOURS
+#     nightly-verdict side-read (Phase 36 session 245) — see the header of
+#     src/scripts/alert-scan.ts. The read watches ops/perf-check.sh's JSONL
+#     history (PERF_CHECK_HISTORY, default $HOME/.cache/foodorder/
+#     perf-check-history.jsonl); for a timer install set the SAME absolute
+#     path on BOTH units (PrivateTmp=true would otherwise hide /tmp).
 #   PG_LOG_FILE / SLOW_DB / SLOW_MS_MIN / SLOW_MS_ALERT / SLOW_SINCE_HOURS
 #     analyzer knobs — see the header of ops/slow-statements.mjs
 #

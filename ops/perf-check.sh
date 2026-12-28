@@ -78,6 +78,19 @@
 #   PERF_CHECK_K6_IMAGE    container image           (default grafana/k6:latest)
 #   PERF_CHECK_BUILD       1 = nest build first (default), 0 = reuse dist/
 #   PERF_CHECK_KEEP_DB     1 = leave the scratch DB for postmortems (default 0)
+#   PERF_CHECK_HISTORY     nightly-verdict JSONL (default
+#                          $HOME/.cache/foodorder/perf-check-history.jsonl).
+#                          One compact line per run (EVERY exit, incl.
+#                          rig-broken), pruned inline to the last 20 — the
+#                          RUN_DIR is a mktemp dir pruned in 24 h, this path
+#                          is the durable "was the gate green last week?"
+#                          record (Phase 36 #4, session 245). Write failures
+#                          WARN on stderr and NEVER move the verdict (the
+#                          session-110 trend-plumbing contract). Under
+#                          systemd use an ABSOLUTE path via Environment= —
+#                          the alert-scan unit reads the SAME file, so the
+#                          two units must agree on it; ops/alert-scan.sh
+#                          exposes the matching ALERT_NIGHTLY_HISTORY knob.
 #   ENV_FILE               api env file (default apps/api/.env)
 #   PERF_CHECK_LOCK        lock file (default /tmp/foodorder-perf-check.lock)
 #
@@ -128,6 +141,11 @@ K6_IMAGE="${PERF_CHECK_K6_IMAGE:-grafana/k6:latest}"
 DO_BUILD="${PERF_CHECK_BUILD:-1}"
 KEEP_DB="${PERF_CHECK_KEEP_DB:-0}"
 LOCK_FILE="${PERF_CHECK_LOCK:-/tmp/foodorder-perf-check.lock}"
+# Nightly-verdict history (Phase 36 #4, session 245): stable path surviving
+# the TMPDIR pruning of RUN_DIR. HOME unset AND no explicit knob -> empty ->
+# the append degrades to a warning (never a crash, never a verdict move).
+HISTORY_FILE="${PERF_CHECK_HISTORY:-${HOME:+$HOME/.cache/foodorder/perf-check-history.jsonl}}"
+HISTORY_MAX=20
 
 # The exact API access-line fragment of the sitemap page walk (every hop is
 # `GET /api/restaurants?limit=50&page=N -> <status>`). MIRRORS
@@ -162,12 +180,46 @@ WEB_PID=""
 log()  { echo "perf-check: $*" >&2; }
 RIG=2  # current failure classification until proven otherwise
 
+# One compact JSONL line per run appended to a stable path (Phase 36 #4).
+# Derives the record FROM the full verdict JSON so the two can never drift.
+# Best-effort by contract (session 110 doctrine): every failure prints a
+# WARNING and NEVER moves the exit code. The prune-rewrite goes through a
+# temp file + mv so an interrupted write cannot truncate the history.
+history_append() { # $1 = full verdict JSON (single line)
+  if [[ -z "$HISTORY_FILE" ]]; then
+    log "WARNING: nightly history skipped (PERF_CHECK_HISTORY unset and HOME empty)"
+    return
+  fi
+  local rec dir tmp
+  rec="$(jq -c '{ts: .rig.finishedAt, runId, verdict, exitCode, arms: .rig.arms,
+                 profile: .rig.profile, reasons}' <<<"$1" 2>/dev/null)" || rec=""
+  if [[ -z "$rec" ]]; then
+    log "WARNING: nightly history skipped (record extraction failed)"
+    return
+  fi
+  dir="$(dirname "$HISTORY_FILE")"
+  if ! mkdir -p "$dir" 2>/dev/null; then
+    log "WARNING: nightly history skipped (cannot create $dir)"
+    return
+  fi
+  tmp="$HISTORY_FILE.tmp.$$"
+  if { { tail -n $((HISTORY_MAX - 1)) "$HISTORY_FILE" 2>/dev/null || true;
+        printf '%s\n' "$rec"; } >"$tmp"; } 2>/dev/null \
+     && mv "$tmp" "$HISTORY_FILE" 2>/dev/null; then
+    log "nightly history: appended to $HISTORY_FILE ($(wc -l <"$HISTORY_FILE")/cap $HISTORY_MAX)"
+  else
+    rm -f "$tmp"
+    log "WARNING: nightly history skipped (write failed to $HISTORY_FILE)"
+  fi
+}
+
 # One-line JSON verdict to stdout, then exit with the doctrine code.
 finish() { # $1=code $2=verdict $3..=extra reasons (appended)
   local code="$1" verdict="$2"; shift 2
   local reasons="$*"
   ANALYZE_JSON="${ANALYZE_JSON:-}"
-  jq -n \
+  local verdict_json
+  verdict_json="$(jq -n \
     --arg verdict "$verdict" --argjson code "$code" \
     --arg runId "$RUN_ID" --arg db "$SCRATCH_DB" --arg port "$PORT" \
     --arg profile "$PROFILE" --arg image "$K6_IMAGE" --arg arms "$ARM" \
@@ -187,7 +239,9 @@ finish() { # $1=code $2=verdict $3..=extra reasons (appended)
       guestAnalyze: ($guestAnalyze|fromjson? // {}),
       guestDbCrosscheck: $guestCrosscheck,
       crawlControl: (if ($crawlControl|length) > 0 then $crawlControl else null end),
-      reasons: ($reasons | split("; ") | map(select(length > 0)))}'
+      reasons: ($reasons | split("; ") | map(select(length > 0)))}')"
+  printf '%s\n' "$verdict_json"
+  history_append "$verdict_json"
   case "$code" in
     0) log "GREEN — all gated arms within baseline ceilings" ;;
     1) log "REGRESSION — see reasons above" ;;

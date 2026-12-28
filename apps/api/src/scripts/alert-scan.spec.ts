@@ -1,16 +1,23 @@
 import {
   DEFAULT_ESCALATE_AFTER,
+  DEFAULT_NIGHTLY_STALE_HOURS,
   DEFAULT_SCAN_TIMEOUT_MS,
   defaultDiskProbe,
   defaultDiskScriptPath,
+  defaultNightlyProbe,
   defaultSlowProbe,
   defaultSlowScriptPath,
   DiskVerdict,
+  nightlyHistoryPath,
+  NightlyVerdict,
   resolveScanConfig,
   runScan,
   ScanConfig,
   SlowVerdict,
 } from './alert-scan';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 const CFG: ScanConfig = {
   base: 'http://api.test/api',
@@ -24,6 +31,9 @@ const CFG: ScanConfig = {
   // probes), so the base fixture keeps it off to freeze the historical
   // call sequences; the trend describe block opts it in per test.
   p95Trend: false,
+  // Session 245: the nightly read is a FILE read (no extra HTTP), but the
+  // base fixture still opts out so every pre-245 assertion stays exact.
+  nightly: false,
 };
 
 /** Stub server: records calls, replays canned responses in order. */
@@ -643,6 +653,14 @@ describe('resolveScanConfig — side-read flags', () => {
       diskUsage: true,
     });
   });
+
+  it('nightly defaults ON and ALERT_NIGHTLY off/0/false/no disables (junk keeps) — session 245', () => {
+    expect(resolveScanConfig(base)).toMatchObject({ nightly: true });
+    for (const v of ['off', 'OFF', '0', 'false', 'no']) {
+      expect(resolveScanConfig({ ...base, ALERT_NIGHTLY: v })).toMatchObject({ nightly: false });
+    }
+    expect(resolveScanConfig({ ...base, ALERT_NIGHTLY: 'maybe' })).toMatchObject({ nightly: true });
+  });
 });
 
 describe('defaultDiskProbe — spawn contract (no side effects here)', () => {
@@ -671,5 +689,233 @@ describe('defaultSlowProbe — spawn contract (no side effects here)', () => {
     const verdict = defaultSlowProbe('/nonexistent/ops/slow-statements.mjs');
     expect(verdict.status).toBe('unavailable');
     expect(verdict.error).toMatch(/not found/);
+  });
+});
+
+describe('runScan — nightly perf-check verdict side-read (Phase 36, session 245)', () => {
+  const cfgN = (over: Partial<ScanConfig> = {}): ScanConfig => ({ ...CFG, nightly: true, ...over });
+  const healthy = (): Array<{ ok: boolean; status: number; json: () => Promise<Record<string, unknown>> }> => [
+    ok({ access_token: 'tok-1' }),
+    ok({ status: 'ok', firingRules: [] }),
+  ];
+
+  it('fresh verdict leaves the exit class AND the rules untouched but rides nightlyVerdict', async () => {
+    const { calls, fn } = stubFetch(healthy());
+    const probe = (): NightlyVerdict => ({
+      status: 'ok',
+      verdict: 'green',
+      exitCode: 0,
+      ageHours: 3.2,
+      ts: '2026-12-28T04:21:00Z',
+      runId: 'perf124-1-2',
+      records: 20,
+    });
+    const outcome = await runScan(cfgN(), fn as never, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report).toEqual({ status: 'ok', firingRules: [] });
+    expect(outcome.nightly).toMatchObject({
+      status: 'ok',
+      verdict: 'green',
+      exitCode: 0,
+      ageHours: 3.2,
+      runId: 'perf124-1-2',
+      records: 20,
+    });
+    expect(calls.map((c) => c.url)).toEqual([
+      'http://api.test/api/auth/login',
+      'http://api.test/api/admin/alerts',
+    ]);
+  });
+
+  it('STALE verdict on an HTTP-ok report PAGES: exit 1, merged nightly_stale, escalation read runs', async () => {
+    const { calls, fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok({ streak: { alerting: 1, currentStatus: 'alerting' } }),
+    ]);
+    const probe = (): NightlyVerdict => ({
+      status: 'alerting',
+      verdict: 'green',
+      exitCode: 0,
+      ageHours: 744,
+      ts: '2026-12-28T04:21:00Z',
+      records: 20,
+      error: 'last nightly verdict is 744h old (stale above 30h) — the gate stopped reporting',
+    });
+    const outcome = await runScan(cfgN(), fn as never, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report).toEqual({ status: 'alerting', firingRules: ['nightly_stale'] });
+    // The page came from the nightly read alone: the fire is not a server rule.
+    expect(calls.map((c) => c.url)).toEqual([
+      'http://api.test/api/auth/login',
+      'http://api.test/api/admin/alerts',
+      'http://api.test/api/admin/alerts/history?windowSec=86400&limit=64',
+    ]);
+    expect(outcome.streakAlerting).toBe(1);
+  });
+
+  it('UNAVAILABLE (host never ran the gate) never pages: exit 0, no rule, error rides the field', async () => {
+    const { calls, fn } = stubFetch(healthy());
+    const probe = (): NightlyVerdict => ({
+      status: 'unavailable',
+      error: 'no nightly history at the default path — this host never ran the gate',
+    });
+    const outcome = await runScan(cfgN(), fn as never, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report).toEqual({ status: 'ok', firingRules: [] });
+    expect(outcome.nightly?.status).toBe('unavailable');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('a THROWING probe folds into unavailable — never a crash, never a page', async () => {
+    const { fn } = stubFetch(healthy());
+    const probe = (): NightlyVerdict => {
+      throw new Error('EISDIR');
+    };
+    const outcome = await runScan(cfgN(), fn as never, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.nightly).toEqual({ status: 'unavailable', error: 'EISDIR' });
+  });
+
+  it('cfg.nightly=false skips the read entirely (field absent, probe never runs)', async () => {
+    const { fn } = stubFetch(healthy());
+    let ran = false;
+    const probe = (): NightlyVerdict => {
+      ran = true;
+      return { status: 'ok' };
+    };
+    const outcome = await runScan({ ...CFG, nightly: false }, fn as never, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(0);
+    expect(ran).toBe(false);
+    expect(outcome.nightly).toBeUndefined();
+  });
+
+  it('a nightly fire on an ALREADY alerting verdict never degrades it, never double-merges', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'alerting', firingRules: ['error_budget', 'nightly_stale'] }),
+      ok({ streak: { alerting: 2, currentStatus: 'alerting' } }),
+    ]);
+    const probe = (): NightlyVerdict => ({ status: 'alerting', ageHours: 999, error: 'dead' });
+    const outcome = await runScan(cfgN(), fn as never, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report?.firingRules.filter((r) => r === 'nightly_stale')).toHaveLength(1);
+    expect(outcome.report?.firingRules).toContain('error_budget');
+  });
+});
+
+describe('defaultNightlyProbe — history file contract (Phase 36, session 245)', () => {
+  const HOUR = 3_600_000;
+  let dir = '';
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'fo-nightly-'));
+  });
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+  const file = () => join(dir, 'perf-check-history.jsonl');
+
+  it('nightlyHistoryPath: explicit knob wins + marks configured; HOME default mirrors the writer', () => {
+    const explicit = nightlyHistoryPath({
+      ALERT_NIGHTLY_HISTORY: '/var/lib/foodorder/perf-check-history.jsonl',
+      HOME: '/home/other',
+    });
+    expect(explicit).toEqual({
+      path: '/var/lib/foodorder/perf-check-history.jsonl',
+      configured: true,
+    });
+    const dflt = nightlyHistoryPath({ HOME: '/home/u' });
+    expect(dflt.path).toBe(join('/home/u', '.cache', 'foodorder', 'perf-check-history.jsonl'));
+    expect(dflt.configured).toBe(false);
+    expect(nightlyHistoryPath({})).toEqual({ path: '', configured: false });
+  });
+
+  it('no resolvable path is UNAVAILABLE (never alerting — an unset knob is not a dead nightly)', () => {
+    const v = defaultNightlyProbe({});
+    expect(v.status).toBe('unavailable');
+    expect(v.error).toMatch(/no history path/);
+  });
+
+  it('a MISSING default file is unavailable; a MISSING configured file PAGES (configured path = operator wired it)', () => {
+    const absentDefault = defaultNightlyProbe({ HOME: dir });
+    expect(absentDefault.status).toBe('unavailable');
+    expect(absentDefault.error).toMatch(/never ran the gate/);
+    const absentConfigured = defaultNightlyProbe({ ALERT_NIGHTLY_HISTORY: file() });
+    expect(absentConfigured.status).toBe('alerting');
+    expect(absentConfigured.error).toMatch(/never reported/);
+  });
+
+  it('the newest VALID record wins: torn trailing line skipped, records counts valid lines, exitCode+runId ride', () => {
+    writeFileSync(
+      file(),
+      [
+        JSON.stringify({ ts: '2026-12-26T04:21:00Z', verdict: 'green', exitCode: 0, runId: 'r-1' }),
+        JSON.stringify({ ts: '2026-12-27T04:21:00Z', verdict: 'regression', exitCode: 1, runId: 'r-2' }),
+        '{"ts":"2026-12-28T04:21:00Z","verdict":"gree',
+      ].join('\n') + '\n',
+    );
+    const now = Date.UTC(2026, 11, 27, 8, 0, 0);
+    const v = defaultNightlyProbe({ ALERT_NIGHTLY_HISTORY: file() }, now);
+    expect(v.status).toBe('ok');
+    expect(v.verdict).toBe('regression');
+    expect(v.exitCode).toBe(1);
+    expect(v.runId).toBe('r-2');
+    expect(v.records).toBe(2);
+    expect(v.ageHours).toBe(3.7);
+  });
+
+  it('age boundary: STRICTLY above staleHours pages; exactly at the ceiling does not; knob override + garbage default', () => {
+    const stamp = (ageH: number) => {
+      const now = Date.UTC(2026, 11, 28, 12, 0, 0);
+      writeFileSync(
+        file(),
+        JSON.stringify({ ts: new Date(now - ageH * HOUR).toISOString(), verdict: 'green', exitCode: 0 }) + '\n',
+      );
+      return now;
+    };
+    const nowAt = stamp(31);
+    const over = defaultNightlyProbe({ ALERT_NIGHTLY_HISTORY: file() }, nowAt);
+    expect(over.status).toBe('alerting');
+    expect(over.ageHours).toBe(31);
+    const exact = defaultNightlyProbe(
+      { ALERT_NIGHTLY_HISTORY: file(), ALERT_NIGHTLY_STALE_HOURS: '31' },
+      nowAt,
+    );
+    expect(exact.status).toBe('ok'); // not strictly above
+    const overridden = defaultNightlyProbe(
+      { ALERT_NIGHTLY_HISTORY: file(), ALERT_NIGHTLY_STALE_HOURS: '12' },
+      nowAt,
+    );
+    expect(overridden.status).toBe('alerting');
+    const garbage = defaultNightlyProbe(
+      { ALERT_NIGHTLY_HISTORY: file(), ALERT_NIGHTLY_STALE_HOURS: 'maybe' },
+      nowAt,
+    );
+    expect(garbage.status).toBe('alerting'); // 31 > the 30h default fallback
+    expect(DEFAULT_NIGHTLY_STALE_HOURS).toBe(30);
+  });
+
+  it('junk-only or empty file: configured pages, default does not', () => {
+    writeFileSync(file(), 'not json\n{broken\n');
+    const cfgJunk = defaultNightlyProbe({ ALERT_NIGHTLY_HISTORY: file() });
+    expect(cfgJunk.status).toBe('alerting');
+    expect(cfgJunk.error).toMatch(/no valid JSONL/);
+    rmSync(file());
+    writeFileSync(file(), '   \n');
+    // Blank file under a HOME-only default resolves to a DIFFERENT
+    // (.cache/foodorder) path that does not exist -> unavailable.
+    const dflt = defaultNightlyProbe({ HOME: dir });
+    expect(dflt.status).toBe('unavailable');
+    // The same blank content AT the configured path pages.
+    expect(defaultNightlyProbe({ HOME: dir, ALERT_NIGHTLY_HISTORY: file() }).status).toBe('alerting');
+  });
+
+  it('the probe never creates a file and never throws on a directory path', () => {
+    const target = join(dir, 'nested', 'perf-check-history.jsonl');
+    const v = defaultNightlyProbe({ ALERT_NIGHTLY_HISTORY: target });
+    expect(v.status).toBe('alerting');
+    expect(existsSync(target)).toBe(false);
+    const dirAsPath = defaultNightlyProbe({ ALERT_NIGHTLY_HISTORY: dir });
+    expect(['unavailable', 'alerting']).toContain(dirAsPath.status);
   });
 });
