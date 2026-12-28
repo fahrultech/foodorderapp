@@ -4,6 +4,109 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-28 16:50 — Session 243 — Phase 36 #2 closed: the SITEMAP_TTL_SEC snapshot state machine moved out of `app/sitemap.ts` into a DI-free `lib/sitemap-snapshot.ts` (logic verbatim, markers byte-stable) and gained a PR-time node:test matrix — 20 cases including an emitter-to-scanner round-trip through the real `parseWebLog` — plus the bundle-safe twin-home trick that kept all 20 budgeted route sums BYTE-IDENTICAL.
+
+**Built:**
+
+- `apps/web/lib/sitemap-snapshot.ts` — the extraction: `resolveSitemapTtlSec`,
+  the PAGE_LIMIT/MAX_PAGES walk, and the store / in-TTL hit / expiry re-fetch
+  / outage last-good / TTL=0 bypass machine, all copied verbatim (machine-
+  checked: the `fetchAllRestaurantRows`, `listRowsForSitemap`, and
+  `resolveSitemapTtlSec` bodies equal the HEAD originals after renaming
+  `SITEMAP_TTL_SEC` to `ttlSec` and the globals to their injected defaults).
+  `createSitemapSnapshot(deps)` takes FULLY OPTIONAL deps whose defaults
+  bind LAZILY at call time to the same globals the inline code used
+  (bare `fetch`, `console.log/warn`, `Date.now()`) — production semantics
+  unchanged, tests get a fake clock/programmatic page arms. The module
+  keeps its own state through a module-load production instance
+  (`listRowsForSitemap()`, exported `SITEMAP_TTL_SEC`); the four marker
+  templates moved untouched.
+- `apps/web/lib/api-url.ts` — WHY a twin instead of moving the const: node's
+  strip-only type mode executes import-time code and CANNOT load
+  `lib/api.ts` at all (its `ApiError` uses TS parameter properties), while
+  `lib/api.ts` rides the shared client chunk graph whose budget rows carry
+  ZERO real headroom (margins +41..+55 B vs the +44..+59 local-to-CI
+  calibration) — editing it would be the session-132 uniform-shift class
+  and would burn a documented re-adopt cycle. So `lib/api.ts` stays at HEAD
+  bytes, the snapshot module imports the pure twin, and a
+  byte-equality DRIFT GUARD (the session-233 site-origin pattern) reds the
+  selftest the moment the two `API_URL` definitions diverge.
+- `apps/web/app/sitemap.ts` — now a thin caller: `force-dynamic`, the two
+  static entries, the row-to-entry mapping (verified verbatim vs HEAD), and
+  the lastmod/origin documentation that belongs to the FEED shape; the
+  crawl-cost documentation moved with the machine.
+- `apps/web/tsconfig.json` — +`allowImportingTsExtensions` (noEmit already
+  set; node's native loader requires the explicit `.ts` specifier the pure
+  module uses; Next 15 webpack resolves it happily — proven by the build).
+- `e2e/sitemap-snapshot.test.mjs` — 20 node:test cases: TTL resolution table
+  (unset/blank/garbage/negative/Infinity to 600, floor semantics incl. the
+  honest 0.4-to-0 bypass pin); fresh walk exact URL shapes + no-store init +
+  byte-exact STORED + injected-clock stamp; in-TTL hit zero-network with
+  array-IDENTITY and silence; the strict boundary (age ttl-1 hits, age ==ttl
+  misses); expiry re-fetch mints a new array; outage SERVED byte-exact with
+  `restaurants list answered HTTP 500` reason; repeated outage keeps serving
+  the SAME baseline with stale_sec growing (failure never refreshes);
+  network-throw reason embed; outage-with-no-snapshot empty + unavailable
+  line; PARTIAL walk never overwrites the good snapshot (page 1 fresh +
+  page 2 down answers the OLD rows and mints no STORED — session 237 rule,
+  executable now); TTL=0 bypass logs nothing ever and never serves a
+  snapshot; walk mechanics (stop-on-total, junk payload stores zero rows,
+  de-dup last-stamp-wins, MAX_PAGES 2000-row TRUNCATED once + the short-
+  final-page NO-warn arm); ALL FOUR emitted lines round-tripped through the
+  REAL `ops/web-log-scan.mjs parseWebLog` with detail asserts (the nightly
+  scanner provably reads exactly what this module writes); two source-drift
+  guards (markers+grammar in the lib home + thin-caller asserts on the
+  route + single env read; API-origin twin byte-equality); and the
+  production singleton booted three times via env-mutation + cache-buster
+  dynamic imports (ttl 7 hit/miss walk, garbage to 600, "0" always-live)
+  with global fetch/console stubbed — the exports the app actually uses.
+- Drift guards re-pointed: `ops/web-log-scan.test.mjs` marker+grammar guard
+  now reads the lib file AND pins that `app/sitemap.ts` still delegates
+  (a rewritten route that stops calling the module would otherwise keep a
+  green scanner over a dead feed); `ops/load-test.contract.test.mjs`
+  PAGE_LIMIT/walk-template grep moved to the lib home; path comments updated
+  in `ops/web-log-scan.mjs` + `ops/load-test.lib.mjs` + docs/LOGGING.md
+  (marker table header + the §6 drift sentence).
+- `.github/workflows/ci.yml` — ops-selftests line gains the new suite.
+- `docs/ROADMAP.md` — Phase 36 #2 ticked with the verification summary;
+  ALSO ticked #1 (session 242 landed its completion note but the checkbox
+  edit was missed in its own diff — verified against that commit before
+  fixing).
+
+**Verified:**
+
+- Ops selftests under the CI clean-env shape (`env -i`): 153 -> 173, all
+  pass; `node ops/doc-integrity.mjs` issues=0.
+- Web `npm run build` green; BUNDLE A/B in-path (git stash push -u ->
+  HEAD build -> --print -> pop -> rebuild -> --print): all 20 budgeted
+  route sums BYTE-IDENTICAL to HEAD — no re-adopt cycle, gate OK
+  (margins unchanged +41..+55 B).
+- Full e2e suite 260/260 green THREE consecutive runs on fresh seeds
+  (9.5 m wall); the third with `PW_JSON_OUTPUT` so `check-fixture-timings.mjs`
+  could run: gate OK, 41 labels, max work leg 131 ms.
+- LIVE smoke 22/22 against the FINAL build on real `next start` (:3000) +
+  the compiled API (:4000) with `SITEMAP_TTL_SEC=3` on the dev DB
+  read-only: (A) STORED byte-exact `entries=6` + urls == restaurants+2;
+  (B) in-TTL hit = ZERO new API access lines, one STORED still, served XML
+  byte-identical; (C) expiry re-walks (1 -> 2 fetch windows) + second
+  STORED; (D) kill-the-API past the TTL answers 200 with all 8 urls and
+  the byte-shape SERVED line (the first smoke pass caught this arm riding
+  the in-TTL hit instead — harness fix, sleep past the window);
+  (E) recovery re-stores; dev DB restaurants/orders deltas 0/0; ports
+  released via listener-pid teardown (the npx next-server child trap).
+- API source untouched (jest/build gates out of scope, delta 0); no entity
+  or migration change, so the CI drift pipeline is not in scope.
+- Sanitizer scan on every added/changed file: no U+2026 additions (the one
+  U+2026 in `lib/api.ts` is HEAD's, and the file is untouched), no
+  asterisk-mask sequences, no backslash-u escapes; `git diff --check` clean.
+
+**Left for next sessions:** Phase 36 #3 next (seed scale = ONE page: inflate
+the amortization arm to 51 restaurants and pin the 2-page predictions).
+Also worth a look: the k6 nightly runs `app/sitemap.ts`-shaped walks via the
+extracted module now — a future `SITEMAP_SNAPSHOT_STORED` detail knob
+(boot id) would let the scanner count WARM processes, but nothing needs it
+yet.
+
 ## 2026-12-28 14:55 — Session 242 — Phase 36 #1 closed: the web process's crawl sentinels now have a reader — `ops/web-log-scan.sh` counts the four sitemap marker lines in a bounded tail (file path) or timestamped `docker logs -t` window and turns them into the alert-scan vocabulary: a SINGLE `SITEMAP_LIST_TRUNCATED` is CRITICAL (the 2000-row feed ceiling hit = silent SEO loss), a `SITEMAP_SNAPSHOT_SERVED` storm above N is WARNING (API outage masked by the last-good snapshot), and a dead/empty log source exits 2 — never a green.
 
 **Built:**

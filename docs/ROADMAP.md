@@ -2754,7 +2754,7 @@
 
 ## Phase 36 — Web-log sentinels, snapshot unit truth & history persistence (opened 2026-12-28, Phase 35 exhausted by session 241; from the Ops / Test / Perf evergreen loops — the only Phase 5 leftovers are the two 🔒 payment adapters, blocked on real API keys by design)
 
-- [ ] Ops: the web process's crawl SENTINELS log to stdout where nobody
+- [x] Ops: the web process's crawl SENTINELS log to stdout where nobody
   reads them — `SITEMAP_LIST_TRUNCATED` (feed clipped at MAX_PAGES x
   PAGE_LIMIT = silent SEO loss above 2000 restaurants) and a
   `SITEMAP_SNAPSHOT_SERVED` storm (the API is down and the snapshot is
@@ -2776,7 +2776,7 @@
   the marker source-drift guard against `app/sitemap.ts`; ops selftests
   104->126; LIVE smoke 29/29 incl. the real TRUNCATED line at 2006 rows
   and storm/truncated knobs flipping the verdict.)
-- [ ] Test: the SITEMAP_TTL_SEC snapshot logic (store / in-TTL hit /
+- [x] Test: the SITEMAP_TTL_SEC snapshot logic (store / in-TTL hit /
   expiry re-fetch / outage last-good serve / TTL=0 bypass / garbage->
   default) lives inline in `app/sitemap.ts` and is exercised ONLY by the
   nightly k6 gate end-to-end — the e2e boots with TTL=0 on purpose, so no
@@ -2784,6 +2784,22 @@
   (behavior byte-identical; the module keeps its own state through it) and
   pin the full matrix with node:test (the site-origin.test.mjs home),
   incl. the outage arm never storing a partial walk (session 237 rule).
+  (2026-12-28, session 243; `lib/sitemap-snapshot.ts` — verbatim extraction
+  with an OPTIONAL-deps factory (`createSitemapSnapshot`) whose defaults
+  bind lazily to the same globals the inline code used; `app/sitemap.ts` is
+  now a thin caller keeping only the feed shape + lastmod contract;
+  `API_URL` moved verbatim to `lib/api-url.ts` because node's strip-only
+  mode cannot load `lib/api.ts` (parameter-property class) — single-source
+  fallback pinned by a drift guard; `e2e/sitemap-snapshot.test.mjs` 20
+  cases incl. the exact TTL boundary (age==ttl misses), partial-walk-
+  overwrite refusal, stale_sec growth, MAX_PAGES arm byte pins, ALL FOUR
+  emitted lines round-tripped through the REAL `parseWebLog`, and the
+  production singleton booted 3x via env+cache-buster imports (7/0/garbage);
+  ops selftests 153->173 green under the CI clean-env shape; scanner + k6
+  source-drift guards re-pointed at the new home + wiring asserts; LIVE
+  smoke 22/22 on real next start + compiled API (STORED byte-exact, silent
+  in-TTL hit byte-identical XML, expiry re-walk, kill-the-API SERVED last-
+  good with 8/8 urls, recovery re-store, dev DB row deltas 0/0).)
 - [ ] Perf: seed scale = ONE page, so the amortization gate's pages arm
   has only ever run live at pages=1. Execute a one-off inflated arm the
   session-181/237 way: scratch DB + psql-inserted extra restaurants to 51

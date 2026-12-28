@@ -120,7 +120,7 @@ loss, and a snapshot serving an API outage is a failure that LOOKS healthy.
 vocabulary — exit `0 ok · 1 alerting · 2 broken source` (a dead or empty log
 source is exit 2, NEVER a green: session 115's dead-gate rule).
 
-| Marker line (`apps/web/app/sitemap.ts`) | Meaning | Rule |
+| Marker line (`apps/web/lib/sitemap-snapshot.ts`) | Meaning | Rule |
 |---|---|---|
 | `SITEMAP_LIST_TRUNCATED entries=N of total=M at MAX_PAGES=K` | the page-walk clipped at the hard ceiling (2000 rows): restaurants above it are invisible to crawlers | **CRITICAL**, fires at `>= WEB_LOG_TRUNCATED_MIN` (default 1 — a single line means the ceiling hit) |
 | `SITEMAP_SNAPSHOT_SERVED ... after list failure (...)` | the API list path failed and the last-good snapshot answered | **WARNING storm**, fires `> WEB_LOG_SERVED_STORM_MIN` (default 5 — one blip is tolerance working; a storm is the snapshot masking an outage) |
@@ -157,4 +157,7 @@ WEB_LOG_CONTAINER=foodorder-web-1 ops/web-log-scan.sh --json  # compose leg
 The unit contract lives in `ops/web-log-scan.test.mjs` (node:test, CI-safe
 clean env) INCLUDING a source-drift guard: the marker tokens and their
 `entries=/of total=/stale_sec=` grammar must still exist in
-`apps/web/app/sitemap.ts` — a renamed log line fails PR CI, not the nightly.
+`apps/web/lib/sitemap-snapshot.ts` (the emitter's home since session 243's
+byte-identical extraction from `app/sitemap.ts`, alongside the full TTL
+matrix now pinned in `e2e/sitemap-snapshot.test.mjs`) — a renamed log line
+fails PR CI, not the nightly.
