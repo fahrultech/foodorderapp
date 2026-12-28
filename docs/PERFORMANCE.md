@@ -68,7 +68,8 @@ never will — destructive traffic stays in its own scenario (below).
   cached+compressed stack" below.
 
 - `ops/load-test-guest.js` — the GUEST-shaped READ arm (session 181, Phase 22
-  #6; Phase 24 #2 added the fourth leg): every read in the write ladder
+  #6; Phase 24 #2 added the fourth leg; session 241 added the CRAWL legs):
+  every read in the write ladder
   rides a bearer; a guest reaches the same routes through different rungs.
   `setup()` creates `GUEST_FIXTURES`
   anonymous orders and pays each
@@ -86,6 +87,15 @@ never will — destructive traffic stays in its own scenario (below).
   ZERO-429 abort contract (the setup pays on the anonymous IP identity, so
   `RATE_LIMIT_PAYMENTS_MAX` must be relaxed at boot) and the same
   NOT-cache-marked pins: `/api/orders/...` never enters `cacheTargetOf`.
+  Session 241 (Phase 35 #4): when the rig passes `WEB_URL` (the scratch
+  `next start` origin), every iteration ALSO reads the crawler's two
+  surfaces — `/sitemap.xml` + `/robots.txt` — on their own `crawl_reads`
+  counter and `sitemap_ms`/`robots_ms` trends (legs 5+6; unset WEB_URL
+  keeps the exact pre-session 4-leg shape). The web build is the
+  FINGERPRINT-CACHED, GIT-IGNORED `apps/web/.next-perf` distDir sibling
+  (appDir-relative — Next 15.5 mishandles absolute/escaped distDirs — and
+  never the default `.next`, keeping scratch-baked origins out of every
+  other boot; see "Crawl-cost legs" below).
 
 Pure helpers (cart planning, payload shape, profiles) live in
 `ops/load-test.lib.mjs` and are pinned by `ops/load-test.contract.test.mjs`
@@ -1616,10 +1626,14 @@ ladder (session 121 load arm: 506 iters, p95 12.71 ms) — it fits the
 daily slot too; the smoke arms ship as the default to keep the nightly
 cost ~3 minutes for BOTH arms (guest smoke adds ~45 s).
 
-Deliberately NOT gated here: statements-per-request (needs the
+Deliberately NOT gated here: full-run statements-per-request (needs the
 session-79/104 query-logger ALTER-before-boot windowing — a manual
-follow-up) and the TTL=0 control arm (session 121's one-off A/B — the
+follow-up; the exception is the CRAWL surface since session 241, whose
+walk-fetch count is gated from the API's own access lines — see "Crawl-cost
+legs" below) and the TTL=0 control arm (session 121's one-off A/B — the
 scheduled guard measures the stack PRODUCTION runs).
+
+## Order-read path audit — November 27, 2026 (session 144)
 
 ### Guest read arm folded into the gate — December 7, 2026 (session 182)
 
@@ -1668,6 +1682,113 @@ session-124's). Selftests grew 55 → 67 on the CI `node --test` line
 (+12 guest-arm cases: healthy pin, guest_reads zero/partial, fixture
 arithmetic, shared p95/429/108 rules, write-facts shape unchanged, CLI
 --arm/--guest-fixtures contract), green plain and under `env -i`.
+
+### Crawl-cost legs + the snapshot amortization gate — December 28, 2026 (session 241, Phase 35 #4)
+
+Session 237 AUDITED the sitemap crawl cost (the table: always-live 120
+stmts / 40 hops at a 2000-row corpus vs snapshot-hit 0/0) — but that truth
+lived in this document. Phase 35 #4 turns the amortization into a GATED
+assertion inside the nightly `ops/perf-check.sh` guest arm.
+
+What runs, per guest iteration, once the rig passes `WEB_URL` (legs 5+6 on
+their own `crawl_reads` counter + `sitemap_ms`/`robots_ms` trends, the
+session-188 fold-proof doctrine):
+
+- `GET {WEB_URL}/sitemap.xml` — body contract (`lib.mjs sitemapOk`): XML
+  envelope + BOTH static entries + >=1 `/restaurants/<id>` entry, all
+  matched against the RUN's own origin. The restaurant-entry requirement is
+  the session-237 premise bug (silent 20-entry feed) made load-time red.
+- `GET {WEB_URL}/robots.txt` — body contract (`robotsOk`): the SAME
+  literals the e2e seo pins (`User-Agent: *`, `Allow: /`, `Disallow:`,
+  `Sitemap:` at the run's origin).
+
+The scratch web is a real CI-clean `next start`. Its build lands in the
+IGNORED `apps/web/.next-perf` sibling of `.next` (new `NEXT_DIST_DIR` hook
+in `next.config.mjs`) via a fingerprint of the web tree + the two ports —
+changing an origin rebuilds automatically, per the session-240
+deploy-environment contract. Both out-of-tree distDir shapes are TRAPS on
+Next 15.5 (live-caught this session): an ABSOLUTE distDir is CONCATENATED
+under the app dir (`path.join(dir, config.distDir)`, build/index.js — it
+built 212 MB into `apps/web/home/ubuntu/.cache/...`), and a `../`-escape
+moves the generated types out of the node_modules resolution tree
+(`Cannot find module next/dist/lib/metadata/types/metadata-interface.js`)
+— so the name stays appDir-relative AND inside the ignore net. `next
+build` with a custom distDir also REWRITES next-env.d.ts (garbage
+type-reference path) and reformats tsconfig.json: the rig restores both
+when they were clean before the build. Readiness probes `/robots.txt`
+ONLY — it never triggers the page walk, so the cold walk stays inside the
+measured window.
+
+The amortization gate is pure access-line arithmetic — zero postgres
+tampering (the nightly's no-ALTER doctrine survives): the pino access line
+carries the FULL `req.url`, and ONLY the web page walk fetches
+`/restaurants?limit=50&page=N` (write/guest ladders never send `page=`), so
+the rig counts `WALK_FETCHES` in the arm window and the analyzer enforces,
+against numbers computed LIVE from the DB/logs (never remembered):
+
+| rule | assertion | why it exists |
+| --- | --- | --- |
+| contract | `crawl_reads == 2 × iterations` | every crawl leg 200'd with its body shape |
+| arithmetic | `http_reqs == iters×6 + 2 + 3×fixtures` | the 4→6 leg fold can't half-run (off-shape stays exact: `--crawl-arms off` reproduces the session-188 key set byte-identical, selftest-pinned) |
+| liveness floor | `walk_fetches >= crawl_pages` | the gate must SEE one cold walk; a grep-pattern drift would make the ceiling vacuously green (sessions 115/238 doctrine) |
+| whole walks | `walk_fetches % crawl_pages == 0` | walks arrive complete; a torn count = shape split |
+| amortization ceiling | `walk_fetches <= (floor(window/ttl)+1+2) × pages` | the snapshot's promise: ONE walk per TTL window (+2 headroom absorbs the cold-start VU race) no matter how many crawl legs ran; a broken snapshot walks EVERY leg — orders of magnitude above the ceiling |
+| store agreement | `snapshot_stores == walk_fetches / pages` | the web-log `SITEMAP_SNAPSHOT_STORED` count must match the API-side fetch count — two independent witnesses of the same walk |
+
+`crawl_pages = ceil(count(restaurants)/50)` is read from the live DB — an
+inflated corpus scales the ceiling automatically, seed scale = 1.
+
+**Non-vacuity live-control** (the reason this isn't a soft gate): after the
+k6 arm the rig RESTARTS the scratch web with `SITEMAP_TTL_SEC=0` (session
+237's always-live semantics) and fetches `/sitemap.xml` K=4 times directly —
+the walk fetches must then be EXACTLY `K × pages` (else the grep drifted or
+the product walk shape moved: red, not silent), and `SITEMAP_SNAPSHOT_STORED`
+must be exactly 0 (else the always-live knob broke). If that control can't
+run, the whole crawl verdict is rig-broken — the main ceiling is only
+trustworthy when its witness is proven alive.
+
+Statement equivalence (why fetch-count gates statements): each cold walk hop
+is the session-238-pinned list shape — 2 statements (short page: rows +
+hours, lazyCount skips COUNT) or 3 (full page); one hop per page. The
+frozen crawl load per window is therefore `2..3 × crawl_pages × windows`,
+and a broken snapshot would multiply that by the leg count (~30 smoke
+legs → ~60–90 extra statements per 30 s instead of ~2–3).
+
+Measured live (scratch DB, seed scale = 6 restaurants, smoke profile, 2026-12-28; final `.next-perf` build shape):
+
+| Run | Arms | Verdict | Numbers |
+| --- | --- | --- | --- |
+| crawl gate ON, fresh build | guest | 0 green | 30 iters / **194 reqs** (= 30×6 + 2 + 12 exact) / crawl_reads 60 / p95 12.06 ms / checks 100% / **window 34–39 s: 1 walk fetch, 1 store, ceiling 3** / sitemap_ms avg 4.2 med 2.6 max 32.7 (the ONE cold walk leg) / robots_ms avg 2.6 / live control fetches 4/4, stores 0, ok 4/4 / guest_orders 4/4 orphans 0 |
+| crawl gate ON, second run | guest | 0 green | `scratch web build reused (dist .next-perf)` — same 194-req / 1-fetch / 1-store, tree clean |
+| tighten-to-prove (`PERF_CHECK_WALK_FETCH_MAX=0`) | guest | 1 REGRESSION | single reason `sitemap snapshot amortization regressed: 1 walk fetches in 34s exceed ceiling 0 (3 TTL windows x 1 pages, ttl=600, --walk-fetches-max override)`; live control still 4/4; build restored next-env.d.ts/tsconfig.json (`git status apps/web` = only the intended next.config.mjs) |
+| `PERF_CHECK_WEB=0` legacy shape | guest | 0 green | pre-241 arithmetic EXACT: 30 iters / 134 reqs / guest_reads 90, NO crawl keys in the facts (selftest-pinned key set) |
+| busy web port (`PERF_CHECK_WEB_PORT=5432`) | — | 2 RIG-BROKEN | reason `web port 5432 already listening` fired in preflight; 4110/4121 untouched, no scratch side effects |
+
+The first arm is the money shot: ~30 sitemap legs inside the window cost
+the API exactly ONE page-walk (1 access-line fetch, 1 STORED line) — the
+snapshot amortization session 237 measured by hand is now a nightly
+ASSERTION, and the tightened-ceiling run proves that assertion has teeth.
+
+Development note (honest): the two build-location bugs described above
+(absolute NEXT_DIST_DIR concatenating 212 MB into `apps/web/home/`, and a
+`../` escape breaking metadata type resolution) were caught BY running
+this gate against the real stack — the shipped shape is the appDir-relative
+ignored `.next-perf`, and every row above re-ran green on it.
+
+Toggles: `PERF_CHECK_WEB=0` restores the exact pre-241 guest shape;
+`PERF_CHECK_SITEMAP_TTL_SEC` retargets the booted TTL (the gate reads it
+through to the analyzer); `PERF_CHECK_WALK_FETCH_MAX=0` is the
+tighten-to-prove knob (the --p95-max analogue);
+`PERF_CHECK_CRAWL_CONTROL` sizes the live-control fetch count (1..12).
+
+Selftests: +17 analyzer cases (healthy, key-set byte-pin, rig-broken classes
+for missing/invalid inputs, crawl_reads zero/partial, 4-vs-6 arithmetic,
+ceiling, vacuous floor, partial walk, multi-page green arm, store
+disagreement, ttl=0 arm, max-override, exit-99 text, CLI round trip) and
++~30 contract asserts (crawl path pair, origin cross-checks, torn-XML /
+error-page negatives, PAGE_LIMIT + fetch-template + rig-grep source-drift
+trio, robots force-dynamic + Sitemap derivation, profile WEB_URL pairing +
+own-counter + conditional-threshold pins).
 
 ## Order-read path audit — November 27, 2026 (session 144)
 

@@ -4,6 +4,106 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-28 13:15 — Session 241 — Phase 35 #4 closed (the phase EXHAUSTS, Phase 36 opens): the sitemap snapshot's crawl-cost amortization — session 237's measured truth ("warm request = zero API fetches") — is now a nightly GATED assertion: the k6 guest arm gained `/sitemap.xml` + `/robots.txt` legs riding a real scratch `next start`, and the amortization is proven by ACCESS-LINE arithmetic with a liveness floor and a TTL=0 live-control, no SQL-log tampering anywhere.
+
+**Built:**
+
+- `ops/load-test-guest.js` — iteration legs 5+6 when the rig passes
+  `WEB_URL`: the crawler's own two surfaces against the scratch web origin,
+  counted by their OWN `crawl_reads` counter (session-188 doctrine:
+  `guest_reads` stays exactly 3×iters) with `sitemap_ms`/`robots_ms` trends
+  (web handlers never smeared into the API rung columns). Unset `WEB_URL`
+  -> legs skipped: the pre-241 threshold set + 4-leg arithmetic stay
+  byte-identical (manual runs unaffected). Body contracts are the
+  session-237/234 truths made load-time: the sitemap must carry BOTH
+  statics AND >=1 `/restaurants/<id>` entry against the RUN's own origin
+  (the silent-20-entries bug class goes red under load, not in a doc),
+  robots carries the exact e2e-seo literal family.
+- `ops/load-test.lib.mjs` — pure `crawlLegPaths`/`sitemapOk`/`robotsOk`
+  ONE-source helpers + the `SITEMAP_WALK_QUERY` mirror constant.
+- `ops/perf-check.sh` — the scratch-web phase: fingerprint-keyed build
+  (`HEAD + apps/web porcelain + both ports`) into the appDir-relative,
+  GIT-IGNORED `.next-perf` distDir; `next start` boots twice (arm TTL, then
+  the live-control's `SITEMAP_TTL_SEC=0`), teardown kills the LISTENER pid
+  (session-237 wrapper trap) and the cleanup trap covers aborts; window
+  anchors = API access-line offset + wall clock before k6, post-run greps
+  count `GET /api/restaurants?limit=50&page=` (pino customSuccessMessage
+  carries the FULL req.url — session 103's served-hits-keep-access-lines
+  rule makes the count complete); the crawl facts feed the analyzer; new
+  knobs `PERF_CHECK_WEB(_PORT)`, `PERF_CHECK_SITEMAP_TTL_SEC`,
+  `PERF_CHECK_CRAWL_CONTROL`, `PERF_CHECK_WALK_FETCH_MAX`,
+  `PERF_CHECK_WEB_CACHE/DIST`; verdict JSON gains `crawlControl`.
+- `ops/perf-check.analyze.mjs` — `--crawl-arms on --walk-fetches N
+  --snapshot-stores S --crawl-pages P --crawl-window-sec W --sitemap-ttl T
+  [--walk-fetches-max M]`: the 6-leg arithmetic (OFF reproduces the
+  session-188 facts key set byte-identical, selftest-pinned),
+  `crawl_reads == 2×iters`, the LIVENESS FLOOR (`fetches >= pages` — a dead
+  grep reds instead of laundering silence), whole-walk divisibility, the
+  amortization ceiling (windows = floor(sec/ttl)+1 +2 cold-start headroom;
+  ttl=0 -> windows = iterations), and the STORED-line agreement
+  (`stores == fetches/pages`); missing crawl inputs are RIG-BROKEN, never
+  green (session 115's dead-gate doctrine).
+- `apps/web/next.config.mjs` — `NEXT_DIST_DIR` hook (unset -> `.next`,
+  inert for CI/e2e/docker); `.next-perf/` added to `.gitignore`.
+- `docs/ROADMAP.md` — item ticked; Phase 36 opened (5 evergreen items:
+  web-log sentinel scan, snapshot unit extraction, inflated-pages arm,
+  nightly-verdict persistence, bidirectional route/sitemap coverage).
+- `docs/PERFORMANCE.md` — new "Crawl-cost legs + the snapshot amortization
+  gate" section: legs, rule table, live-control, statement equivalence
+  (2-3 stmts/hop per session 238), the five measured arms, toggles.
+
+**Verified:**
+
+- Ops selftests 104/104 `node --test ops/*.test.mjs` green — 51 analyzer
+  cases (+17 crawl: healthy/key-set/additive/missing-inputs rig-broken
+  class, crawl_reads zero/partial, 4-vs-6 arithmetic, ceiling, vacuous
+  floor, partial walk, multi-page green arm, store disagreement, ttl=0
+  arm, max-override, exit-99 text, CLI round trip), contract test +~30
+  asserts (path pair, origin cross-checks, torn-XML/error-page negatives,
+  the PAGE_LIMIT/fetch-template/rig-grep SOURCE-DRIFT trio, robots
+  force-dynamic + Sitemap derivation, profile WEB_URL pairing +
+  own-counter + conditional-threshold pins).
+- doc-integrity gate exit 0 (37 phases 0..36, 257 gated bullets).
+- LIVE rig, five arms on this host (seed scale, smoke profile, dist reused
+  where applicable): (1) crawl ON fresh build -> exit 0: 30 iters/194 reqs
+  EXACT arithmetic, crawl_reads 60, checks 100%, zero-429, DB cross
+  4/4/0; WINDOW: ~30 sitemap legs cost EXACTLY 1 walk fetch + 1 STORED
+  line (sitemap_ms med 2.6 / max 32.7 = the one cold leg); control
+  fetches 4/4, stores 0; `git status apps/web` after the run = only the
+  intended next.config.mjs. (2) immediate re-run -> exit 0, log names
+  `scratch web build reused` (fingerprint cache proven). (3)
+  `PERF_CHECK_WALK_FETCH_MAX=0` -> exit 1 naming ONLY
+  `sitemap snapshot amortization regressed: 1 walk fetches ... exceed
+  ceiling 0 ... --walk-fetches-max override` (tighten-to-prove: the gate
+  has teeth). (4) `PERF_CHECK_WEB=0` -> exit 0 with the EXACT pre-241
+  134-req shape, no crawl keys (fold-isolation proven live). (5) busy
+  `PERF_CHECK_WEB_PORT=5432` -> exit 2 in preflight, named reason, zero
+  side effects.
+- Two REAL rig bugs caught+fixed by that live path: (a) Next 15.5 resolves
+  distDir via `path.join(dir, config.distDir)` — an ABSOLUTE
+  `NEXT_DIST_DIR` was silently CONCATENATED, so the "out-of-repo" build
+  landed as 212 MB under `apps/web/home/...` (which is also why the reuse
+  guard never hit); (b) a `../`-escaped relative distDir moves the
+  generated types outside the node_modules tree — the build died on
+  `Cannot find module next/dist/lib/metadata/types/metadata-interface.js`.
+  The shipped shape (appDir-relative IGNORED `.next-perf`, plus restoring
+  next-env.d.ts/tsconfig.json which a custom-distDir build REWRITES, when
+  they were clean before) re-ran green in arms (1)-(3). An earlier claim
+  this session ("build reused") was caught mid-session as unproven-by-
+  artifact and corrected before commit. Also normalized one U+2026 my own
+  comment introduced (codepoint scan).
+- API delta ZERO (no apps/api diff — jest/build obligations skip); web
+  default-shape build (`NEXT_DIST_DIR` unset) green + bundle-budget gate
+  ran against it, then the transient `.next` was removed (dev-host hygiene,
+  the `.next-perf` nightly cache stays).
+
+**Left for next sessions:** Phase 36 #1 is the natural pair — the
+`SITEMAP_SNAPSHOT_STORED/SERVED` + `SITEMAP_LIST_TRUNCATED` markers this
+gate greps exist only inside nightly run dirs; nothing watches them on the
+running deployment.
+
+---
+
 ## 2026-12-26 20:05 — Session 240 — Phase 35 #3 (Ops) closed: the deploy-environment knowledge that lived scattered across session-117/118/233/234/237 DEVLOGs is now a first-class `## Deploy environment contract (build-time bake vs runtime)` section in `docs/ARCHITECTURE.md` — and because "no unverified claims" applies to docs too, EVERY mechanism row was re-proven live on this tree (Next 15.5.28) before being written down, not copied from memory.
 
 **Built:**

@@ -2719,11 +2719,84 @@
   files, ZERO `process.env.NEXT_PUBLIC_*` reads left in `.next/static` or
   `.next/server`, `SITEMAP_TTL_SEC` 0 client / 1 server hit, and the prior
   CI-clean build's artifacts showed the live-read shape on both sides.)
-- [ ] Perf: k6 crawl-cost regression arm — fold a `sitemap.xml` (+
+- [x] Perf: k6 crawl-cost regression arm — fold a `sitemap.xml` (+
   `robots.txt`) leg into the guest read profile (`ops/load-test-guest.js`,
   session 182) with its own Trend + a statement-count threshold, so the
   snapshot's amortization is GATED not remembered; read
-  references/k6-guest-arm.md first per the skill.
+  references/k6-guest-arm.md first per the skill. (2026-12-28, session 241;
+  legs 5+6 ride a scratch `next start` the rig builds into the IGNORED
+  `apps/web/.next-perf` distDir sibling (new `NEXT_DIST_DIR` hook in
+  next.config.mjs; appDir-relative by necessity — Next 15.5 concatenates
+  ABSOLUTE distDirs under the app dir and a `../` escape breaks type
+  resolution, both live-caught; `next build` rewrites next-env.d.ts/
+  tsconfig.json under a custom distDir → the rig restores them when they
+  were clean) and passes via `WEB_URL` — own `crawl_reads` counter (2×iters,
+  folded) + `sitemap_ms`/`robots_ms` trends; the gate is pure access-line
+  arithmetic (zero SQL-log tampering): pino logs the full req.url, ONLY the
+  page walk sends `limit=50&page=`, so walk fetches in the window must be
+  >=pages (liveness floor), a whole number of walks, <= (floor(window/ttl)
+  +1+2)×pages (amortization ceiling; pages live from `count(restaurants)`),
+  and agree with the web log's SITEMAP_SNAPSHOT_STORED count; a TTL=0
+  live-control restart + K direct sitemap fetches (== K×pages fetches, 0
+  stores) kills the vacuously-green class; first live GREEN: 30 iters/194
+  reqs exact, ~30 sitemap legs cost ONE walk; tighten-to-prove
+  `PERF_CHECK_WALK_FETCH_MAX=0` → red naming the regression alone;
+  `PERF_CHECK_WEB=0` → pre-241 134-req shape byte-identical green; busy
+  web port → exit 2 before side effects; +17 analyzer selftests (51 total)
+  + source-drift trio (PAGE_LIMIT/fetch-template/rig-grep) + body-contract
+  matrices in the ops contract test; live-caught rig bugs fixed in-session:
+  Next 15.5 CONCATENATES an absolute distDir under appDir (path.join) and a
+  `../`-escaped one breaks metadata type resolution — the build now lives
+  in the IGNORED `apps/web/.next-perf` sibling (dev-server hygiene: plain
+  `.next` never sees scratch-baked origins) —
+  and `next build` rewrites next-env.d.ts/tsconfig.json under a custom
+  distDir — the rig now restores them when they were clean.)
+
+## Phase 36 — Web-log sentinels, snapshot unit truth & history persistence (opened 2026-12-28, Phase 35 exhausted by session 241; from the Ops / Test / Perf evergreen loops — the only Phase 5 leftovers are the two 🔒 payment adapters, blocked on real API keys by design)
+
+- [ ] Ops: the web process's crawl SENTINELS log to stdout where nobody
+  reads them — `SITEMAP_LIST_TRUNCATED` (feed clipped at MAX_PAGES x
+  PAGE_LIMIT = silent SEO loss above 2000 restaurants) and a
+  `SITEMAP_SNAPSHOT_SERVED` storm (the API is down and the snapshot is
+  masking it) are each exactly the class an operator must learn about the
+  same day. Ship `ops/web-log-scan.sh` (alert-scan exit-code doctrine
+  0/1/2): read a bounded tail of the web log from a path OR `docker logs`
+  (compose shape), count each marker in the window (`WEB_LOG_SINCE_MIN`,
+  default 1440), thresholds env-knobbed (truncated = CRITICAL by default —
+  one line means the ceiling hit; served storm = warning above N), systemd
+  timer + unit table like the other ops runners. The log lines themselves
+  may gain the machine-shape prefix per session 181's MARK-window lessons.
+- [ ] Test: the SITEMAP_TTL_SEC snapshot logic (store / in-TTL hit /
+  expiry re-fetch / outage last-good serve / TTL=0 bypass / garbage->
+  default) lives inline in `app/sitemap.ts` and is exercised ONLY by the
+  nightly k6 gate end-to-end — the e2e boots with TTL=0 on purpose, so no
+  PR-time unit rung exists. Extract a DI-free `lib/sitemap-snapshot.ts`
+  (behavior byte-identical; the module keeps its own state through it) and
+  pin the full matrix with node:test (the site-origin.test.mjs home),
+  incl. the outage arm never storing a partial walk (session 237 rule).
+- [ ] Perf: seed scale = ONE page, so the amortization gate's pages arm
+  has only ever run live at pages=1. Execute a one-off inflated arm the
+  session-181/237 way: scratch DB + psql-inserted extra restaurants to 51
+  rows (2 pages), run the guest gate with WEB_URL, pin the EXACT
+  predictions (amortized window = 2 walk fetches / 1 store; live control =
+  2K fetches / 0 stores), record in docs/PERFORMANCE.md — no CI change,
+  the selftests keep the scaled arm honest from now on.
+- [ ] Ops: the nightly verdict is ephemeral — the run JSON lands in a
+  TMPDIR dir pruned in 24 h, so "was the gate green last week?" is
+  archaeology (session 110 solved the same class for fixture timings via
+  bounded history). Append one JSONL line per run to a stable path
+  (last ~20 records, prune inline), include the LAST verdict + age in
+  `ops/alert-scan.sh`'s output (a dead nightly must never look like a
+  quiet gate — session 109's smoke-detector rule), + a systemd-path note
+  for the timer env.
+- [ ] Test: bidirectional public-route coverage — seo.spec pins served
+  shapes (disallow set, loc origins, no-leak invariant) but nothing
+  enumerates: EVERY genuinely-public page must appear in the sitemap, and
+  no private/no-index route may. Drive the list from the app router
+  directory (dynamic-guard style static scan) + the runtime route list
+  from the e2e webServer, fail on a new public page without a feed entry
+  (and on the reverse), keeping session 229's cross-surface invariant as
+  the served-truth half.
 
 ## Completed
 
