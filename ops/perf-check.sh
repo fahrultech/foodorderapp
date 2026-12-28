@@ -48,6 +48,13 @@
 #   PERF_CHECK_PROFILE     k6 profile                (default smoke; load = full ladder)
 #   PERF_CHECK_ARM         write | guest | both      (default both)
 #   PERF_CHECK_GUEST_FIXTURES  guest arm fixture count 1..12 (default 4)
+#   PERF_CHECK_INFLATE_RESTAURANTS  insert N synthetic restaurants right after
+#                          the seed (default 0 = nightly behavior byte-identical).
+#                          Scaled one-off arm (Phase 36 #3): 45 lands 51 rows
+#                          over the 6-row seed = TWO sitemap-walk pages, so the
+#                          amortization gate's pages arm runs live past pages=1.
+#                          rating 1.0 keeps the guest bootstrap ids[0] pick on
+#                          the seeded 4.9 menu restaurant (sort=rating DESC).
 #   PERF_CHECK_WEB         1 = crawl gate with a scratch next start (DEFAULT),
 #                          0 = legacy guest arm without WEB_URL (pre-241 shape)
 #   PERF_CHECK_WEB_PORT    throwaway web port        (default 4121)
@@ -95,6 +102,7 @@ SCRATCH_DB="${PERF_CHECK_DB:-foodorder_perfcheck}"
 PROFILE="${PERF_CHECK_PROFILE:-smoke}"
 ARM="${PERF_CHECK_ARM:-both}"
 GFIX="${PERF_CHECK_GUEST_FIXTURES:-4}"
+INFLATE="${PERF_CHECK_INFLATE_RESTAURANTS:-0}"
 WEB_GATE="${PERF_CHECK_WEB:-1}"
 WEB_PORT="${PERF_CHECK_WEB_PORT:-4121}"
 SITEMAP_TTL="${PERF_CHECK_SITEMAP_TTL_SEC:-600}"
@@ -288,6 +296,8 @@ command -v npm   >/dev/null || fail2 "npm not found in PATH"
 [[ "$ARM" =~ ^(write|guest|both)$ ]] || fail2 "PERF_CHECK_ARM '$ARM' is not write|guest|both"
 [[ "$GFIX" =~ ^([1-9]|1[0-2])$ ]] \
   || fail2 "PERF_CHECK_GUEST_FIXTURES '$GFIX' is not an integer 1..12 (the guest arm clamps identically — a drifted count would fabricate the arithmetic FAIL)"
+[[ "$INFLATE" =~ ^[0-9]{1,4}$ ]] \
+  || fail2 "PERF_CHECK_INFLATE_RESTAURANTS '$INFLATE' is not an integer 0..9999"
 if [[ "$ARM" != write ]]; then
   [[ -f "$REPO_ROOT/ops/load-test-guest.js" ]] || fail2 "ops/load-test-guest.js missing"
 fi
@@ -380,6 +390,31 @@ SEED_ORDERS="$(pscratch -c 'SELECT count(*) FROM orders' | tr -d '[:space:]')"
 # live run: orders=39/29, orphans=10 = exactly the seeded ten).
 SEED_ANCHOR="$(pscratch -c "SELECT greatest((SELECT coalesce(max(\"createdAt\"),to_timestamp(0)) FROM orders),(SELECT coalesce(max(\"createdAt\"),to_timestamp(0)) FROM payments))::text")"  # NOT tr -d space: the ISO timestamp carries a significant space; $() strips the newline
 [[ -n "$SEED_ANCHOR" ]] || fail2 "cannot read the seed timestamp anchor"
+
+# One-off SCALED corpus (Phase 36 #3, session 244): default 0 keeps the
+# nightly byte-identical; PERF_CHECK_INFLATE_RESTAURANTS=45 lands 51 rows
+# over the 6-restaurant seed = TWO sitemap-walk pages, so the amortization
+# gate's pages arm (fetches % pages, stores == fetches/pages, control
+# fetches == K*pages) runs LIVE past pages=1 for the first time. rating 1.0
+# sorts BELOW every seeded restaurant (4.4..4.9), so both arms' bootstrap
+# `?sort=rating` ids[0] pick — and its menu — stay on the seeded fixtures.
+# Runs BEFORE the API boot: every window (write ladder, crawl arm, control)
+# then observes the same corpus. Rows are slug-prefixed perf-inflate-* so a
+# repeat on a kept DB stays conflict-free and a human can see the shape.
+if [[ "$INFLATE" != 0 ]]; then
+  log "inflating restaurants by $INFLATE (scaled crawl arm)"
+  pscratch -c "INSERT INTO restaurants (slug, name, rating)
+      SELECT 'perf-inflate-' || g, 'Perf Inflate ' || g, 1.0
+        FROM generate_series(1, $INFLATE) g" >/dev/null \
+    || fail2 "restaurant inflation INSERT failed"
+  R_NOW="$(pscratch -c 'SELECT count(*) FROM restaurants' | tr -d '[:space:]')"
+  R_SEED="$(pscratch -c "SELECT count(*) FROM restaurants WHERE slug NOT LIKE 'perf-inflate-%'" | tr -d '[:space:]')"
+  [[ "$R_NOW" =~ ^[0-9]+$ && "$R_SEED" =~ ^[0-9]+$ ]] \
+    || fail2 "cannot verify the inflated restaurants count"
+  (( R_NOW == R_SEED + INFLATE )) \
+    || fail2 "inflation wrote $((R_NOW - R_SEED)) rows, expected $INFLATE"
+  log "restaurants inflated: $R_SEED seed + $INFLATE synthetic = $R_NOW total (walk pages $(( (R_NOW + 49) / 50 )))"
+fi
 
 log "booting scratch API on :$PORT (limiter buckets relaxed, boot-time only)"
 BOOT_ARGS=(env "PORT=$PORT")
