@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { bearer, loginToken, timed } from '../helpers/fixtures';
 
 const SITE_ORIGIN = 'http://localhost:3000';
 const API_ORIGIN = 'http://localhost:4000/api';
@@ -633,5 +634,231 @@ test('crawl coverage is bidirectional: every app-router page is classified and t
       `shell '${shell}' carries an enforced noindex — reclassify it as private in ` +
         'lib/private-routes.mjs AND this registry (the feed half may not move alone)',
     ).toBeUndefined();
+  }
+});
+
+/**
+ * JSON-LD structured data (Phase 37 #1, session 247). The restaurant SSR
+ * detail page embeds exactly ONE schema.org LocalBusiness/Restaurant node
+ * built from the SAME GET /restaurants/:id payload the page renders
+ * (server-only lib apps/web/lib/json-ld.ts). Every pin here cross-checks
+ * the served script against a LIVE API read, never fixture literals, so it
+ * survives seed edits and proves the wire rather than a re-implementation.
+ * Decisions the pins enforce: JSON-LD mirrors raw DB rows (byte-identical
+ * under EN/ID chrome), dead/outage pages ship no markup, and only
+ * isAvailable dishes are listed.
+ */
+
+/** Mirrors apps/web/lib/json-ld.ts compareMenuDishes: (category, name, id)
+ * ascending, null category first. Duplicated ON PURPOSE - the spec runs
+ * outside the app module graph and must not import product code to test it. */
+function sortedAvailable(items: any[]): any[] {
+  return items
+    .filter((m) => m.isAvailable)
+    .sort((a, b) => {
+      const ca = a.category ?? '';
+      const cb = b.category ?? '';
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+      return a.id < b.id ? -1 : 1;
+    });
+}
+
+test('restaurant SSR HTML embeds one schema.org JSON-LD node mirroring the live payload', async ({
+  page,
+  request,
+}) => {
+  const listResponse = await request.get(`${API_ORIGIN}/restaurants`);
+  expect(listResponse.ok()).toBeTruthy();
+  const list = (await listResponse.json()) as { items: Array<{ id: string }> };
+  expect(list.items.length).toBeGreaterThan(0);
+  const row = list.items[0];
+
+  const detailResponse = await request.get(`${API_ORIGIN}/restaurants/${row.id}`);
+  expect(detailResponse.ok()).toBeTruthy();
+  const detail = (await detailResponse.json()) as any;
+  expect(
+    sortedAvailable(detail.menuItems).length,
+    'seed contract: the picked restaurant ships available dishes',
+  ).toBeGreaterThan(0);
+
+  const gotoResponse = await page.goto(`/restaurants/${row.id}`);
+  expect(gotoResponse?.ok()).toBeTruthy();
+  const scripts = page.locator('script[type="application/ld+json"]');
+  await expect(scripts).toHaveCount(1);
+  const scriptText = await scripts.first().innerHTML();
+  const ld = JSON.parse(scriptText) as any;
+
+  // ---- the LocalBusiness identity, payload-mirrored ----
+  const canonicalUrl = `${SITE_ORIGIN}/restaurants/${row.id}`;
+  expect(ld['@context']).toBe('https://schema.org');
+  expect(ld['@type']).toEqual(['LocalBusiness', 'Restaurant']);
+  expect(ld['@id']).toBe(`${canonicalUrl}#restaurant`);
+  expect(ld.url).toBe(canonicalUrl);
+  expect(ld.name).toBe(detail.name);
+  for (const [field, value] of [
+    ['description', detail.description],
+    ['image', detail.imageUrl],
+    ['servesCuisine', detail.cuisine],
+  ] as Array<[string, string | null]>) {
+    if (value) {
+      expect(ld[field], `${field} must mirror the payload`).toBe(value);
+    } else {
+      expect(ld, `${field} must be ABSENT for a null payload value`).not.toHaveProperty(field);
+    }
+  }
+  if (detail.address || detail.city) {
+    expect(ld.address).toEqual({
+      '@type': 'PostalAddress',
+      ...(detail.address ? { streetAddress: detail.address } : {}),
+      ...(detail.city ? { addressLocality: detail.city } : {}),
+    });
+  } else {
+    expect(ld).not.toHaveProperty('address');
+  }
+  if (detail.latitude != null && detail.longitude != null) {
+    expect(ld.geo).toEqual({
+      '@type': 'GeoCoordinates',
+      latitude: detail.latitude,
+      longitude: detail.longitude,
+    });
+  } else {
+    expect(ld).not.toHaveProperty('geo');
+  }
+  if (detail.ratingCount > 0) {
+    expect(ld.aggregateRating).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: detail.rating,
+      reviewCount: detail.ratingCount,
+    });
+  } else {
+    expect(
+      ld,
+      'no aggregateRating without reviews - the page itself says "no reviews yet"',
+    ).not.toHaveProperty('aggregateRating');
+  }
+
+  // ---- servesMenu: available dishes only, builder-deterministic order ----
+  const expected = sortedAvailable(detail.menuItems);
+  expect(ld.servesMenu['@type']).toBe('Menu');
+  expect(ld.servesMenu['@id']).toBe(`${canonicalUrl}#menu`);
+  const entries = ld.servesMenu.hasMenuItem as any[];
+  expect(entries.map((e) => e.name)).toEqual(expected.map((m) => m.name));
+  entries.forEach((entry, i) => {
+    const src = expected[i];
+    expect(entry['@type']).toBe('MenuItem');
+    if (src.description) expect(entry.description).toBe(src.description);
+    else expect(entry).not.toHaveProperty('description');
+    if (src.imageUrl) expect(entry.image).toBe(src.imageUrl);
+    // Integer cents FORMATTED to a decimal string - never re-derived.
+    expect(entry.offers, `offer price must format cents exactly, dish ${src.name}`).toEqual({
+      '@type': 'Offer',
+      price: (src.priceCents / 100).toFixed(2),
+      priceCurrency: 'USD',
+    });
+  });
+
+  // ---- locale irrelevance (recorded decision) ----
+  await page.context().addCookies([{ name: 'locale', value: 'id', url: SITE_ORIGIN }]);
+  await page.goto(`/restaurants/${row.id}`);
+  await expect(scripts).toHaveCount(1);
+  expect(
+    await scripts.first().innerHTML(),
+    'JSON-LD mirrors raw rows, not the message catalog: it must be byte-identical under ID chrome',
+  ).toBe(scriptText);
+});
+
+test('JSON-LD ships zero markup on dead pages and tracks availability plus hostile dish text live', async ({
+  page,
+  request,
+}) => {
+  // (1) DEAD branch: API-confirmed unknown uuid answers a HARD 404 (zero
+  // loading.tsx boundaries, session 77) with NO ld+json bait. The outage
+  // half of the same rule is structural (both failure paths return before
+  // the script is built) and was proven live by the dedicated SSR curl
+  // smoke recorded in DEVLOG session 247.
+  const deadId = '7f3a1c55-0d0e-4a1b-9c2d-3e4f5a6b7c8d';
+  const apiProbe = await request.get(`${API_ORIGIN}/restaurants/${deadId}`);
+  expect(apiProbe.status(), 'fixture must be an API-confirmed DEAD id (404, not an outage)').toBe(404);
+  const deadResponse = await page.goto(`/restaurants/${deadId}`);
+  expect(deadResponse, 'goto must return a response').toBeTruthy();
+  expect(deadResponse!.status()).toBe(404);
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+
+  // (2) AVAILABLE-only, live: sell one dish out through the owner route and
+  // the served list drops exactly it. Restored in finally so no later
+  // seed-absolute spec ever sees the mutation.
+  const owner = await loginToken(request, 'owner@foodorder.app');
+  const list = (await (await request.get(`${API_ORIGIN}/restaurants`)).json()) as {
+    items: Array<{ id: string; name: string }>;
+  };
+  const row = list.items.find((r) => r.name === 'Seoul Street');
+  expect(row, 'seed contract: Seoul Street ships and belongs to owner@foodorder.app').toBeTruthy();
+  const readDetail = async (): Promise<any> =>
+    (await (await request.get(`${API_ORIGIN}/restaurants/${row!.id}`)).json()) as any;
+  const dish = (await readDetail()).menuItems.find((m: any) => m.isAvailable);
+  expect(dish, 'seed contract: Seoul Street has an available dish to sell out').toBeTruthy();
+
+  const patchAvailability = (isAvailable: boolean) =>
+    request.patch(`${API_ORIGIN}/menu/items/${dish.id}/availability`, {
+      headers: bearer(owner),
+      data: { isAvailable },
+    });
+  let soldOut = false;
+  try {
+    const sellOut = await timed('seo.jsonLd.sellOut', () => patchAvailability(false));
+    expect(sellOut.ok(), await sellOut.text()).toBe(true);
+    soldOut = true;
+
+    const after = await readDetail();
+    expect(after.menuItems.find((m: any) => m.id === dish.id).isAvailable).toBe(false);
+
+    await page.goto(`/restaurants/${row!.id}`);
+    const served = JSON.parse(
+      await page.locator('script[type="application/ld+json"]').first().innerHTML(),
+    ) as any;
+    const names = (served.servesMenu.hasMenuItem as any[]).map((e) => e.name);
+    // Exact set + order against the LIVE post-toggle payload: a builder
+    // without the isAvailable filter would list the sold-out dish here.
+    expect(names).toEqual(sortedAvailable(after.menuItems).map((m) => m.name));
+  } finally {
+    if (soldOut) {
+      const restore = await timed('seo.jsonLd.restore', () => patchAvailability(true));
+      expect(restore.ok(), 'availability restore failed (seed hygiene)').toBe(true);
+    }
+  }
+
+  // (3) HOSTILE owner text reaches the script escaped-but-verbatim: the tag
+  // cannot be broken out of, JSON.parse still reads the exact name back, and
+  // no injected element materialises in the DOM.
+  const hostile = 'Zz <x> </scr' + 'ipt><img alt=ld-probe>';
+  const rename = (name: string) =>
+    request.patch(`${API_ORIGIN}/menu/items/${dish.id}`, {
+      headers: bearer(owner),
+      data: { name },
+    });
+  const originalName = dish.name;
+  let renamed = false;
+  try {
+    const renameResponse = await timed('seo.jsonLd.renameHostile', () => rename(hostile));
+    expect(renameResponse.ok(), await renameResponse.text()).toBe(true);
+    renamed = true;
+
+    await page.goto(`/restaurants/${row!.id}`);
+    const script = page.locator('script[type="application/ld+json"]').first();
+    await expect(script).toHaveCount(1);
+    const raw = await script.innerHTML();
+    expect(
+      raw,
+      'the literal closing-script sequence may never reach the wire inside the JSON text',
+    ).not.toContain('</scr' + 'ipt>');
+    const served = JSON.parse(raw) as any; // a broken escape would THROW here
+    expect((served.servesMenu.hasMenuItem as any[]).map((e) => e.name)).toContain(hostile);
+    await expect(page.locator('img[alt="ld-probe"]')).toHaveCount(0);
+  } finally {
+    if (renamed) {
+      const revert = await timed('seo.jsonLd.revertName', () => rename(originalName));
+      expect(revert.ok(), 'dish name revert failed (seed hygiene)').toBe(true);
+    }
   }
 });

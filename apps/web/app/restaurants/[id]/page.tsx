@@ -8,6 +8,7 @@ import MenuBrowser from '@/components/MenuBrowser';
 import Stars from '@/components/Stars';
 import { getTranslations } from 'next-intl/server';
 import { absoluteSiteUrl } from '@/lib/site';
+import { restaurantJsonLd, serializeJsonLd } from '@/lib/json-ld';
 
 export const dynamic = 'force-dynamic';
 
@@ -112,6 +113,10 @@ export default async function RestaurantPage({
   const closedNow = (restaurant.isOpenNow ?? restaurant.isOpen) === false;
   const today = todayWindow(schedule, restaurant.timeZone);
 
+  // Structured data (Phase 37 #1): built ONLY on the success path — the
+  // dead/outage branches above returned early, so they ship no markup.
+  const jsonLd = serializeJsonLd(restaurantJsonLd(restaurant));
+
   return (
     <div>
       <a href="/" className="text-sm font-medium text-brand-600 hover:underline">
@@ -188,6 +193,15 @@ export default async function RestaurantPage({
           </div>
         </div>
       </section>
+
+      {/* JSON-LD (Phase 37 #1): the LocalBusiness/Restaurant node over the
+          SAME payload rendered below; SSR-only, so zero client-chunk change.
+          serializeJsonLd escapes '<' so owner text can't break the tag. */}
+      <script
+        type="application/ld+json"
+        data-testid="restaurant-json-ld"
+        dangerouslySetInnerHTML={{ __html: jsonLd }}
+      />
 
       <MenuBrowser restaurant={restaurant} />
 
