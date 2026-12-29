@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 const SITE_ORIGIN = 'http://localhost:3000';
 const API_ORIGIN = 'http://localhost:4000/api';
@@ -421,4 +423,215 @@ test('served sitemap pairs every restaurant <loc> with its row stamp and ships n
   expect(lastmods.get('/'), 'home entry must NOT carry <lastmod>').toBeUndefined();
   expect(lastmods.has('/map'), 'map entry present').toBe(true);
   expect(lastmods.get('/map'), 'map entry must NOT carry <lastmod>').toBeUndefined();
+});
+
+/**
+ * BIDIRECTIONAL crawl-surface coverage (Phase 36 #5, session 246).
+ *
+ * The pre-existing legs pin SERVED SHAPES (disallow set equality, origin
+ * cleanliness, no-leak cross-surface invariant, lastmod pairing) — but none
+ * of them ENUMERATES: nothing caught "a new public page silently absent
+ * from the feed" or "a feed entry advertising a page that is not public".
+ * This test closes both directions, driven from two independent sources of
+ * route truth plus the served feed:
+ *
+ *  1. STATIC SCAN of apps/web/app (dynamic-guard style): every `page.tsx`
+ *     segment-walks to a route shape; every robots/sitemap/manifest metadata
+ *     file maps to its URL. Route-modifier dirs (groups, private, intercept
+ *     routes) LOUDLY refuse the naive scan instead of silently dropping.
+ *  2. RUNTIME route list from the e2e webServer's own build output
+ *     (.next/app-path-routes-manifest.json — the exact table `next start`
+ *     serves; NEXT_DIST_DIR honored like next.config.mjs). Parity between
+ *     the two halves is pinned first: a page present in source but not
+ *     built (or vice versa) is a broken gate, not a crawl decision.
+ *     (/_not-found is Next's internal injection — exempt, documented.)
+ *  3. The SERVED /sitemap.xml — compared bidirectionally against the
+ *     classification of the scan:
+ *       forward: every public-feed page appears (statics literally, the
+ *         restaurant detail shape once per LIVE API row, set-equal so a
+ *         stale/extra advertisement fails too);
+ *       reverse: every served <loc> matches a public-feed shape — a loc
+ *         under any served Disallow prefix or naming a shell page is the
+ *         "advertise what must not be" direction (session 229's no-leak
+ *         invariant kept as the served-truth half, re-derived here from
+ *         the CLASSIFICATION instead of a hand-listed shape set).
+ *
+ * CLASSIFICATION REGISTRY (the ratchet — every scanned page must fall in
+ * exactly one bucket; a new unclassified page fails CI until it is placed,
+ * and a stale registry entry whose page is gone fails too):
+ *  - PUBLIC_FEED_PAGES / PUBLIC_FEED_DYNAMIC: genuinely public content —
+ *    the home + map pages and every restaurant detail row. Must be
+ *    advertised in the sitemap.
+ *  - CRAWLABLE_SHELLS: /cart + /offline. DECISION (recorded, unchanged
+ *    behavior): public URLs whose content is visitor-state or the PWA
+ *    fallback — nothing a crawler should index and nothing it may
+ *    discover, so they ride NEITHER the feed NOR the Disallow set. The
+ *    shells stay crawlable on purpose (no robots change shipped here);
+ *    the gate only pins that they are never advertised.
+ *  - private: covered by a prefix in the SERVED robots.txt Disallow set
+ *    (derived from the wire, not a literal, so robots.ts <-> private-routes
+ *    drift cannot hide behind this half either).
+ */
+test('crawl coverage is bidirectional: every app-router page is classified and the served sitemap matches exactly', async ({
+  request,
+}) => {
+  // ---- (1) static scan of the app router directory ----
+  const webDir = resolve(__dirname, '../../apps/web');
+  const appDir = join(webDir, 'app');
+  const scannedPages = new Set<string>();
+  const scannedMeta = new Set<string>();
+  const walk = (dir: string, seg: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        // App Router modifiers change URL shape; the naive segment walk is
+        // only valid without them. Refuse loudly instead of miscounting.
+        expect(
+          /^(?:\(.*\)|@.*|\..*)$/.test(entry.name),
+          `route-modifier directory '${entry.name}' breaks this scan — extend it consciously`,
+        ).toBe(false);
+        walk(join(dir, entry.name), `${seg}/${entry.name}`);
+        continue;
+      }
+      if (/^page\.[jt]sx$/.test(entry.name)) {
+        scannedPages.add(seg === '' ? '/' : seg);
+      } else if (/^robots\.[jt]s$/.test(entry.name)) {
+        scannedMeta.add('/robots.txt');
+      } else if (/^sitemap\.[jt]s$/.test(entry.name)) {
+        scannedMeta.add('/sitemap.xml');
+      } else if (/^manifest\.[jt]s$/.test(entry.name)) {
+        scannedMeta.add('/manifest.webmanifest');
+      }
+    }
+  };
+  walk(appDir, '');
+  expect(scannedPages.size, 'vacuity veto: the app scan found pages').toBeGreaterThan(0);
+
+  // ---- (2) the runtime route table the webServer actually serves ----
+  const distDir = join(webDir, process.env.NEXT_DIST_DIR || '.next');
+  const manifestPath = join(distDir, 'app-path-routes-manifest.json');
+  expect(
+    existsSync(manifestPath),
+    `dead gate: ${manifestPath} missing — the e2e webServer build output is not visible`,
+  ).toBe(true);
+  const routeManifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, string>;
+  const builtPages = new Set<string>();
+  const builtMeta = new Set<string>();
+  for (const [entry, route] of Object.entries(routeManifest)) {
+    // Next injects a /_not-found page with no app-source counterpart.
+    if (entry.endsWith('/page') && route !== '/_not-found') builtPages.add(route);
+    if (entry.endsWith('/route')) builtMeta.add(route);
+  }
+  expect([...builtPages].sort(), 'runtime page routes == app-router static scan').toEqual(
+    [...scannedPages].sort(),
+  );
+  expect([...builtMeta].sort(), 'runtime metadata routes == app-metadata static scan').toEqual(
+    [...scannedMeta].sort(),
+  );
+
+  // ---- (3) classification registry (the ratchet) ----
+  const PUBLIC_FEED_PAGES = new Set(['/', '/map']);
+  const PUBLIC_FEED_DYNAMIC = new Set(['/restaurants/[id]']);
+  const CRAWLABLE_SHELLS = new Set(['/cart', '/offline']);
+  for (const stale of [...PUBLIC_FEED_PAGES, ...PUBLIC_FEED_DYNAMIC, ...CRAWLABLE_SHELLS]) {
+    expect(scannedPages.has(stale), `registry entry '${stale}' has no page.tsx anymore`).toBe(true);
+  }
+
+  const robotsResponse = await request.get('/robots.txt');
+  expect(robotsResponse.ok()).toBeTruthy();
+  const disallows = (await robotsResponse.text())
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^disallow:/i.test(line))
+    .map((line) => line.slice('disallow:'.length).trim());
+  expect(disallows.length, 'vacuity veto: served robots ships Disallow lines').toBeGreaterThan(0);
+
+  // Path-boundary prefix coverage (same matcher doctrine as session 229).
+  const coveredBy = (path: string): string | undefined =>
+    disallows.find(
+      (prefix) =>
+        path === prefix || path.startsWith(`${prefix.replace(/\/$/, '')}/`),
+    );
+
+  const classify = (route: string): string => {
+    if (PUBLIC_FEED_PAGES.has(route)) return 'public-feed static';
+    if (PUBLIC_FEED_DYNAMIC.has(route)) return 'public-feed dynamic';
+    if (CRAWLABLE_SHELLS.has(route)) return 'crawlable shell';
+    if (coveredBy(route)) return 'private';
+    return 'UNCLASSIFIED';
+  };
+  for (const route of scannedPages) {
+    expect(
+      classify(route),
+      `page '${route}' is UNCLASSIFIED: add it to PUBLIC_FEED_PAGES / PUBLIC_FEED_DYNAMIC / ` +
+        'CRAWLABLE_SHELLS in this spec, or to lib/private-routes.mjs (Disallow + noindex)',
+    ).not.toBe('UNCLASSIFIED');
+    // No bucket may double-claim a route (shell registered but also
+    // disallowed = one of the two lists moved without the other).
+    const claims = [
+      PUBLIC_FEED_PAGES.has(route),
+      PUBLIC_FEED_DYNAMIC.has(route),
+      CRAWLABLE_SHELLS.has(route),
+      Boolean(coveredBy(route) && !PUBLIC_FEED_PAGES.has(route) && !PUBLIC_FEED_DYNAMIC.has(route) && !CRAWLABLE_SHELLS.has(route)),
+    ].filter(Boolean).length;
+    expect(claims, `page '${route}' is claimed by ${claims} buckets — one list is stale`).toBe(1);
+  }
+
+  // ---- (4) forward direction: every public-feed page is advertised ----
+  const sitemapResponse = await request.get('/sitemap.xml');
+  expect(sitemapResponse.ok()).toBeTruthy();
+  const servedSitemap = await sitemapResponse.text();
+  const locPaths = [...servedSitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+    (match) => new URL(match[1]).pathname,
+  );
+  expect(locPaths.length, 'vacuity veto: the served feed is real').toBeGreaterThan(0);
+
+  for (const page of PUBLIC_FEED_PAGES) {
+    expect(locPaths, `public page '${page}' missing from the served sitemap`).toContain(page);
+  }
+
+  const listResponse = await request.get(`${API_ORIGIN}/restaurants?limit=100`);
+  expect(listResponse.ok()).toBeTruthy();
+  const list = (await listResponse.json()) as { items: Array<{ id: string }>; total: number };
+  expect(
+    list.items.length,
+    `probe limit exhausted (total ${list.total}) — raise the leg consciously, the feed's own ` +
+      'walk is capped at MAX_PAGES x PAGE_LIMIT (SITEMAP_LIST_TRUNCATED sentinel)',
+  ).toBe(list.total);
+  const rowPaths = new Set(list.items.map((item) => `/restaurants/${item.id}`));
+  const advertisedRestaurants = locPaths.filter((path) => path.startsWith('/restaurants/'));
+  expect(
+    [...new Set(advertisedRestaurants)].sort(),
+    'sitemap restaurant <loc> set must EQUAL the live row set (no stale or extra ads)',
+  ).toEqual([...rowPaths].sort());
+
+  // ---- (5) reverse direction: every served loc matches a public-feed shape ----
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  for (const path of locPaths) {
+    const detail = path.match(/^\/restaurants\/([^/]+)$/);
+    const isPublicAd =
+      PUBLIC_FEED_PAGES.has(path) || Boolean(detail && UUID_RE.test(detail[1]));
+    expect(
+      isPublicAd,
+      `sitemap advertises '${path}' — matches no classified-public page shape ` +
+        '(private/noindex leak, stale row, or a new page not yet classified)',
+    ).toBe(true);
+  }
+  // Named shells + every scanned private page may never appear (the loops
+  // above already veto this structurally; these messages document intent).
+  for (const shell of CRAWLABLE_SHELLS) {
+    expect(locPaths, `crawlable shell '${shell}' must stay un-advertised`).not.toContain(shell);
+  }
+
+  // ---- (6) served half of the shell decision: reachable, never noindexed
+  // by the robots header (they are public URLs; adding a prefix later must
+  // move this registry, not silently hide them from crawlers). ----
+  for (const shell of CRAWLABLE_SHELLS) {
+    const shellResponse = await request.get(shell);
+    expect(shellResponse.status(), `shell '${shell}' must serve 200`).toBe(200);
+    expect(
+      shellResponse.headers()['x-robots-tag'],
+      `shell '${shell}' carries an enforced noindex — reclassify it as private in ` +
+        'lib/private-routes.mjs AND this registry (the feed half may not move alone)',
+    ).toBeUndefined();
+  }
 });
