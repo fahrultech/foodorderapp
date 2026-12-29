@@ -2859,7 +2859,7 @@
 
 ## Phase 37 — Structured data, nightly trend & late-surface parity (opened 2026-12-29, Phase 36 exhausted by session 246; from the Product / Ops / Test / UX / Perf evergreen loops)
 
-- [ ] Product: JSON-LD structured data on restaurant pages — no
+- [x] Product: JSON-LD structured data on restaurant pages — no
   schema.org markup exists anywhere; `generateMetadata` ships
   OG/Twitter only. Embed server-side `LocalBusiness` + a
   `servesMenu` list of AVAILABLE dishes (prices from the same payload —
@@ -2869,6 +2869,14 @@
   against the live API payload); SSR-only so the bundle table cannot
   move — prove with IN-PATH A/B anyway. EN/ID irrelevant for JSON-LD —
   record that decision.
+  (2026-12-29, session 247; server-only `lib/json-ld.ts` (standalone
+  exports, client-chunk discipline) + ONE script tag on the detail
+  success path; two new seo.spec legs — payload-mirrored shape + locale
+  byte-identity, then dead-404 zero-markup + live sell-out set-drop +
+  hostile-rename escape proof (suite 261->263, green x2, timing gate OK);
+  both product guards proven live by RED sabotage arms; outage no-markup
+  proven on the wire via live API-kill curl; bundle IN-PATH A/B
+  byte-identical on all 20 rows; ARCHITECTURE rule shipped.)
 - [ ] Ops: nightly-trend view over session 245's
   `perf-check-history.jsonl` — the 20-record file exists but nothing
   reads it back: emit a verdict-streak + per-profile p95

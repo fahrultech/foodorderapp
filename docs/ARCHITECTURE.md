@@ -282,6 +282,20 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   scan and the build's route manifest — a new page.tsx fails CI until
   consciously placed in a bucket. `NEXT_PUBLIC_SITE_URL` is the one
   deployment origin used for every absolute URL (localhost is the dev fallback).
+- **The restaurant detail SSR HTML embeds exactly one schema.org
+  `LocalBusiness`/`Restaurant` JSON-LD node** (session 247). `lib/json-ld.ts`
+  is a server-only standalone module (client-chunk discipline, session 239),
+  so nothing there ships to the browser bundle. Every field mirrors the same
+  `GET /restaurants/:id` payload the page renders — prices are integer cents
+  FORMATTED into string Offers, never new arithmetic; `servesMenu` lists only
+  AVAILABLE dishes in a builder-deterministic (category, name, id) order; the
+  aggregateRating is claimed only when reviews back it; stock quantity and
+  opening hours are deliberately NOT claimed. The dead and outage branches
+  ship NO markup because they return before it is built. Fields derive from
+  raw DB rows rather than the message catalog, so the script bytes are
+  locale-invariant, and serialization escapes `<` as its JSON unicode form
+  so owner-controlled text can never break out of the script tag (pinned
+  live in `e2e/tests/seo.spec.ts`).
 - **Storefront localization uses `next-intl` without locale-prefixed routes** —
   English (`en`) is the safe default and Indonesian (`id`) is selected from the
   shared header. A server action validates the requested locale and stores it in

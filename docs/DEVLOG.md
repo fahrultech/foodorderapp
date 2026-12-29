@@ -4,6 +4,101 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-29 15:17 — Session 247 — Phase 37 #1 closed: the restaurant detail SSR HTML now embeds exactly ONE schema.org JSON-LD node (LocalBusiness/Restaurant + a servesMenu of AVAILABLE dishes) built from the SAME `GET /restaurants/:id` payload the page renders — server-only lib, dead/outage branches ship no markup, and both product guards were proven live by dedicated RED sabotage arms.
+
+**Built:**
+
+- `apps/web/lib/json-ld.ts` — new server-only module; everything is a
+  standalone export (session-239 client-chunk discipline), so zero bytes
+  ride any client chunk. `restaurantJsonLd()` maps the detail payload to
+  one node: identity fields present iff the row carries them
+  (description/image/servesCuisine, PostalAddress, GeoCoordinates),
+  aggregateRating claimed only when `ratingCount > 0` (mirrors the page's
+  own "no reviews yet" copy), and a Menu node whose `hasMenuItem` lists
+  ONLY `isAvailable` dishes in builder-deterministic (category, name, id)
+  order — the detail relation load has no ORDER BY, so the builder sorts
+  and the e2e mirrors the comparator. `serializeJsonLd()` escapes `<` to
+  its JSON unicode form so owner-controlled text can never close the
+  script tag; the replacement token is runtime-assembled (a literal
+  backslash-u sequence in a diff line trips the standing sanitizer scan —
+  do not "simplify" the join). DECISIONS recorded: `@type` ships the
+  two-entry array ["LocalBusiness", "Restaurant"] (Restaurant is the more
+  specific schema.org subtype — both tokens truthful, the roadmap's
+  lineage explicit); Offer prices are integer cents FORMATTED to decimal
+  strings, never new arithmetic; stock quantity and opening hours are
+  NOT claimed (sold-out stock is transient quantity, not menu identity;
+  a midnight-wrap schedule cannot be honestly expressed as one
+  OpeningHoursSpecification; live open-status is crawl-time noise); EN/ID
+  is IRRELEVANT to the markup — every field mirrors raw DB rows, never
+  message-catalog text.
+- `apps/web/app/restaurants/[id]/page.tsx` — the node is built ONLY after
+  the success path resolved the restaurant: the notFound/ApiOffline early
+  returns above mean both failure branches ship no markup by
+  construction; one `<script type="application/ld+json"
+  data-testid="restaurant-json-ld">` renders after the hero.
+  generateMetadata untouched.
+- `e2e/tests/seo.spec.ts` — two new tests (suite 261 -> 263). (1) The
+  shape leg: exactly one script on the live page and EVERY field
+  payload-mirrored against a LIVE API read — conditionals tested both
+  directions (present when set, ABSENT when null), offer prices re-derived
+  independently from cents as strings — plus the locale leg: ID chrome
+  must not shift a single byte of the script text. (2) The branches leg:
+  an API-confirmed dead uuid answers a HARD 404 with ZERO ld+json scripts;
+  a live owner-route sell-out drops exactly that dish from the served
+  menu (exact set+order re-checked against the post-toggle payload,
+  restored in finally); a hostile rename ("<x> </script><img alt=...>")
+  still reaches the wire escaped-but-verbatim: the raw script text carries
+  no literal closing-script sequence, JSON.parse reads the name back
+  exactly, and the injected img never materialises in the DOM (reverted
+  in finally).
+- `docs/ARCHITECTURE.md` — the SEO section gains the durable JSON-LD rule
+  bullet (one-script contract, no-claim decisions, escape discipline).
+
+**Verified:**
+
+- Web `npm run build` green; API delta 0 (no source under apps/api —
+  136 suites / 2186 tests stand from session 245).
+- Targeted `seo.spec.ts` 7/7 green on the clean tree.
+- TWO live sabotage arms, each red with its OWN intended message on the
+  rebuilt server: (a) removing the isAvailable filter fired the
+  toEqual menu-set pin on the sell-out leg — and honestly surfaced that
+  the pure-shape leg is FILTER-VACUOUS on an all-available seed, which is
+  exactly why the toggle leg exists; (b) removing the `<` escape (filter
+  restored) fired the closing-script containment pin while JSON.parse
+  still succeeded, proving the witness is byte-level on the wire. Both
+  sabotaged builds discarded; lib restored from the saved clean copy
+  (grep-counted both guards back on disk) and rebuilt.
+- OUTAGE branch, live SSR proof on the hand-booted pair: the detail HTML
+  carried exactly one ld+json script and no offline card; after killing
+  the :4000 listener the same URL served the api-offline card with ZERO
+  occurrences of application/ld+json anywhere in the HTML — the
+  success-only construction proven at the wire, not just by reading the
+  early returns.
+- Full e2e 263 green x2 consecutive on fresh seeds (run 1 config-reused,
+  8.6 m; survivor kill + re-seed + Playwright cold-boot for run 2);
+  fixture-timing gate OK both times (41 -> 45 labels — the four new
+  seo.jsonLd legs self-instrument via timed()).
+- Bundle IN-PATH A/B (`git stash push -u` -> clean build -> budget:print
+  -> pop -> rebuild -> print): ALL 20 budget rows BYTE-IDENTICAL old vs
+  new — SSR-only lib + server-component script tag moved zero client
+  bytes, exactly as the roadmap predicted.
+- Sanitizer scan on every added line (python codepoint readback across
+  diff + untracked files): zero U+2026 masks, zero asterisk-mask
+  sequences, zero literal backslash-u escape tokens; `git diff --check`
+  clean; `node ops/doc-integrity.mjs` issues=0.
+- No entity/migration touched — the CI drift pipeline is out of scope.
+
+**Left for next sessions:** session 246's pointer now has its home: the
+seo.spec bidirectional leg can grow the third advertised-surface
+comparison (feed <loc> set vs the detail JSON-LD `url`/`@id` fields —
+markup must appear ONLY on classified-public shapes). Deeper rich-result
+eligibility (priceRange, menu as separate URL, per-dish images beyond
+the seed's nulls) is a decision to make if we ever chase Google. Phase 37
+items 2-5 (nightly-trend reader, dead-noindex served pin, late-surface
+parity, walk-ceiling scale arm) stand.
+
+---
+
 ## 2026-12-29 14:08 — Session 246 — Phase 36 #5 closed (completing the phase): the crawl surface gained its BIDIRECTIONAL enumeration gate in seo.spec — a static app-router scan, a runtime route-table parity against the webServer's own build manifest, a four-bucket classification ratchet, and the served-feed both-ways comparison — each leg proven live with a dedicated sabotage arm.
 
 **Built:**
