@@ -13,7 +13,7 @@ import {
   type OrderAgainPlan,
   type OrderAgainSkipReason,
 } from '@/lib/order-again';
-import { fallbackMessage } from '@/lib/locale-strings';
+import { PortalLoadFailed, PortalOffline } from '@/components/PortalOffline';
 
 interface Props {
   /** A COMPLETED or CANCELLED order (session 127 widened the gate — the
@@ -101,7 +101,12 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
 
   const [status, setStatus] = useState<Status>('idle');
   const [held, setHeld] = useState<Held | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Session 250 (Phase 37 #4): the failure arms ride the SHARED portal
+  // furniture — down reads render the compact PortalOffline card (api-offline
+  // testid parity with every other surface), other failures the compact
+  // PortalLoadFailed with the API's own message. The `down` flag carries the
+  // session-91 split; the card's retry button re-runs the ladder.
+  const [error, setError] = useState<{ message: string; down: boolean } | null>(null);
 
   const restaurantInfo = order.restaurant;
 
@@ -183,7 +188,10 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
       }
       applyAndSettle(plan, restaurant, 'merge', cartSnapshot.subtotalCents, drifted);
     } catch (err) {
-      setError(isApiDown(err) ? fallbackMessage('apiDown') : err instanceof ApiError ? err.message : t('errLoad'));
+      setError({
+        down: isApiDown(err),
+        message: err instanceof ApiError ? err.message : t('errLoad'),
+      });
       setStatus('idle');
     }
   }
@@ -340,9 +348,13 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
     <div className="block w-full">
       {button}
       {error && (
-        <p role="alert" className="mt-1 max-w-xs text-xs font-semibold text-rose-700" data-testid={`order-again-error-${order.code}`}>
-          {error}
-        </p>
+        <div className="mt-2 max-w-xs" data-testid={`order-again-error-${order.code}`}>
+          {error.down ? (
+            <PortalOffline compact onRetry={() => void onClick()} />
+          ) : (
+            <PortalLoadFailed compact message={error.message} onRetry={() => void onClick()} />
+          )}
+        </div>
       )}
     </div>
   );

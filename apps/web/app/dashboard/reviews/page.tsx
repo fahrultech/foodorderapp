@@ -48,6 +48,11 @@ export default function ReviewsPage() {
   const [rating, setRating] = useState<number | null>(null);
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedFailure, setFeedFailure] = useState<{ message: string; down: boolean } | null>(null);
+  // Session 250 (Phase 37 #4): a LOAD-MORE failure is NOT a feed failure —
+  // the pages already on screen are last-good data (session-91 doctrine,
+  // kitchen/driver syncIssue idiom). It used to flip `feedFailure`, which
+  // HID the successfully loaded list behind a page-level card.
+  const [listIssue, setListIssue] = useState<string | null>(null);
 
   const [busy, setBusy] = useState<Record<string, ReplyBusy>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -84,6 +89,7 @@ export default function ReviewsPage() {
     if (!selectedId) return;
     setFeedLoading(true);
     setFeedFailure(null);
+    setListIssue(null);
     try {
       const feed = await api.listRestaurantReviews(selectedId, { limit: FEED_LIMIT });
       setRows(feed.items);
@@ -128,11 +134,13 @@ export default function ReviewsPage() {
       });
       setTotal(feed.total);
       setPage(feed.page);
+      setListIssue(null);
     } catch (err) {
-      setFeedFailure({
-        message: t('errCouldNotLoadReviews', { message: errorMessage(err) }),
-        down: isApiDown(err),
-      });
+      // Session 250: append failure keeps the loaded rows on screen with an
+      // amber strip (the Load more button IS the retry — rows.length still
+      // rides below total). Only an INITIAL-load failure may replace the
+      // list with the page-level PortalOffline/PortalLoadFailed card.
+      setListIssue(t('errCouldNotLoadReviews', { message: errorMessage(err) }));
     }
     setFeedLoading(false);
   };
@@ -218,7 +226,26 @@ export default function ReviewsPage() {
     );
   }
 
-  if (restaurants && restaurants.length === 0 && !feedFailure) {
+  // Session 250 (Phase 37 #4): the window between auth-resolve and the FIRST
+  // /restaurants/mine answer used to paint a bare header — the session-91
+  // audit bans content-free blanks where the load is merely in flight.
+  // The list error arm sets restaurants=[] BEFORE any skeleton is reachable,
+  // so this gate means exactly one thing: still loading.
+  if (restaurants === null) {
+    return (
+      <div className="mx-auto max-w-4xl">
+        <h1 className="text-2xl font-extrabold">{t('rvTitle')}</h1>
+        <PortalTabs />
+        <div data-testid="reviews-loading" className="mt-6 space-y-4" aria-busy="true">
+          {[0, 1, 2].map((item) => (
+            <div key={item} className="h-32 animate-pulse rounded-2xl bg-stone-100" aria-hidden />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (restaurants.length === 0 && !feedFailure) {
     // Reached for an owner with no restaurant AND for ADMIN: the reply
     // ladder lets an admin answer any review, but `GET /restaurants/mine`
     // is ownership-scoped and answers `[]`, so there is nothing to select.
@@ -290,7 +317,7 @@ export default function ReviewsPage() {
         ))}
 
       {feedLoading && !rows && (
-        <div className="mt-6 space-y-4" aria-busy="true">
+        <div data-testid="reviews-feed-loading" className="mt-6 space-y-4" aria-busy="true">
           {[0, 1, 2].map((item) => (
             <div key={item} className="h-32 animate-pulse rounded-2xl bg-stone-100" aria-hidden />
           ))}
@@ -307,6 +334,15 @@ export default function ReviewsPage() {
                   count: total,
                 })}
           </p>
+          {listIssue && (
+            <p
+              role="status"
+              data-testid="rv-more-failed"
+              className="mt-2 text-xs font-semibold text-amber-700"
+            >
+              {listIssue}
+            </p>
+          )}
           {rows.length > 0 && (
             <ul className="mt-4 space-y-4">
               {rows.map((row) => (

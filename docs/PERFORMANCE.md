@@ -827,11 +827,11 @@ measures them (the session-177 doctrine).
 |---|---|
 | `/dashboard` | 145654 |
 | `/dashboard/analytics` | 143493 |
-| `/dashboard/kitchen` | 144462 |
+| `/dashboard/kitchen` | 144576 |
 | `/dashboard/menu` | 143973 |
-| `/dashboard/reviews` | 141861 |
-| `/driver` | 143230 |
-| `/driver/[orderId]` | 143302 |
+| `/dashboard/reviews` | 142046 |
+| `/driver` | 143356 |
+| `/driver/[orderId]` | 142912 |
 | `/admin` | 142869 |
 | `/account` | 140512 |
 | `/addresses` | 140556 |
@@ -843,8 +843,23 @@ measures them (the session-177 doctrine).
 | `/cart` | 140109 |
 | `/checkout` | 143204 |
 | `/map` | 137938 |
-| `/orders/[id]` | 151608 |
-| `/orders/my` | 146662 |
+| `/orders/[id]` | 151216 |
+| `/orders/my` | 146905 |
+
+Session-250 adoption (late-surface states parity, Phase 37 #4): IN-PATH
+stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured
+SIX moved rows — `/dashboard/kitchen` +114, `/dashboard/reviews` +185,
+`/driver` +126 (the grown `compact`-prop module folded into the chains that
+inlined it), `/driver/[orderId]` −390 and `/orders/[id]` −392 (shared
+regroup — the routes' chunk sets moved bytes across the union boundary once
+OrderAgainButton joined the consumers; per-chunk attribution was not
+preserved across the arms, only the exact per-ROUTE sums),
+`/orders/my` +243 (OrderAgainButton now imports the furniture) — the other
+FOURTEEN rows byte-identical. Zero new message keys, zero new Tailwind
+utilities (every compact class exists app-wide), so the session-132/184
+uniform classes did not fire. Rows adopted prior-CI + exact measured
+delta; a CI re-measure of a few bytes is one documented re-adopt cycle
+(session-190/179 protocol).
 
 Session-231 adoption (driver-detail route-map card, Phase 33 #2):
 IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)
