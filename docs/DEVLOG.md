@@ -4,6 +4,104 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-29 22:05 — Session 250 — Phase 37 #4 closed: the LATE portal surfaces now hold the session-91 states contract where they didn't already — reviews got a first-paint skeleton and a real fix (a failed Load more keeps the last-good rows behind an amber strip instead of hiding them behind a page-level card), the OrderAgain island moved its dead/4xx arms onto the shared PortalOffline/PortalLoadFailed furniture via a new `compact` prop, and a new 7-test spec pins all three surfaces — every behavior leg RED-first on the stashed tree.
+
+**Built:**
+
+- `apps/web/components/PortalOffline.tsx` — `compact` optional prop on BOTH
+  cards: same `api-offline` / `portal-load-failed` testids, `role=alert`,
+  retry button and PortalStates EN/ID copy at card-in-card sizing (islands
+  mounted INSIDE another card can no longer pass the honesty test with a
+  text-only error line). Non-compact class strings kept BYTE-IDENTICAL for
+  the five existing consumers; every compact utility already exists
+  app-wide (session-184 new-combo class avoided by construction).
+- `apps/web/components/OrderAgainButton.tsx` — the failure state is now
+  `{ message, down }` (was a string); both rungs dead renders the compact
+  `PortalOffline` (network abort is a raw TypeError, isApiDown-classified —
+  the session-105 doctrine), a 4xx renders the compact `PortalLoadFailed`
+  with the API's own message. The per-code `order-again-error-<code>`
+  testid SURVIVES as the wrapper anchor (zz-mixed-busy-focus legs passed
+  the new DOM unchanged). Retry re-runs the ladder; `fallbackMessage` import
+  dropped (PaymentPanel keeps its own).
+- `apps/web/app/dashboard/reviews/page.tsx` — THREE fixes: (1) the
+  auth-resolve→first-`/restaurants/mine`-answer window painted a bare
+  header, now a `reviews-loading` skeleton (the list-error arm sets
+  `restaurants=[]`, so the null gate means exactly "still loading"); (2)
+  the feed skeleton got the stable `reviews-feed-loading` testid; (3) THE
+  BUG: a failed LOAD MORE flipped `feedFailure`, which sits in the section
+  gate `rows && !feedFailure` and so HID the successfully loaded pages
+  behind a page-level card. Append failures now ride a new `listIssue`
+  amber strip (`rv-more-failed`, existing `errCouldNotLoadReviews` copy,
+  role=status) while rows stay on screen and the Load-more button IS the
+  retry; only INITIAL-load failures may replace the list.
+- `e2e/tests/late-surface-states.spec.ts` — NEW, 7 tests, read-only via
+  `page.route` (no mutations; FO-SEED3 stays intact for the zz-* tail):
+  driver detail dead-read → offline card NEVER the not-found card + Try
+  again recovers the real FO-SEED3 row + 418 → plain retry card (the CODE
+  already shipped this split in session 226 — nothing had pinned it);
+  reviews first-paint skeleton (delay-then-continue, real payload lands),
+  dead feed → offline card EN + ID byte strings never the "No reviews
+  yet" claim + retry recovery, synthetic 50/60 page whose page-2 418
+  proves the strip keeps 50 rows visible (portal-states envelope idiom);
+  OrderAgain dead → compact api-offline inside the history card, 418 →
+  compact portal-load-failed + released-interception retry runs the REAL
+  ladder (clean FO-SEED8 plan auto-routes; cart lives in the ephemeral
+  context only).
+- `e2e/tests/zz-misc-busy-focus.spec.ts` — the session-191 reviews leg
+  pinned the RETIRED behavior (`btn toHaveCount 0` — the failure used to
+  retire the section); re-pinned to the new contract: strip names the
+  held message, rows stay 2, button stays visible+enabled, the busy
+  window/focus/guard assertions untouched.
+- Docs: ARCHITECTURE portal-states bullet extended (append failure = strip
+  over last-good rows; inside-a-card islands ride the `compact` cards);
+  PERFORMANCE.md session-250 adoption note + six rows re-adopted;
+  ROADMAP ticked.
+
+**Verified:**
+
+- RED-FIRST arm (session-246 discipline): the three web files stashed,
+  HEAD rebuilt, served — the four NEW-behavior legs (skeleton, load-more
+  strip, compact offline, compact 4xx) each failed on their exact new
+  pins; driver + reviews-initial legs pass on the old tree by design (the
+  split predates this session). Popped + rebuilt; `git status` back to the
+  intended five-file delta.
+- Targeted 7/7 green (11.8s warm) after one harness fix (the driver legs
+  first used `goto: '/driver'` — signed-OUT that route renders the gate
+  card with no `#email` field; the login surface is `/login`, like
+  portal-states).
+- Full suite fresh seed: run 1 = 270/271 — the single failure was the
+  stale session-191 pin above (contract change, not a regression),
+  updated in place; run 2 = 271 passed in 8.8m; reseed; run 3 = 271
+  passed in 8.7m — green x2 consecutive fresh-seed. Fixture-timing gate
+  OK on both canonical results.json (47 labels, 20 prior runs merged).
+- Bundle: IN-PATH stash/pop A/B, CI-clean (`.env.local` aside, cold builds
+  both arms) — SIX rows moved (`/dashboard/kitchen` +114,
+  `/dashboard/reviews` +185, `/driver` +126; `/driver/[orderId]` -390 and
+  `/orders/[id]` -392 shared-regroup; `/orders/my` +243), FOURTEEN
+  byte-identical. Table adopted prior-CI + exact delta; the local gate on
+  the final tree reads margin +43..+55 B on all 20 rows (the known
+  local-below-CI band, session-118). Zero new message keys, zero new CSS
+  utilities — the uniform-shift classes did not fire.
+- `node ops/doc-integrity.mjs` after the DEVLOG/ROADMAP/PERFORMANCE edits:
+  issues=0 (gated bullets 262, phases 0..37, DEVLOG entries 254, sessions
+  1..250). Sanitizer scan over all 523 added lines + the untracked spec:
+  zero U+2026 / asterisk-mask / backslash-u hits;
+  `git diff --check` clean.
+- API delta 0 — no API source touched, no jest/build run due (same
+  precedent as sessions 246/248/249); swagger/query-surface untouched.
+
+**Left for next sessions:**
+
+- Phase 37 #5 (Perf walk-ceiling scale arm) stays open — it is now the
+  top unchecked item.
+- The OrderAgain ID leg in zz-mixed-busy-focus asserts the message text
+  only; a future pass can byte-pin the compact card's ID title (the copy
+  itself is already PortalStates EN/ID since session 91).
+- CI will re-measure the 20 budget rows; a few-bytes wobble on the thin
+  adopted rows is one documented re-adopt cycle (session-179/190 protocol).
+
+---
+
 ## 2026-12-29 18:53 — Session 249 — Phase 37 #3 closed: the transient-outage split is now pinned FROM THE SERVED SIDE — a new seo.spec leg proves a dead uuid answers a HARD 404 carrying a noindex meta-robots tag and ZERO `application/ld+json` anywhere (raw HTML AND hydrated DOM), while a REAL mid-suite API kill keeps the same page at 200 with ZERO robots markup anywhere - the outage leg's non-vacuity proven by a RED sabotage arm.
 
 **Built:**

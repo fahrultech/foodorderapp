@@ -2913,12 +2913,29 @@
   message; the leg's re-spawn joined boot-env-contract as the THIRD
   site, all three proven equal; suite 263->264 green x2 fresh-seed +
   timing gate OK; ARCHITECTURE head-ownership bullet shipped.)
-- [ ] UX: late-surface empty/loading/error parity — session 91's
+- [x] UX: late-surface empty/loading/error parity — session 91's
   honesty audit predates the surfaces that shipped after it:
   `/driver/[orderId]` (session 225), `/dashboard/reviews` (session
   102) and the OrderAgain result panel (session 107) each need the
   PortalLoadFailed/PortalOffline + never-claim-empty-over-failure
   contract, EN/ID, with targeted e2e pins mirroring portal-states.
+  (2026-12-29, session 250; audit verdict: the driver detail page
+  already SHIPPED the split (session 226) but nothing pinned it; the
+  reviews page had TWO real lies — the auth→list window painted a
+  bare header (skeleton `reviews-loading` now, plus a
+  `reviews-feed-loading` testid on the feed arm) and a failed LOAD
+  MORE flipped `feedFailure` and HID the successfully loaded rows
+  behind a page-level card (now an amber `rv-more-failed` strip
+  keeps last-good pages on screen, the button IS the retry);
+  OrderAgain's dead-ladder arm moved onto the shared furniture via a
+  `compact` prop on PortalOffline/PortalLoadFailed (same
+  api-offline/portal-load-failed testids, roles and PortalStates
+  EN/ID copy at card-in-card sizing; zero new message keys). New
+  `late-surface-states` spec 7 tests (all four behavior legs
+  RED-first on the stashed tree); bundle: IN-PATH A/B 6 rows moved
+  (+114/+185/+126 page-local, −390/−392 shared-regroup on the two
+  detail/receipt rows that inlined the module, +243 /orders/my),
+  adopted prior-CI + exact delta.)
 - [ ] Perf: the walk-ceiling scale arm — session 244 proved pages=2;
   inflate a scratch corpus ABOVE `MAX_PAGES x PAGE_LIMIT` (50 x 40 =
   2000) in one-off arms (a second `PERF_CHECK_INFLATE_RESTAURANTS`

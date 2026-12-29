@@ -231,10 +231,17 @@ test('reviews Load-more: a held next page keeps focus; the guard refuses a secon
   await expect(btn).toBeFocused();
 
   hold.release(400, { error: { code: 'VALIDATION_FAILED', message: 'more-held-400' } });
-  // Honest failure state: the card names the held message and the section
-  // retires (session 91: a failed load never keeps claiming quiet rows).
-  await expect(page.getByText('more-held-400')).toBeVisible();
-  await expect(btn).toHaveCount(0);
+  // Session 250 contract (Phase 37 #4): an APPEND failure is a STRIP over
+  // last-good rows — the held message names the failure, the two intercepted
+  // rows keep their place, and the Load-more button STAYS as the retry
+  // affordance. It used to flip the page-level failure card and HIDE the
+  // successfully loaded rows (retired lie; the initial-load card contract is
+  // unchanged and pinned in late-surface-states.spec.ts).
+  await expect(page.getByTestId('rv-more-failed')).toContainText('more-held-400');
+  await expect(page.getByTestId('owner-review-row')).toHaveCount(2);
+  await expect(page.getByTestId('portal-load-failed')).toHaveCount(0);
+  await expect(btn).toBeVisible();
+  await expect(btn).not.toHaveAttribute('aria-disabled');
   await page.waitForTimeout(300);
   expect(page2s.n, 'the feedLoading guard must refuse the second Enter').toBe(1);
 });

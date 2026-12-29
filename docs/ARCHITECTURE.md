@@ -382,7 +382,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   while loading, and their empty cards ONLY after a successful load. The
   kitchen additionally shows one all-clear banner when every loaded lane
   totals zero; a Refresh that fails with data on screen keeps the last
-  good board with the amber strip instead of blanking.
+  good board with the amber strip instead of blanking. Session 250
+  extended the rule to the LATE surfaces and pinned it in
+  `e2e/tests/late-surface-states.spec.ts`: `/driver/[orderId]`,
+  `/dashboard/reviews` and the OrderAgain island. Two durable shapes
+  came out of it: an APPEND failure (reviews Load more) is a strip over
+  last-good rows, never a page-level card that hides them; and islands
+  mounted INSIDE another card render the same cards through the
+  `compact` prop of `PortalOffline`/`PortalLoadFailed` — same testids,
+  roles and PortalStates copy, card-in-card sizing.
 - **Portal chrome speaks the message files** (sessions 92+93): every user-visible
   label on `/dashboard` (incl. `/dashboard/menu` + its `MenuItemForm` dialog and
   `/dashboard/analytics`), `/driver`, `/admin` (incl. the deferred `TrafficPanel`
