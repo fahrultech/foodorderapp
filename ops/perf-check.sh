@@ -84,7 +84,12 @@
 #                          rig-broken), pruned inline to the last 20 — the
 #                          RUN_DIR is a mktemp dir pruned in 24 h, this path
 #                          is the durable "was the gate green last week?"
-#                          record (Phase 36 #4, session 245). Write failures
+#                          record (Phase 36 #4, session 245). Session 248
+#                          (Phase 37 #2) adds p95Write/p95Guest to each line
+#                          (null on pre-248 records) and finish() reads the
+#                          file back through ops/perf-check-trend.mjs,
+#                          printing the streak + per-profile p95 table on
+#                          stderr after every run. Write failures
 #                          WARN on stderr and NEVER move the verdict (the
 #                          session-110 trend-plumbing contract). Under
 #                          systemd use an ABSOLUTE path via Environment= —
@@ -191,8 +196,13 @@ history_append() { # $1 = full verdict JSON (single line)
     return
   fi
   local rec dir tmp
+  # Session 248 (Phase 37 #2): the record also carries the two arm p95s so
+  # the trend viewer has a series to read; pre-248 lines simply yield null
+  # samples there. Single-source derivation from the verdict JSON stands.
   rec="$(jq -c '{ts: .rig.finishedAt, runId, verdict, exitCode, arms: .rig.arms,
-                 profile: .rig.profile, reasons}' <<<"$1" 2>/dev/null)" || rec=""
+                 profile: .rig.profile, reasons,
+                 p95Write: (.analyze.facts.p95Ms? // null),
+                 p95Guest: (.guestAnalyze.facts.p95Ms? // null)}' <<<"$1" 2>/dev/null)" || rec=""
   if [[ -z "$rec" ]]; then
     log "WARNING: nightly history skipped (record extraction failed)"
     return
@@ -242,6 +252,25 @@ finish() { # $1=code $2=verdict $3..=extra reasons (appended)
       reasons: ($reasons | split("; ") | map(select(length > 0)))}')"
   printf '%s\n' "$verdict_json"
   history_append "$verdict_json"
+  # Session 248 (Phase 37 #2): read the history back as a series — verdict
+  # streak + per-profile p95 min/med/max — straight after the append so the
+  # nightly log answers "green last week AND trending how?". Best-effort by
+  # the same session-110 contract as history_append: every failure prints a
+  # stderr WARNING and NEVER moves the doctrine exit code; the table rides
+  # stderr (log()) so the stdout verdict-JSON contract is untouched.
+  if [[ -n "$HISTORY_FILE" && -f "$REPO_ROOT/ops/perf-check-trend.mjs" ]] \
+     && command -v node >/dev/null 2>&1; then
+    local trend_out trend_rc
+    trend_out="$(node "$REPO_ROOT/ops/perf-check-trend.mjs" "$HISTORY_FILE" 2>/dev/null)"
+    trend_rc=$?
+    if [[ $trend_rc -eq 0 ]]; then
+      while IFS= read -r trend_line; do
+        [[ -n "$trend_line" ]] && log "trend: $trend_line"
+      done <<<"$trend_out"
+    else
+      log "WARNING: nightly trend skipped (reader exit $trend_rc)"
+    fi
+  fi
   case "$code" in
     0) log "GREEN — all gated arms within baseline ceilings" ;;
     1) log "REGRESSION — see reasons above" ;;
