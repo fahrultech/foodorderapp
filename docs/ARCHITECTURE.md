@@ -272,7 +272,15 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   snapshot exists — so restaurant discovery survives without ever baking URLs
   into the cache (paths are stored; the origin re-derives per request).
   `app/robots.ts` points crawlers at that sitemap and excludes
-  authenticated/customer workflow routes. `NEXT_PUBLIC_SITE_URL` is the one
+  authenticated/customer workflow routes. The crawl surface is a
+  three-way classification (session 246): ADVERTISED pages (home, map,
+  restaurant details — every live row appears in the feed set-equal),
+  crawlable SHELLS (`/cart`, `/offline`: public URLs whose content is
+  visitor state or the PWA fallback — never advertised, never disallowed),
+  and the private group covered by the served `Disallow:` prefixes. The
+  classification is pinned bidirectionally against the app-router static
+  scan and the build's route manifest — a new page.tsx fails CI until
+  consciously placed in a bucket. `NEXT_PUBLIC_SITE_URL` is the one
   deployment origin used for every absolute URL (localhost is the dev fallback).
 - **Storefront localization uses `next-intl` without locale-prefixed routes** —
   English (`en`) is the safe default and Indonesian (`id`) is selected from the

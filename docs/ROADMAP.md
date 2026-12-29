@@ -2836,7 +2836,7 @@
   rig-broken tail, default-path write, and all six scan arms on the real
   dev API; jest 136/2186 (+14), ops selftests 173 unchanged,
   PERFORMANCE.md section shipped.)
-- [ ] Test: bidirectional public-route coverage — seo.spec pins served
+- [x] Test: bidirectional public-route coverage — seo.spec pins served
   shapes (disallow set, loc origins, no-leak invariant) but nothing
   enumerates: EVERY genuinely-public page must appear in the sitemap, and
   no private/no-index route may. Drive the list from the app router
@@ -2844,6 +2844,60 @@
   from the e2e webServer, fail on a new public page without a feed entry
   (and on the reverse), keeping session 229's cross-surface invariant as
   the served-truth half.
+  (2026-12-29, session 246; seo.spec fifth leg — static app-router scan
+  + runtime route-table parity against the webServer's own build manifest
+  + four-bucket ratchet (feed static / feed dynamic / crawlable shell /
+  served-robots private, double-claim + stale-entry vetoes). Forward:
+  feed statics advertised + restaurant <loc> set-EQUAL the live rows
+  against the feed's own 2000-walk cap; reverse: no served loc matches
+  any non-public shape. DECISION recorded (no product change): /cart +
+  /offline are crawlable SHELLS — never advertised, never disallowed.
+  Proven with FOUR live sabotage arms (unclassified ghost page, shell
+  advertised in the feed, feed entry dropped, phantom manifest route);
+  the first arm also caught expect-without-matcher as a silent no-op.
+  Full e2e 260->261 green x2 fresh-seed + timing gate OK; API/web delta 0.)
+
+## Phase 37 — Structured data, nightly trend & late-surface parity (opened 2026-12-29, Phase 36 exhausted by session 246; from the Product / Ops / Test / UX / Perf evergreen loops)
+
+- [ ] Product: JSON-LD structured data on restaurant pages — no
+  schema.org markup exists anywhere; `generateMetadata` ships
+  OG/Twitter only. Embed server-side `LocalBusiness` + a
+  `servesMenu` list of AVAILABLE dishes (prices from the same payload —
+  integer cents formatted, never recomputed) on
+  `GET /restaurants/[id]`'s SSR HTML; dead/outage branches ship NO
+  markup. e2e shape pins (parse the script tag, assert field presence
+  against the live API payload); SSR-only so the bundle table cannot
+  move — prove with IN-PATH A/B anyway. EN/ID irrelevant for JSON-LD —
+  record that decision.
+- [ ] Ops: nightly-trend view over session 245's
+  `perf-check-history.jsonl` — the 20-record file exists but nothing
+  reads it back: emit a verdict-streak + per-profile p95
+  min/median/max table (the fixture-timing-summary shape) from the
+  newest run INSIDE `ops/perf-check.sh`'s finish and a standalone
+  `ops/perf-check-trend.mjs` reader, with node:test arms over
+  synthetic histories (torn lines, future stamps, all-red streaks,
+  single record). PERFORMANCE.md gains the trend section.
+- [ ] Test: served pin for the DEAD-restaurant noindex —
+  `generateMetadata`'s catch branch ships `robots: { index: false,
+  follow: false }` but nothing asserts it reaches the wire: e2e (or
+  curl-smoke) leg proving a dead uuid's HTML carries the meta-robots
+  tag + NOT FOUND status + zero `application/ld+json`-adjacent crawl
+  bait, while an API-DOWN detail page (session 77 rule) keeps
+  noindex ABSENT — the transient-outage split pinned from the served
+  side at last.
+- [ ] UX: late-surface empty/loading/error parity — session 91's
+  honesty audit predates the surfaces that shipped after it:
+  `/driver/[orderId]` (session 225), `/dashboard/reviews` (session
+  102) and the OrderAgain result panel (session 107) each need the
+  PortalLoadFailed/PortalOffline + never-claim-empty-over-failure
+  contract, EN/ID, with targeted e2e pins mirroring portal-states.
+- [ ] Perf: the walk-ceiling scale arm — session 244 proved pages=2;
+  inflate a scratch corpus ABOVE `MAX_PAGES x PAGE_LIMIT` (50 x 40 =
+  2000) in one-off arms (a second `PERF_CHECK_INFLATE_RESTAURANTS`
+  draw + raised knobs), prove `SITEMAP_LIST_TRUNCATED` fires live on
+  the real web stdout tail AND the `ops/web-log-scan.sh` CRITICAL
+  verdict reads it, record the amortization arithmetic at the ceiling
+  in docs/PERFORMANCE.md.
 
 ## Completed
 

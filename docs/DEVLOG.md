@@ -4,6 +4,84 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-29 14:08 — Session 246 — Phase 36 #5 closed (completing the phase): the crawl surface gained its BIDIRECTIONAL enumeration gate in seo.spec — a static app-router scan, a runtime route-table parity against the webServer's own build manifest, a four-bucket classification ratchet, and the served-feed both-ways comparison — each leg proven live with a dedicated sabotage arm.
+
+**Built:**
+
+- `e2e/tests/seo.spec.ts` — new fifth leg 'crawl coverage is
+  bidirectional' (150 lines, spec-only — no product file shipped a
+  behavior change). Layers, in execution order:
+  (1) STATIC SCAN of `apps/web/app` (dynamic-guard style): every
+  `page.tsx` segment-walks to a route shape; `robots/sitemap/manifest`
+  metadata files map to their served URLs; route-modifier dirs
+  (`(group)`, `@alias`, dotted-private) LOUDLY refuse the naive walk
+  instead of silently miscounting.
+  (2) RUNTIME PARITY against `.next/app-path-routes-manifest.json` (the
+  exact table `next start` serves; `NEXT_DIST_DIR` honored like
+  next.config.mjs; Next's injected `/_not-found` exempt and documented)
+  — a page in source but not built, or vice versa, fails here. Dead-gate
+  veto first: a missing manifest fails loudly, never skips.
+  (3) CLASSIFICATION RATCHET over four buckets: PUBLIC_FEED_PAGES
+  (`/`, `/map`), PUBLIC_FEED_DYNAMIC (`/restaurants/[id]`),
+  CRAWLABLE_SHELLS (`/cart`, `/offline`) and private = covered by a
+  prefix in the SERVED robots.txt Disallow set (derived from the wire,
+  not a literal). Every scanned page must fall in EXACTLY ONE bucket
+  (double-claim veto catches a registry entry whose prefix was later
+  moved into private-routes.mjs) and every bucket entry must still
+  exist (stale veto). A new page.tsx fails CI until consciously placed.
+  (4) FORWARD: every public-feed static appears among the served
+  `<loc>` pathnames; the restaurant detail shape expands set-equal
+  against LIVE API rows (probe-limit veto against the feed's own
+  50 x 40 = 2000 walk cap). (5) REVERSE: every served `<loc>` must match
+  a classified-public shape — a private leak, a stale row or an
+  unclassified advertisement fails; named shell vetoes keep the intent
+  in the message. (6) SERVED-HALF of the shell decision: both shells
+  answer 200 with NO `X-Robots-Tag` — the recorded DECISION (unchanged
+  behavior) is that `/cart`/`/offline` are public URLs whose content is
+  visitor-state or the PWA fallback: crawlable, never advertised.
+- DECISION record + harness truths live as comments in the leg; the
+  first sabotage run caught a self-inflicted gate bug worth pinning in
+  doctrine: `expect(false, msg)` WITHOUT a matcher is a silent no-op —
+  the generic reverse veto must ride `expect(condition, msg).toBe(true)`.
+
+**Verified:**
+
+- Targeted `seo.spec.ts` 5/5 green on the clean tree (cold webServer
+  boot rebuilds from HEAD).
+- FOUR live sabotage arms, each failing EXACTLY its intended leg:
+  ghost `app/ghost/page.tsx` -> "page '/ghost' is UNCLASSIFIED"
+  (ratchet); advertising `/cart` inside `sitemap.ts` -> the generic
+  reverse veto (and, before the matcher fix, the named shell veto —
+  both arms observed); dropping the `/map` entry from `sitemap.ts` ->
+  "public page '/map' missing from the served sitemap" (forward);
+  a phantom `/phantom/page` injected into the LIVE build manifest ->
+  "runtime page routes == app-router static scan" (parity).
+  Harness truth learned doing it: a cold `playwright test` webServer
+  BOOT REBUILDS `.next` and regenerates the manifest, erasing a file
+  injection — the parity arm must run against already-warm servers
+  (ports busy => reuse).
+- Full e2e 260 -> 261 green x2 consecutive on fresh seeds (9.4 m each,
+  re-seed + survivor kill between runs); fixture-timing gate OK both
+  times (41 labels, 20 prior runs merged).
+- API delta 0 (sources untouched — 136/2186 stands from session 245);
+  web app-code delta 0 (spec + docs only); no entity/migration touched
+  — the CI drift pipeline is out of scope. Sanitizer scan on all added
+  lines (python codepoint read-back): zero U+2026 masks, zero
+  asterisk-mask sequences, zero literal backslash-u escapes;
+  `git diff --check` clean.
+- Post-run hygiene: :3000/:4000 survivors killed, only intended files
+  dirty.
+
+**Left for next sessions:** Phase 36 is complete — Phase 37 opened from
+the Evergreen loops (JSON-LD structured data, nightly-trend view over
+session 245's history file, the dead-restaurant meta-robots served pin,
+late-surface empty-state parity, and the walk-ceiling scale arm).
+Natural follow-on for today's gate: the moment Phase 37 #1 ships
+structured data, the same leg can grow a third advertised-surface
+comparison (feed vs JSON-LD url fields) without a new home.
+
+---
+
 ## 2026-12-28 19:40 — Session 245 — Phase 36 #4 closed: the nightly perf-check verdict now persists — one compact JSONL record appended per run to a stable path (default `$HOME/.cache/foodorder/perf-check-history.jsonl`, inline-pruned to the last 20) — and `alert-scan` grew its FOURTH side-read: the dead-nightly sentinel that merges `nightly_stale` when the newest record is strictly older than 30 h, so a nightly that stopped running can never masquerade as a quiet gate.
 
 **Built:**
