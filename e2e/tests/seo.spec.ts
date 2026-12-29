@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { execSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { bearer, loginToken, timed } from '../helpers/fixtures';
@@ -861,4 +862,141 @@ test('JSON-LD ships zero markup on dead pages and tracks availability plus hosti
       expect(revert.ok(), 'dish name revert failed (seed hygiene)').toBe(true);
     }
   }
+});
+
+/**
+ * Phase 37 #3: the transient-outage split, PINNED FROM THE SERVED SIDE.
+ * `generateMetadata` has two catch arms - dead (4xx API answer, noindex)
+ * and outage (isApiDown, indexable) - and until now neither claim was
+ * proven against real HTML. The live-curl discovery baked into these pins:
+ * the SSR head of a `notFound()` answer is owned by Next's BUILT-IN
+ * not-found page - the no-JS crawler sees exactly ONE plain `noindex` tag
+ * (root title, page metadata superseded); once client metadata applies the
+ * catch branch's "noindex, nofollow" rides as an ADDITIONAL tag, so every
+ * robots tag in every crawler view is a noindex one (all shapes checked
+ * live, session 249). The contract that matters for crawlers is what this
+ * pins: dead page = 404 + noindex in every served robots tag + zero
+ * `application/ld+json` anywhere; API-DOWN page = 200 + ZERO robots markup
+ * (the outage metadata ships a title only). Token greps are catalog-safe
+ * per session 137: `application/ld+json` and `api-offline` are not
+ * message-catalog strings.
+ */
+test('served noindex split: dead uuid ships noindex+404+bait-free, an API outage ships NO robots at all', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000); // the kill + cold-restart legs dominate (receipt-offline shape)
+  const apiUp = async (): Promise<boolean> => {
+    try {
+      return (await request.get(`${API_ORIGIN}/health`)).ok();
+    } catch {
+      return false;
+    }
+  };
+  const deadId = '7f3a1c55-0d0e-4a1b-9c2d-3e4f5a6b7c8d';
+
+  // --- 0. the fixture is an API-CONFIRMED dead id (404, not an outage)
+  const apiProbe = await request.get(`${API_ORIGIN}/restaurants/${deadId}`);
+  expect(apiProbe.status(), 'fixture must be a live-API-confirmed DEAD id').toBe(404);
+
+  // --- 1. DEAD leg, raw served HTML (no JS - exactly what a crawler sees)
+  const deadRaw = await request.get(`${SITE_ORIGIN}/restaurants/${deadId}`);
+  expect(deadRaw.status(), 'dead restaurant answers a HARD 404 (zero loading boundaries)').toBe(404);
+  const deadHtml = await deadRaw.text();
+  const deadRobots = [...deadHtml.matchAll(/<meta name="robots" content="([^"]*)"/g)];
+  expect(deadRobots, 'the served head must carry EXACTLY one meta-robots tag').toHaveLength(1);
+  expect(deadRobots[0][1], 'the one served robots tag must noindex a dead page').toContain('noindex');
+  expect(
+    deadHtml,
+    'a dead page ships no JSON-LD crawl bait at all (real tag OR payload echo)',
+  ).not.toContain('application/ld+json');
+
+  // ...and the hydrated DOM stays honest: session 249's first probe saw
+  // only the built-in tag, but once client metadata applies, Next adds the
+  // catch branch's "noindex, nofollow" as a SECOND meta[name=robots] - so a
+  // JS-running crawler reads BOTH and neither ever invites indexing. The
+  // pin is the semantic contract (>=1 tag, every tag noindex), not Next's
+  // exact tag count, which is framework-internal.
+  await page.goto(`${SITE_ORIGIN}/restaurants/${deadId}`);
+  const domMetas = await page
+    .locator('meta[name="robots"]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('content')));
+  expect(
+    domMetas.length,
+    'hydrated DOM keeps at least one noindex tag for JS-running crawlers',
+  ).toBeGreaterThanOrEqual(1);
+  for (const content of domMetas) {
+    expect(content, 'NO served robots tag on a dead page may drop the noindex').toContain(
+      'noindex',
+    );
+  }
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+
+  // --- 2. OUTAGE leg: a REAL drop (SSR fetches run inside the Next
+  // process - page.route is blind to them, session 247), same served-HTML
+  // lens, now on a LIVE restaurant row.
+  const list = (await (await request.get(`${API_ORIGIN}/restaurants`)).json()) as {
+    items: Array<{ id: string }>;
+  };
+  expect(list.items.length, 'seed contract: at least one live restaurant').toBeGreaterThan(0);
+  const liveId = list.items[0].id;
+
+  await timed('seo.noindex.killApi', async () => {
+    execSync('pkill -f "node dist/main[.]js" || true');
+    await expect.poll(async () => !(await apiUp()), { timeout: 20_000 }).toBe(true);
+  });
+
+  try {
+    const outageRaw = await request.get(`${SITE_ORIGIN}/restaurants/${liveId}`);
+    expect(outageRaw.status(), 'an outage is not an absence - the page stays 200').toBe(200);
+    const outageHtml = await outageRaw.text();
+    expect(
+      outageHtml,
+      'the API-DOWN detail page must carry ZERO robots markup anywhere (head AND payload) - noindex is for dead pages only',
+    ).not.toContain('name="robots"');
+    expect(outageHtml, 'an outage ships no JSON-LD either (the builder never ran)').not.toContain(
+      'application/ld+json',
+    );
+    expect(outageHtml, 'the served body is the honest offline card').toContain(
+      'data-testid="api-offline"',
+    );
+    expect(outageHtml, 'the outage branch titles honestly, never "not found"').toContain(
+      '<title>Restaurant temporarily unavailable',
+    );
+  } finally {
+    // --- 3. bring the API back. THIRD boot site of the webServer env
+    // contract (session 167 doctrine): byte-equal to the config command
+    // AND the zz-receipt-offline re-spawn - pinned mechanically by
+    // e2e/boot-env-contract.test.mjs, which now covers all three sites.
+    await timed('seo.noindex.restartApi', async () => {
+      const child = spawn('node', ['dist/main.js'], {
+        cwd: join(__dirname, '..', '..', 'apps', 'api'),
+        detached: true,
+        stdio: 'ignore',
+        env: {
+          ...process.env,
+          RATE_LIMIT_AUTH_MAX: '100',
+          RATE_LIMIT_ORDERS_MAX: '100',
+          RATE_LIMIT_PAYMENTS_MAX: '100',
+          HTTP_CACHE_TTL_SEC: '0',
+        },
+      });
+      child.unref();
+      await expect
+        .poll(async () => await apiUp(), { timeout: 40_000, interval: 500 })
+        .toBe(true);
+    });
+  }
+
+  // --- 4. live again: the success page is FULLY crawlable (robots absent
+  // anywhere) and serves its JSON-LD node - proving the suite recovered
+  // for every spec that sorts after this one.
+  const backRaw = await request.get(`${SITE_ORIGIN}/restaurants/${liveId}`);
+  expect(backRaw.status()).toBe(200);
+  const backHtml = await backRaw.text();
+  expect(backHtml, 'a live restaurant page must NOT be noindexed').not.toContain('name="robots"');
+  expect(
+    backHtml.split('application/ld+json').length - 1,
+    'the live page serves its JSON-LD again (tag + payload echo)',
+  ).toBeGreaterThanOrEqual(1);
 });

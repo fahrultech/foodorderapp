@@ -31,19 +31,38 @@ function configBootEnv() {
   return env;
 }
 
-/** KEY: 'value' pairs inside the zz-receipt-offline re-spawn env block. */
-function restartEnv() {
-  const src = readFileSync(join(HERE, 'tests', 'zz-receipt-offline.spec.ts'), 'utf8');
-  const blocks = [...src.matchAll(/env:\s*\{([^}]*)\}/g)];
-  assert.equal(blocks.length, 1, 'exactly one spawn env block expected in the spec');
-  const env = {};
-  for (const m of blocks[0][1].matchAll(/\b([A-Z][A-Z0-9_]*):\s*'([^']*)'/g)) env[m[1]] = m[2];
-  return env;
+/**
+ * KEY: 'value' pairs inside a spec's mid-suite re-spawn env block.
+ * Session 249 (Phase 37 #3): the served noindex outage leg in seo.spec.ts
+ * became the THIRD boot site (config webServer, zz-receipt-offline,
+ * seo.spec) - one parser now validates every site against the config.
+ */
+const RESTART_SITES = ['zz-receipt-offline.spec.ts', 'seo.spec.ts'];
+
+function restartEnv(file = null) {
+  const files = file ? [file] : RESTART_SITES;
+  const perFile = files.map((f) => {
+    const src = readFileSync(join(HERE, 'tests', f), 'utf8');
+    const blocks = [...src.matchAll(/env:\s*\{([^}]*)\}/g)];
+    assert.equal(blocks.length, 1, `exactly one spawn env block expected in ${f}`);
+    const env = {};
+    for (const m of blocks[0][1].matchAll(/\b([A-Z][A-Z0-9_]*):\s*'([^']*)'/g)) env[m[1]] = m[2];
+    return env;
+  });
+  if (file) return perFile[0];
+  for (let i = 1; i < perFile.length; i++) {
+    assert.deepEqual(
+      sorted(perFile[i]),
+      sorted(perFile[0]),
+      `re-spawn env blocks disagree between ${RESTART_SITES[0]} and ${RESTART_SITES[i]}`,
+    );
+  }
+  return perFile[0];
 }
 
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 
-test('API boot env contract: config webServer == spec re-spawn (session 167)', () => {
+test('API boot env contract: config webServer == EVERY spec re-spawn (sessions 167/249)', () => {
   const config = configBootEnv();
   const restart = restartEnv();
   // Guard against a vacuous pass from a broken parser on BOTH sides.
@@ -53,11 +72,11 @@ test('API boot env contract: config webServer == spec re-spawn (session 167)', (
   assert.deepEqual(sorted(restart), sorted(config));
 });
 
-test('orders bucket is raised on both boot sites (CI run 234 class)', () => {
+test('orders bucket is raised on every boot site (CI run 234 class)', () => {
   assert.equal(Number(configBootEnv().RATE_LIMIT_ORDERS_MAX) >= 100, true,
     'the tail create-order cluster crosses the default 30/min orders bucket');
   assert.equal(Number(restartEnv().RATE_LIMIT_ORDERS_MAX) >= 100, true,
-    'specs sorting after the mid-suite re-spawn must ride the same bucket');
+    'specs sorting after a mid-suite re-spawn must ride the same bucket');
 });
 
 // Session 237 (Phase 34 #4): the WEB boot carries its own env contract — the
