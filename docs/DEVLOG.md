@@ -4,6 +4,82 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-29 16:49 — Session 248 — Phase 37 #2 closed: the nightly verdict history is now READ BACK as a series — `finish()` prints a verdict-streak + per-profile p95 min/median/max table (the fixture-timing-summary shape) via the new standalone `ops/perf-check-trend.mjs`, and every history record gained the `p95Write`/`p95Guest` fields the table needs.
+
+**Built:**
+
+- `ops/perf-check-trend.mjs` — new reader (standalone CLI + exported pure
+  functions for the selftests). Validity definition is the SAME shape the
+  session-245 sentinel applies (object + parseable string `ts` + string
+  `verdict`), so viewer and pager can never disagree about which lines
+  count. DECISIONS recorded in-file: torn/garbage lines are skipped and
+  COUNTED, never hidden behind; pre-248 (old-shape) records stay valid for
+  streak/tally and contribute to NO p95 sample — the `(n=...)` suffix
+  states exactly how many real samples back each min/med/max, and a missing
+  arm prints a bare dash, never 0; the streak is the TRAILING same-verdict
+  run only (a mid-file reset is pinned); even-count medians average the
+  middle pair; future stamps are counted (`future-stamped N`) with the age
+  clamped to 0 using the sentinel's one-decimal rounding; the viewer NEVER
+  gates — exit codes describe only whether a trend COULD be computed (0
+  table, 2 no path / unreadable / no valid records); path precedence mirrors
+  the writer (arg > PERF_CHECK_HISTORY > $HOME default).
+- `ops/perf-check.sh` — `history_append` derives `p95Write`/`p95Guest` from
+  the SAME verdict JSON (`(.analyze.facts.p95Ms? // null)` and the guest
+  twin), so the single-source rule stands and pre-248 lines simply yield
+  null samples; `finish()` invokes the reader right after the append on
+  EVERY exit and pipes its lines through `log "trend: ..."` on stderr — the
+  stdout verdict-JSON contract is untouched — under the session-110
+  best-effort doctrine (reader failure prints a WARNING and NEVER moves the
+  doctrine exit code). Header env docs updated for the 9-field shape.
+- `ops/perf-check-trend.test.mjs` — 13 node:test arms: the four
+  roadmap-named shapes (torn lines, future stamps, all-red streaks, single
+  record) plus old-shape validity, streak reset, even-median + profile
+  split + `(none)` key, null-sample exclusion, render dash-never-0, CLI
+  stdout/exit-0, CLI exit-2 on missing/empty/all-torn/unresolvable, and
+  path precedence (execFileSync over temp dirs via `join(tmpdir(), prefix)`,
+  clean-env safe per session-153's rule).
+- `.github/workflows/ci.yml` — ops-selftests line +1 file (11 -> 12).
+- `docs/PERFORMANCE.md` — the new trend section follows the session-245
+  history section (the prepend-adjacent heading was grep-verified intact;
+  the first patch attempt HAD swallowed it — doc-integrity class caught
+  before commit).
+
+**Verified:**
+
+- Ops selftests, full CI line verbatim under `env -i`: 173 -> 186 pass /
+  0 fail (new file 13/13 alone). `bash -n` clean on the edited
+  perf-check.sh; `node ops/doc-integrity.mjs` issues=0.
+- LIVE garbage-arm on a prefilled scratch history (2 old-shape + 1
+  new-shape + 1 torn line): the appended record carries
+  `"p95Write":null,"p95Guest":null`; the stderr table read the older
+  new-shape row back at `17.3/17.3/17.3 (n=1) 9.1/9.1/9.1 (n=1)`, counted
+  4 records over 5 lines (torn skipped), streak `rig-broken x1`.
+- LIVE best-effort sabotage: history in a read-only directory -> BOTH
+  `WARNING: nightly history skipped` and `WARNING: nightly trend skipped
+  (reader exit 2)` printed, script exit stayed exactly 2 — the never-moves
+  the verdict contract proven on the wire, not just by reading the code.
+- LIVE full green write arm (`PERF_CHECK_ARM=write PERF_CHECK_BUILD=0`,
+  ~2 min): rc 0; record `verdict=green p95Write=12.887...` (guest null on a
+  write-only arm); trend over the 5-record window `green=3 regression=1
+  rig-broken=1`, `streak green x1`, and the even-pair median computed live:
+  `12.9/15.1/17.3 (n=2)` (12.887 and 17.3 -> median 15.1). Scratch rig
+  left no survivors: port 4110 free, zero perfcheck DBs.
+- API/Web delta 0 — no source under apps/api or apps/web in
+  `git diff --name-only HEAD`; 136 suites / 2186 tests stand from session
+  245. Sanitizer codepoint scan clean on every added line (no
+  U+2026 masks, no asterisk-mask sequences, no backslash-u escapes — the
+  first PERFORMANCE.md draft DID carry a literal U+2026 in prose, caught
+  and rewritten to ASCII before commit); `git diff --check` clean.
+
+**Left-for-next:**
+
+- The alert-scan sentinel still reports only the NEWEST record by design
+  (it answers "is the nightly dead?", not "is p95 sliding?"); a
+  p95-slope/streak alert rule reading the same file is the natural Ops
+  follow-up — `ops/perf-check-trend.mjs --json` is machine-ready for it.
+- The systemd nightly unit needs no change: the trend rides the script's
+  stderr, which journald already captures.
+
 ## 2026-12-29 15:17 — Session 247 — Phase 37 #1 closed: the restaurant detail SSR HTML now embeds exactly ONE schema.org JSON-LD node (LocalBusiness/Restaurant + a servesMenu of AVAILABLE dishes) built from the SAME `GET /restaurants/:id` payload the page renders — server-only lib, dead/outage branches ship no markup, and both product guards were proven live by dedicated RED sabotage arms.
 
 **Built:**

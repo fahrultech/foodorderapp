@@ -1898,6 +1898,57 @@ DEFAULT-no-file -> `unavailable`, exit class untouched;
 (`alert-scan.spec.ts` 50 -> 64; full suite 136/2186). Ops selftests 173
 byte-identical (no pinned literals touched).
 
+### Nightly trend view over the verdict history — December 29, 2026 (session 248, Phase 37 #2)
+
+Problem: session 245's history answered only "was the LAST run healthy?" —
+the 20-record file existed but NOTHING read it back as a series, so a slow
+p95 slide still looked green at every single point. This session ships the
+reader half of the loop.
+
+Writer extension (`ops/perf-check.sh`, same single-source rule): the compact
+record gains `p95Write`/`p95Guest` derived from the SAME verdict JSON
+(`.analyze.facts.p95Ms` / `.guestAnalyze.facts.p95Ms`, null when the arm
+never ran or on every pre-248 line). `finish()` then invokes
+`ops/perf-check-trend.mjs` on the just-appended file and prints the table
+through the `perf-check: trend: ` stderr prefix — stdout stays the pure
+verdict-JSON contract, and the whole rung is best-effort by the session-110
+doctrine (an unreadable history prints a WARNING and NEVER moves the exit
+code; proven live, see arms below).
+
+Reader (`ops/perf-check-trend.mjs`, standalone + imported by its tests):
+
+- Validity definition is BYTE-EQUAL in doctrine to the session-245 sentinel
+  (object + parseable `ts` + string `verdict`); torn/garbage lines are
+  skipped and counted, an old-shape record stays valid but contributes to
+  no p95 sample — the `(n=...)` suffix states exactly how many real samples
+  back each min/med/max, and a missing arm prints a dash, never 0.
+- Verdict line: whole-window tally + the TRAILING same-verdict streak
+  (older runs separated by a switch never join it — the reset is pinned).
+- Table: one row per `profile` with runs, green/reg/broken counts and
+  per-arm p95 min/median/max (even counts average the middle pair).
+- Clock honesty: `ageHours` uses the sentinel's clamp + one-decimal
+  rounding, and future-stamped records are counted (`future-stamped N`)
+  but never make the age negative.
+- The viewer NEVER gates — verdict authority stays with perf-check.sh and
+  alert-scan; exit codes describe only whether a trend COULD be computed
+  (0 table, 2 no resolvable path / unreadable / no valid records).
+- Path precedence mirrors the writer: explicit arg > `PERF_CHECK_HISTORY` >
+  `$HOME/.cache/foodorder/perf-check-history.jsonl`.
+
+Selftests: `ops/perf-check-trend.test.mjs` — 13 arms (the four roadmap-named
+shapes torn/future/all-red/single plus parity with the sentinel's validity
+rule, streak reset, even-median, null-sample exclusion, CLI exit codes and
+path precedence). Ops selftests CI line +file: 173 -> 186 under `env -i`.
+
+Measured live: prefill (2 old-shape + 1 new-shape + 1 torn line) +
+`PERF_CHECK_ARM=garbage` -> record appended WITH the two null p95 fields,
+stderr table read the older new-shape row back at `17.3/17.3/17.3 (n=1)
+9.1/9.1/9.1 (n=1)`, torn line silently excluded (4 records over 5 lines),
+streak `rig-broken x1` from the fresh append. Unwritable-directory history ->
+both `WARNING: nightly history skipped` and `WARNING: nightly trend skipped
+(reader exit 2)`, script exit untouched at 2. Full write arm on a scratch
+history: p95 written to the record and table (numbers in the DEVLOG entry).
+
 ## Order-read path audit — November 27, 2026 (session 144)
 
 Phase 16 roadmap item "query-logger + EXPLAIN audit of the ORDER reads".

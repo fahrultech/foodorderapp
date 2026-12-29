@@ -2877,7 +2877,7 @@
   both product guards proven live by RED sabotage arms; outage no-markup
   proven on the wire via live API-kill curl; bundle IN-PATH A/B
   byte-identical on all 20 rows; ARCHITECTURE rule shipped.)
-- [ ] Ops: nightly-trend view over session 245's
+- [x] Ops: nightly-trend view over session 245's
   `perf-check-history.jsonl` — the 20-record file exists but nothing
   reads it back: emit a verdict-streak + per-profile p95
   min/median/max table (the fixture-timing-summary shape) from the
@@ -2885,6 +2885,15 @@
   `ops/perf-check-trend.mjs` reader, with node:test arms over
   synthetic histories (torn lines, future stamps, all-red streaks,
   single record). PERFORMANCE.md gains the trend section.
+  (2026-12-29, session 248; records gained p95Write/p95Guest from the
+  same verdict JSON, finish() prints the table on stderr best-effort
+  (exit NEVER moves — sabotage-proven live: read-only dir -> both
+  WARNINGs, rc stays 2); reader never gates, validity byte-compatible
+  with the 245 sentinel, dash-never-0 + (n=...) sample disclosure,
+  trailing-only streak, future-stamp clamp; 13 node:test arms, ops
+  selftests 173->186 under env -i; live full green write arm recorded
+  real p95 12.88758 and table median 15.1 over the 2-sample window;
+  PERFORMANCE.md trend section shipped.)
 - [ ] Test: served pin for the DEAD-restaurant noindex —
   `generateMetadata`'s catch branch ships `robots: { index: false,
   follow: false }` but nothing asserts it reaches the wire: e2e (or
