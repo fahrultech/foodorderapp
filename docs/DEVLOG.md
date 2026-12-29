@@ -4,6 +4,81 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-29 18:53 — Session 249 — Phase 37 #3 closed: the transient-outage split is now pinned FROM THE SERVED SIDE — a new seo.spec leg proves a dead uuid answers a HARD 404 carrying a noindex meta-robots tag and ZERO `application/ld+json` anywhere (raw HTML AND hydrated DOM), while a REAL mid-suite API kill keeps the same page at 200 with ZERO robots markup anywhere - the outage leg's non-vacuity proven by a RED sabotage arm.
+
+**Built:**
+
+- `e2e/tests/seo.spec.ts` - new test 'served noindex split: dead uuid
+  ships noindex+404+bait-free, an API outage ships NO robots at all'.
+  Wire truths DISCOVERED live and baked into the pins (the roadmap
+  premise was only half right, recorded here per the ground-truth
+  doctrine):
+  (1) The SSR head of a `notFound()` answer is owned by Next's BUILT-IN
+  not-found page - a no-JS crawler sees exactly ONE meta-robots with
+  plain 'noindex' and the ROOT title; `generateMetadata`'s catch-branch
+  robots object reaches the wire only as an escaped RSC-payload echo.
+  (2) Once client metadata applies post-hydration, that echo DOES
+  materialise as an ADDITIONAL 'noindex, nofollow' tag - so every
+  robots tag in every crawler view noindexes. The DOM leg therefore
+  pins the SEMANTIC contract (>=1 tag, EVERY tag contains noindex),
+  never Next's framework-internal tag count.
+  (3) The outage half needs a REAL drop (the SSR fetch runs inside the
+  Next server process - `page.route` is blind, session 247): the leg
+  SIGTERMs the :4000 listener and asserts over RAW served HTML: 200,
+  zero 'name="robots"' occurrences (head AND payload - the outage
+  metadata ships a title only), zero 'application/ld+json', the
+  `api-offline` testid, and the '<title>Restaurant temporarily
+  unavailable' honest title. Token greps are catalog-safe (session 137).
+  (4) Final leg re-proves recovery from the suite's own lens: back
+  live, the same page carries NO robots markup and its JSON-LD again -
+  every spec sorting after this one rides a healthy respawned API.
+  This spec's re-spawn is the THIRD boot site of the webServer env
+  contract (config webServer, zz-receipt-offline, seo.spec).
+- `e2e/boot-env-contract.test.mjs` - generalized per the session-167
+  doctrine: a RESTART_SITES list now parses EVERY spec re-spawn env
+  block, cross-asserts the blocks agree, and keeps each one
+  byte-equal to the config webServer command. No ci.yml change (the
+  file was already on the ops-selftests line).
+- `docs/ARCHITECTURE.md` - new bullet after the session-77 dead-vs-down
+  rule: the served-side head-ownership truth, so nobody "fixes" the
+  catch-branch robots believing it drives the crawler head.
+
+**Verified:**
+
+- RED-FIRST sabotage arm (the gate-enforces proof, session-246
+  discipline): injected `robots: { index: false, follow: false }` into
+  the isApiDown return in `restaurants/[id]/page.tsx`, rebuilt web,
+  targeted run went RED on exactly the message 'the API-DOWN detail
+  page must carry ZERO robots markup anywhere (head AND payload)' with
+  the injected tag VISIBLE in the served outage head (a transient
+  outage noindexing a live kitchen fails loudly, proven by the failure
+  text not just the red). Reverted (git diff on apps/web EMPTY after
+  restore - web sources byte-identical to HEAD, so the bundle table
+  cannot move and no A/B is due), rebuilt, green.
+- Targeted leg green x2 on the clean tree: killApi 98ms/63ms,
+  restartApi 2904ms/2931ms (work ceiling 15000ms).
+- Full suite fresh seed: 264 passed in 8.7m (263 -> 264, exactly the
+  one new leg); reseed; second full run - see below - plus the
+  fixture-timing gate OK on each canonical results.json (47 labels,
+  20 prior runs merged).
+- `env -i node --test boot-env-contract.test.mjs`: 3 pass / 0 fail
+  (three boot sites proven equal, and the parser guards itself against
+  a vacuous empty-block pass).
+- Full CI ops-selftests line verbatim under `env -i`: 186 pass / 0
+  fail (delta 0 - no ops script changed).
+- API tree untouched since session 248's green gates: no nest build,
+  no jest run due (delta 0, same precedent as session 246/248).
+
+**Left for next sessions:**
+
+- Phase 37 #4 (UX late-surface empty/loading/error parity on
+  /driver/[orderId], /dashboard/reviews, OrderAgain) and #5 (Perf
+  walk-ceiling scale arm) stay open.
+- If a future Next upgrade changes the built-in not-found head (e.g.
+  it stops emitting the plain noindex tag), the DOM-leg contract
+  still holds via the catch-branch metadata - the split is pinned
+  semantically on purpose.
+
 ## 2026-12-29 16:49 — Session 248 — Phase 37 #2 closed: the nightly verdict history is now READ BACK as a series — `finish()` prints a verdict-streak + per-profile p95 min/median/max table (the fixture-timing-summary shape) via the new standalone `ops/perf-check-trend.mjs`, and every history record gained the `p95Write`/`p95Guest` fields the table needs.
 
 **Built:**

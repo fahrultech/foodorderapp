@@ -2894,7 +2894,7 @@
   selftests 173->186 under env -i; live full green write arm recorded
   real p95 12.88758 and table median 15.1 over the 2-sample window;
   PERFORMANCE.md trend section shipped.)
-- [ ] Test: served pin for the DEAD-restaurant noindex —
+- [x] Test: served pin for the DEAD-restaurant noindex —
   `generateMetadata`'s catch branch ships `robots: { index: false,
   follow: false }` but nothing asserts it reaches the wire: e2e (or
   curl-smoke) leg proving a dead uuid's HTML carries the meta-robots
@@ -2902,6 +2902,17 @@
   bait, while an API-DOWN detail page (session 77 rule) keeps
   noindex ABSENT — the transient-outage split pinned from the served
   side at last.
+  (2026-12-29, session 249; served-HTML leg in seo.spec - dead uuid =
+  hard 404 + one noindex meta tag (SSR AND every hydrated tag) + zero
+  ld+json anywhere; REAL mid-suite API kill = 200 + ZERO robots markup
+  anywhere + api-offline card + honest title. Live discovery: the
+  built-in not-found page OWNS the SSR head (plain noindex, root title)
+  and the catch-branch robots rides only the payload until hydration
+  applies it as a second tag - the contract is pinned semantically.
+  Outage veto proven by a RED sabotage arm on the exact failure
+  message; the leg's re-spawn joined boot-env-contract as the THIRD
+  site, all three proven equal; suite 263->264 green x2 fresh-seed +
+  timing gate OK; ARCHITECTURE head-ownership bullet shipped.)
 - [ ] UX: late-surface empty/loading/error parity — session 91's
   honesty audit predates the surfaces that shipped after it:
   `/driver/[orderId]` (session 225), `/dashboard/reviews` (session

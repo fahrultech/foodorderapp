@@ -357,6 +357,22 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   content in the DOM, which breaks strict-mode locators). Both halves proven
   live against `next start` during the states audit (session 77): no
   boundaries -> unknown/malformed uuid = 404; API stopped -> offline card.
+- **The built-in not-found page OWNS the head of a `notFound()` answer**
+  (session 249, live-pinned by `e2e/tests/seo.spec.ts`'s served noindex
+  leg): the SSR HTML a no-JS crawler receives carries exactly ONE
+  meta-robots with plain `noindex` and the ROOT title — a page-level
+  `generateMetadata` robots object never reaches that head (it survives
+  only as an escaped RSC-payload echo which hydration then applies as an
+  ADDITIONAL `noindex, nofollow` tag). Net effect: every robots tag in
+  every crawler view of a dead restaurant noindexes, so the split's
+  e2e contract is semantic (>=1 tag, each contains noindex) — do NOT
+  "fix" the catch-branch robots believing it drives the crawler head,
+  and do NOT pin Next's internal tag count. The outage counterpart IS
+  page-metadata-owned (no error boundary fires): the API-DOWN detail
+  page's served HTML carries ZERO robots markup anywhere, head and
+  payload — pinned through a REAL mid-suite API kill (the leg's
+  re-spawn is one of the three boot sites `e2e/boot-env-contract.test.mjs`
+  keeps equal).
 - **The portal surfaces hold the same line as the storefront** (session 91):
   a FAILED load may never render an empty state over missing data.
   `authedCall` errors carry `down` (the client twin of `isApiDown`), and
