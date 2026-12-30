@@ -2986,13 +2986,19 @@
   decision quantified at ceiling + JIT-trap record); 2000 distinct ids
   across 40 pages = tiebreaker holds at the ceiling; six rig-side harness
   traps caught, zero product bugs)
-- [ ] Ops: crawl-coverage visible in the ADMIN panel before the nightly
+- [x] Ops: crawl-coverage visible in the ADMIN panel before the nightly
   scans — above 2000 restaurants the sitemap goes blind to the tail and
   today the only signal is a web-log CRITICAL (next scan + tail bound).
   Surface `sitemap coverage = min(total, MAX_PAGES x PAGE_LIMIT) / total`
   on the admin overview (API-side constant mirror + DTO field, pinned by
   the same drift discipline as the ops mirrors; web card EN/ID; spec +
   live smoke).
+  (2026-12-30, session 254; API mirror + derived ceiling pinned by the same
+  ops-contract grep discipline (sabotage-proven red), zero-statement embed in
+  overview(), live smoke 15/15 on a 2006-row corpus incl. clip + de-inflate
+  arms, /admin card EN/ID with A/B +149 page-local adopted 142869->143017,
+  e2e 271/271 green x2)
+
 - [ ] Product: customer-side refund ledger on the receipt — the
   append-only `payment_refunds` rows (session 40) are ADMIN-only; the
   web receipt shows just the accumulated `refundedCents`. Extend the

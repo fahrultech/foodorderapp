@@ -4,6 +4,79 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-30 16:50 — Session 254 — Phase 38 #3 closed: the ADMIN overview now surfaces sitemap crawl-coverage — `sitemap: {totalRestaurants, crawlableRestaurants, crawlCeiling, truncated}` embedded from the restaurant count ALREADY taken (zero new statements) — the 50x40 bound mirrored API-side and pinned by the same ops-mirror drift discipline (live-sabotage-proven), with an EN/ID coverage card on `/admin` so the blind tail above 2000 restaurants is visible BEFORE the nightly web-log CRITICAL.
+
+**Built:**
+
+- `apps/api/src/admin/sitemap-coverage.ts` (NEW) — `SITEMAP_PAGE_LIMIT=50` +
+  `SITEMAP_MAX_PAGES=40` MIRROR the product literals in
+  `apps/web/lib/sitemap-snapshot.ts`; `SITEMAP_WALK_CEILING` DERIVED from the
+  two (never a third literal); `computeSitemapCoverage(total)` is pure
+  arithmetic (clips at the ceiling, `truncated = total > ceiling`, total 0 =
+  healthy 100%, junk counts clamp without crashing).
+- `apps/api/src/admin/admin.service.ts` — overview() embeds
+  `sitemap: computeSitemapCoverage(restaurantTotal)` riding the count the
+  route already runs; session-146 statement discipline intact.
+- `apps/api/src/admin/admin.response.ts` — `AdminSitemapCoverageResponse`
+  (defined BEFORE its consumer, session-119 lazy-resolve rule) + the
+  `sitemap` property on `AdminOverviewResponse`; op-count pins unchanged
+  (additive property).
+- `apps/api/src/admin/sitemap-coverage.spec.ts` (NEW, 6 tests) — ceiling
+  derivation, below/at/above 2000 (the 2006 run-1 corpus shape), empty
+  platform, junk-count defense.
+- `ops/load-test.contract.test.mjs` — the API mirror joins the rig mirrors:
+  both constants grep-equal the web literals, the ceiling stays derived, and
+  `admin.service.ts` must actually embed `sitemap:
+  computeSitemapCoverage(restaurantTotal)` (a dead export can't hide behind
+  passing greps).
+- Web: `AdminOverview.sitemap` interface addition (type-only = zero bytes,
+  session-160 rule); `/admin` gained a fourth CountCard (`suffix` prop,
+  testid `admin-crawl-coverage`, percent + the non-blind/blind detail,
+  `data.sitemap &&` guard keeps an older API from blanking the panel);
+  3 Portal keys x EN/ID inserted surgically (net +3 lines/file, strict
+  re-parse with duplicate-key veto); `e2e/tests/admin.spec.ts` pins the
+  seeded-shape card (100%, `6 of 6 in the sitemap`).
+- `docs/PERFORMANCE.md` — `/admin` 142869 -> 143017 with the session-254
+  adoption paragraph (see Verified).
+
+**Verified:**
+
+- API: `nest build` green; full jest 137 suites / 2192 tests (+1 suite / +6
+  vs the 136/2186 baseline carried since session 245), serial, maxWorkers=2.
+- Ops selftests whole line under `env -i`: 145 pass / 0 fail. Drift arm
+  sabotage-PROVEN: mirror moved 40->41 goes red with the exact 'MAX_PAGES
+  mirror drifted' message; restored (grep proves 40 on disk) and green again.
+- Live smoke on a scratch DB (38-migration chain from empty + seed, API on
+  :4010, HTTP_CACHE_TTL_SEC=0): 15/15 PASS — arm A baseline (6/6/2000/false,
+  block==counts identity, psql identity gate); arm B bulk-inflated to 2006
+  (crawlable CLIPS to 2000, truncated true, blind tail 6 — the exact run-1
+  corpus); arm C de-inflated (block follows the live read back, synthetic
+  rows gone 0); arm D live `/docs-json` carries `AdminOverviewResponse.sitemap`
+  and the anonymous overview still 401s. DB dropped via trap.
+- Bundle A/B (IN-PATH stash/pop, .env.local aside both arms, cold builds):
+  `/admin` +149 B PAGE-LOCAL, the other NINETEEN rows byte-identical (d=0) —
+  the 3-key x 2-locale Portal add stayed below the shared-chain gzip floor
+  (session-213/220 shape) and lib/api is interface-only. Adopted 142869+149
+  = 143017; new-tree local 143006 leaves +11, inside the established band.
+- Full e2e x2 on fresh seeds: 271 passed (9.7m) then 271 passed (9.6m) —
+  the new admin leg and the ID admin-chrome leg both green without edits;
+  the suite's own bundle-chain fixture-timing gate logged normally.
+- Sanitizer scan: 235 added lines, zero U+2026 / asterisk-mask sequences /
+  backslash-u literals; `git diff --check` clean; no entity/migration touched
+  this session, so the CI drift pipeline was not required.
+- Harness trap caught (first suite launch): `npx playwright test` from the
+  REPO ROOT resolves no local package and silently downloads the wrong
+  `playwright@1.66.1` — it must run from `e2e/`. The bogus run mutated
+  nothing (No tests found); the real launch came from `e2e/` afterwards.
+
+**Left for next sessions:** Phase 38 #4 (customer-side refund ledger on the
+receipt) is the top item — read the receipt-envelope truths FIRST per the
+skill. Watch the CI web job on this push: the `/admin` row moved to
+prior-CI + measured delta and the nineteen d=0 rows keep their thin bands —
+a runner wobble is one documented re-adopt cycle (session-190 protocol).
+
+---
+
 ## 2026-12-30 14:52 — Session 253 — Phase 38 #2 closed: the clipped walk's SQL side is now measured hop by hop — all 40 hops carry EXACTLY 3 statements (list + COUNT + batched hours, 120 total, CONSTANT for every corpus >= 2000 because TypeORM's lazyCount short-page arm structurally cannot fire mid-list), the "sort stays index-served" premise proved FALSE BY CONSTRUCTION with the seqscan-disabled plan still landing on heap scan + sort (no rating btree exists), and the walk's 2000 union ids came out DISTINCT — the tiebreaker holds at the ceiling. Docs + measurement only; the six bugs caught were all rig-side.
 
 **Built:**
