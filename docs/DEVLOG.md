@@ -4,6 +4,64 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-30 14:52 — Session 253 — Phase 38 #2 closed: the clipped walk's SQL side is now measured hop by hop — all 40 hops carry EXACTLY 3 statements (list + COUNT + batched hours, 120 total, CONSTANT for every corpus >= 2000 because TypeORM's lazyCount short-page arm structurally cannot fire mid-list), the "sort stays index-served" premise proved FALSE BY CONSTRUCTION with the seqscan-disabled plan still landing on heap scan + sort (no rating btree exists), and the walk's 2000 union ids came out DISTINCT — the tiebreaker holds at the ceiling. Docs + measurement only; the six bugs caught were all rig-side.
+
+**Built:**
+
+- `docs/PERFORMANCE.md` — new section "Statement-budget side of the
+  clipped walk" between session 251's ceiling table and the nightly-history
+  section: the per-hop statement table, the 2010-vs-51 EXPLAIN
+  (ANALYZE, BUFFERS) arm table (80 pins/~3 ms per hop, 3200 pins per walk,
+  all heap-resident; top-N heapsort -> quicksort as OFFSET deepens), the
+  corrected sort-index verdict with the session-79 write-amplification
+  rationale re-quantified at the ceiling, the JIT record for the
+  enable_seqscan=off arms (117 ms was `jit_above_cost` firing on the 1e8
+  penalty cost, A/B-proven, plan shape identical), the 2000-distinct-ids
+  integrity witness, and the six harness traps.
+- One-off drill in the scratchpad (`statement-budget.sh` + `analyze.py`):
+  38-migration chain from empty + seed, log_statement='all' set as postgres
+  BEFORE boot, identity gate (live `.total` == psql count), 41 run-unique
+  markers (40 EXCLUSIVE hop windows), two phases so the 51-row corpus is
+  measured BEFORE inflation, EXPLAIN arms on the exact logged statements
+  with parameters literalized from the DETAIL lines. Kept one-off per the
+  roadmap phrasing and the session-237 precedent (script cited, method
+  recorded inline).
+
+**Verified:**
+
+- Statement budget: `walkB.total_statements == 120` with per-hop counts
+  h1..h40 ALL exactly 3 and shapes `[list, count, hours]` every window
+  (results.json). 51-row control: hop1 [list,count,hours], hop2
+  [list,hours] — the lazyCount arm live, matching `getManyAndCount`'s
+  source (`entities.length + previousResults` when the page is short;
+  empty-with-skip still counts).
+- Roadmap expectation "2-3 per hop -> 80-120" REFINED: clipped walks cost
+  the maximum always (page 40 full by construction) — constant 120 above
+  the bound, the ten over-ceiling rows cost ZERO fetches AND zero
+  statements; matches session 237's exactly-2000 W4 arm (120).
+- EXPLAIN arms (ANALYZE, BUFFERS, final green run): list 41 hits at every
+  OFFSET, 2.76/2.48/2.35 ms at 0/950/1950; count 35 hits 0.43 ms; hours
+  4 hits 0.04 ms; 51-row shape 8/2/4 hits. seqscan-off arm keeps the same
+  plan + buffers (1e8+X penalty cost, no alternative access path exists).
+- Walk integrity: 40x200 responses, all 50-item pages, total=2010 on every
+  page, 2000 DISTINCT ids (zero dup/skip overlap across pages at the
+  ceiling), hop wall 462 ms / med 11.2 ms (session 251's 649 ms
+  end-to-end = this + the web walk driver).
+- Sanitizer codepoint scan over all added doc lines: no U+2026 masks, no
+  asterisk-mask sequences, no backslash-u escapes; `git diff --check`
+  clean; `node ops/doc-integrity.mjs` issues=0 after tick + prepend.
+- No API/web/ops-source change: builds, jest, bundle table and e2e suite
+  untouched by construction (docs only), same discipline as 251/252.
+
+**Left for next sessions:** Phase 38 #3 (admin crawl-coverage card) is the
+top item — this drill strengthened its premise: the blind tail is invisible
+to SQL too, only the sentinel sees it. The JIT + by-text param-collision
+traps are recorded here and in the skill reference for the next
+query-logger rig. `ops/perf-check.sh` was NOT changed (the statement side
+stays a drill, the fetch side stays the nightly gate).
+
+---
+
 ## 2026-12-30 12:52 — Session 252 — Phase 38 #1 closed: the session-251 ceiling drill now has a UNIT TWIN — six arms in `ops/perf-check.analyze.test.mjs` replay the run-2 numbers (29 iters / 188 reqs / 33 s / pages 40 clipped) as fixtures, the 40-vs-41 run-1 bug class is a two-reason RED arm, and each pinned rule is sabotage-proven — the clip fix is guarded in CI, not just live.
 
 **Built:**

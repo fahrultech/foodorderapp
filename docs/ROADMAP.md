@@ -2969,7 +2969,7 @@
   stores-inert, 160-vs-41 whole-walk red as the shell 160!=164 twin, plus a
   CLI `--crawl-pages 40` round trip; all four rules sabotage-proven red;
   ops selftests 186 -> 192 under env -i, 12-file CI line unchanged)
-- [ ] Perf: the statement-budget side of the ceiling walk — the drill
+- [x] Perf: the statement-budget side of the ceiling walk — the drill
   counts FETCHES; session 79/150's query-logger windowing never saw a
   clipped walk. One-off arm on the 2010-row corpus (reuse
   `PERF_CHECK_INFLATE_RESTAURANTS` + the log_statement='all' rig): exact
@@ -2977,6 +2977,15 @@
   EXPLAIN proof the rating-DESC/id-ASC sort stays index-served at 2010
   rows, and the per-hop buffer count vs the 51-row shape — record in
   docs/PERFORMANCE.md next to the session-251 table.
+  (2026-12-30, session 253; per-hop marker windows: EXACTLY 3 statements on
+  all 40 hops -> constant 120 for any corpus >= 2000 (lazyCount's 2-stmt
+  arm structurally cannot fire on a clipped walk); EXPLAIN arms 80 buffer
+  pins/~3 ms per hop, 3200 pins per walk, heap-resident; the "index-served"
+  premise is FALSE BY CONSTRUCTION and proven so — enable_seqscan=off
+  STILL plans heap scan + sort (no rating btree exists; session-79
+  decision quantified at ceiling + JIT-trap record); 2000 distinct ids
+  across 40 pages = tiebreaker holds at the ceiling; six rig-side harness
+  traps caught, zero product bugs)
 - [ ] Ops: crawl-coverage visible in the ADMIN panel before the nightly
   scans — above 2000 restaurants the sitemap goes blind to the tail and
   today the only signal is a web-log CRITICAL (next scan + tail bound).

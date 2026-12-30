@@ -1911,6 +1911,100 @@ must never be SILENT: one line per clipped walk on the web stdout, and the
 systemd `foodorder-web-log-scan` unit turns it into a CRITICAL page the
 moment the corpus crosses the bound.
 
+### Statement-budget side of the clipped walk — December 30, 2026 (session 253, Phase 38 #2)
+
+Session 251 gated the FETCHES of a clipped walk (40 at any corpus above
+`MAX_PAGES x PAGE_LIMIT`); the SQL side had only ever been windowed by
+session 237 at EXACTLY 2000 rows (a total-bound finish, 120 = 40x3). What a
+walk ABOVE the bound costs — clipped at page 40 with the TRUNCATED sentinel
+live — had never been attributed hop by hop. One-off drill (scratchpad
+`statement-budget.sh` + `analyze.py`, log_statement='all' rig, same
+2010-row corpus as session 251: 6 seed + 2004 synthetic): scratch API on
+:4125 with `HTTP_CACHE_TTL_SEC=0` + `METRICS_SNAPSHOT_INTERVAL_SEC=0` (the
+worst-case all-live shape, zero in-process SQL ticks in the windows),
+41 run-unique markers giving an EXCLUSIVE window per hop, 51-row arms
+measured BEFORE inflation. Identity gate first: live `.total` == psql count.
+
+**Statement budget (the exact answer).** Every one of the 40 hop-windows
+carried EXACTLY 3 statements — `SELECT "r"."id" ... ORDER BY rating DESC,
+id ASC LIMIT 50 OFFSET <hop>` + `SELECT COUNT(1) AS "cnt" FROM
+"restaurants" "r"` + the batched `restaurant_hours IN ($1..$50)` read —
+total **120, uniform h1..h40, zero drift**. The roadmap's "2-3 per hop ->
+80-120" expectation sharpens: a CLIPPED walk always costs the maximum.
+TypeORM `getManyAndCount`'s lazyCount arm (the 2-stmt shape,
+`items.length < take` skips the COUNT) can only fire on a SHORT final page,
+and a clipped walk's page 40 is full BY CONSTRUCTION — the bound cuts
+mid-list, so the tail is never reached and the cost is CONSTANT 120 for
+every corpus >= 2000 (the ten rows above the bound cost ZERO statements;
+2010 == 2000 here, 251's fetch-side story mirrored SQL-side). 51-row
+control: hop1 3, hop2 2 (1 item < take, lazyCount live), total 5 — and an
+EMPTY page past the end still costs 3 (lazyCount returns undefined for
+length 0 with skip > 0).
+
+**EXPLAIN (ANALYZE, BUFFERS) arms** on the exact logged statements (param
+literals from the DETAIL lines), 2010 vs 51 rows:
+
+| arm | 2010 rows | 51 rows |
+| --- | --- | --- |
+| list hop OFFSET 0 | hit=41, 2.76 ms, top-N heapsort 38kB | hit=8, 0.12 ms, quicksort 34kB |
+| list hop OFFSET 950 | hit=41, 2.48 ms, top-N heapsort 275kB | — |
+| list hop OFFSET 1950 | hit=41, 2.35 ms, QUICKSORT 318kB | (hop2, OFFSET 50) hit=8, 0.12 ms, quicksort 34kB |
+| count arm | hit=35, 0.43 ms (seq scan, width=0) | hit=2, 0.06 ms |
+| hours arm (50-id IN) | hit=4, 0.04 ms | hit=4, 0.05 ms |
+| per-hop total | 80 buffer pins, ~3 ms | 14 (last short hop 12) |
+| per full walk | 3200 pins, ~0.12 s DB time, 0.46 s wall (40 direct API hops; session 251's end-to-end 0.65 s adds the web walk driver) | 26 pins, 5 stmts, 2 hops |
+
+OFFSET deepening changes the SORT algorithm but not the buffers: top-N
+heapsort while the skip bound is near, full quicksort at OFFSET 1950 (the
+page needs rows 1951..2000 of the sorted run). All heap-resident (shared
+hit only).
+
+**Sort-index verdict (premise corrected).** The roadmap asked for "EXPLAIN
+proof the rating-DESC/id-ASC sort stays index-served at 2010 rows" — the
+premise is false BY CONSTRUCTION and the measurement proves it decisively:
+`restaurants` carries PK(id), UQ(slug), btree(ownerId), btree(cityId) and
+three GIN trgm indexes (pg_indexes readback) — nothing that can feed
+`ORDER BY rating DESC, id ASC`. With `SET enable_seqscan = off` the planner
+STILL picks the heap scan + sort (penalty cost 1e8+X, identical plan shape
+and buffers): there is no alternative access path to prefer, not a cost
+preference. Session 79's deliberate "no sort-index" decision is now
+quantified at the ceiling: 41 pages scanned + ~2.5 ms sorted per hop, once
+per TTL window, constant above 2000 rows — while a rating index would be
+rewritten by EVERY review that recomputes `restaurants.rating`. Not worth
+it at this shape; revisit only if the corpus grows ~10x (the walk stays 40
+pages, but the per-hop heap scan scales linearly). Harness note: the
+noseq arms measured ~117 ms until the cause was isolated — the 1e8 penalty
+cost trips JIT (`jit_above_cost` 100000; A/B on the same query: 94.5 ms
+with JIT, Functions 4 / Inlining 49 ms, vs the identical plan under
+`jit=off`), not the plan.
+
+**Walk integrity at ceiling (free bonus of the bodies).** 40 pages, each
+200 with 50 items and total=2010, union of ids EXACTLY 2000 DISTINCT —
+session 237's `r.id ASC` tiebreaker holds across OFFSET pages at the
+ceiling, zero skip/duplicate overlap; page 41 never exists (clip), so the
+ten blind rows are SQL-invisible too — only the SITEMAP_LIST_TRUNCATED
+sentinel sees them, which is exactly why Phase 38 #3 must surface the
+coverage number where an operator can.
+
+Harness traps caught (six, ALL rig-side, zero product bugs): (1) pg logs
+the `DETAIL:  parameters:` continuation WITHOUT the `LOG:` token —
+classifying by LOG: silently drops every param map (hop-40 params then
+EXPLAIN a page-1 statement); (2) the statement-text strip must consume the
+whole prefix through `LOG:  execute <unnamed>:` — a leftover timestamp
+makes every `startswith('SELECT ...')` classifier silently miss; (3) a
+DELIMITER-CONSUMING findall (`(?:, \$n = |\Z)`) loses every other parameter
+— the value terminator must be a zero-width lookahead; (4) text-identical
+statements across hops (all 40 hours reads have the same `$1..$50` text)
+collapse in any by-text param map — later hops overwrite earlier; (5) the
+trailing bucket needs an explicit flush at parse end (Phase A has no marker
+after the last one); (6) the 51-row arms MUST run before inflation —
+measured after, their plans/estimates silently describe the 2010-row table
+(A51/B2010 arms came out byte-identical until the split). Windows
+otherwise behaved exactly per the session-79/150/151 doctrine: markers
+`grep -v`-excluded from counts, run-unique marker tokens,
+`ALTER DATABASE ... SET log_statement='all'` as postgres BEFORE the pool
+connects, scratch-DB-name on every marker call.
+
 ### Nightly verdict history + the dead-nightly sentinel — December 28, 2026 (session 245, Phase 36 #4)
 
 Problem: every perf-check verdict JSON carried the whole story but lived in
