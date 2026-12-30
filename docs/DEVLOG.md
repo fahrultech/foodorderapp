@@ -4,6 +4,86 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-30 09:24 — Session 251 — Phase 37 closed (all five items): the walk-ceiling scale arm RAN — a 2010-restaurant scratch corpus (6 seed + 2004 synthetic, ten rows above the 2000-row bound) put a genuinely clipped page walk through the real `next start` stdout: `SITEMAP_LIST_TRUNCATED entries=2000 of total=2010 at MAX_PAGES=40` fired live once per walk, and the shipped `ops/web-log-scan` reader turned that same tail into its CRITICAL alert (exit 1) end to end. The drill is now a PERMANENT above-ceiling block in `ops/perf-check.sh` (inert at nightly scale), and the first ceiling run live-caught a rig bug the pages=2 arm could not surface: the crawl-pages budget must CLIP at MAX_PAGES.
+
+**Built:**
+
+- `ops/perf-check.sh` — three pieces:
+  (1) the product-bound mirrors `TRUNC_PAGE_LIMIT=50`,
+  `TRUNC_MAX_PAGES=40`, derived `TRUNC_CEILING=$((...))` next to the
+  existing WALK_GREP (contract-test pinned, see below);
+  (2) the CEILING DRILL block after the guest analyzer: when
+  `R_TOTAL > TRUNC_CEILING` the run must carry >=1 truncated line in the
+  web stdout tail, the truncated count must EQUAL the store count
+  (above the ceiling every clipped walk warns once and stores once), and
+  `node ops/web-log-scan.mjs --log <the same web.log> --json` must answer
+  exit 1 with the fired set EXACTLY `sitemap_list_truncated` (exit 0 over
+  a real truncated log = CRITICAL rule not enforcing = regression; exit 2
+  = dead scanner = rig-broken per session-115 doctrine). Fully guarded by
+  the R_TOTAL test, so the below-ceiling nightly never executes a single
+  new process; (3) THE FIX: `CRAWL_PAGES` now clips at MAX_PAGES —
+  run 1 proved the old `ceil(R_TOTAL/50)` = 41 fabricated three REGRESSION
+  reasons (liveness `40 >= 41`, stores `1 != 40/41`, control
+  `160 != 4x41=164`) on a perfectly correct 40-fetch clipped walk; the
+  session-244 pages=2 arm could not surface this because the ceil equals
+  the true cost only below the ceiling. The inflation self-report and the
+  header knob docs now speak the clip too.
+- `ops/load-test.contract.test.mjs` — five new source-drift asserts: the
+  rig `PAGE_LIMIT`/`MAX_PAGES` mirrors equal the product literals
+  (MAX_PAGES had NO ops-side mirror before — a silent bound move made the
+  drill inert or mis-firing), the ceiling is DERIVED not a third literal,
+  the pages budget carries the MAX_PAGES clip line, and the drill greps
+  the exact warn token + the exact CRITICAL rule name. CI selftest count
+  unchanged (186) — the asserts live inside the existing file.
+- Docs: `docs/PERFORMANCE.md` new "Ceiling scale arm" section — the exact
+  rule-by-rule table at pages=40 (ceiling `(floor(33/600)+1+2) x 40 =
+  120`, liveness `40 >= 40`, whole `40 % 40`, stores `1 == 40/40`,
+  control `160 == K x 40`, the once-per-walk sentinel lines, the scanner
+  CRITICAL read-back, and the amortization-at-the-ceiling record: worst
+  case crawl cost per TTL window is ONE 40-hop walk (sitemap_ms cold-walk
+  max 648.86 ms, med 8.94), 2000-row feed blind spot is the OPERATOR-
+  FACING meaning); ROADMAP Phase 37 ticked + **Phase 38 opened** (five
+  items from the Test/Perf/Ops/Product/UX loops: analyzer ceiling-arm
+  unit twin, statement-budget side of the clipped walk, admin crawl-
+  coverage card, customer-side refund ledger, driver-portal mobile pass).
+
+**Verified:**
+
+- Run 1 (pre-clip-fix) exit 1: the three analyzer/control reasons named
+  exactly the ceil-vs-clip mismatch — proof the rules are live, not
+  decorative — while the ceiling drill lines themselves were already
+  green (`truncated lines 1 (stores 1)`, `web-log-scan CRITICAL
+  confirmed (exit 1, sitemap_list_truncated fired)`).
+- Run 2 (after the clip) `PERF_CHECK_ARM=guest
+  PERF_CHECK_INFLATE_RESTAURANTS=2004 PERF_CHECK_BUILD=0` exit 0 GREEN
+  end to end on the full migration chain + seed + inflation: window 33 s
+  / walk fetches 40 / stores 1 / pages 40; live control 160/160, stores
+  0, ok 4/4; guest arm 29 iters / 188 reqs (expectedRequests EXACT) /
+  crawl_reads 58 / p95 14.17 ms / checks 100% / guest_orders 4/4
+  orphans 0; DB dropped by the trap, tree clean.
+- Web-side witnesses read back from the run logDir: the stdout tail
+  carries `SITEMAP_LIST_TRUNCATED entries=2000 of total=2010 at
+  MAX_PAGES=40` + `SITEMAP_SNAPSHOT_STORED entries=2000` (not 2010);
+  the control log carries 4 truncated lines (once per always-live
+  clipped walk); a manual text-mode `ops/web-log-scan.mjs --log` over
+  the same file: exit 1, `ALERT [critical] sitemap_list_truncated (1)
+  last={entries:2000,total:2010}`, counts truncated=1 stored=1.
+- `bash -n ops/perf-check.sh` clean; CI-shape ops selftests under
+  `env -i`: 186/186 pass (SAME count as HEAD — file-level tally);
+  `node ops/doc-integrity.mjs` issues=0; sanitizer codepoint scan of
+  every added line: no U+2026 masks, no asterisk-mask sequences, no
+  backslash-u escapes.
+- No API/web source touched: jest suite, both builds, the bundle table
+  and the e2e suite are untouched by construction (rig + docs only).
+
+**Left for next sessions:** Phase 38 #1 (analyzer ceiling unit twin + the
+40-vs-41 mismatch red arm) is the cheap durable twin of today's fix.
+The nightly history now carries this run's record (trend line reads it);
+if the dead-nightly sentinel ever fires on a host where nobody ran the
+ceiling drill, that is expected — the drill stays one-off by design.
+
+---
+
 ## 2026-12-29 22:05 — Session 250 — Phase 37 #4 closed: the LATE portal surfaces now hold the session-91 states contract where they didn't already — reviews got a first-paint skeleton and a real fix (a failed Load more keeps the last-good rows behind an amber strip instead of hiding them behind a page-level card), the OrderAgain island moved its dead/4xx arms onto the shared PortalOffline/PortalLoadFailed furniture via a new `compact` prop, and a new 7-test spec pins all three surfaces — every behavior leg RED-first on the stashed tree.
 
 **Built:**

@@ -2936,13 +2936,61 @@
   (+114/+185/+126 page-local, −390/−392 shared-regroup on the two
   detail/receipt rows that inlined the module, +243 /orders/my),
   adopted prior-CI + exact delta.)
-- [ ] Perf: the walk-ceiling scale arm — session 244 proved pages=2;
+- [x] Perf: the walk-ceiling scale arm — session 244 proved pages=2;
   inflate a scratch corpus ABOVE `MAX_PAGES x PAGE_LIMIT` (50 x 40 =
   2000) in one-off arms (a second `PERF_CHECK_INFLATE_RESTAURANTS`
   draw + raised knobs), prove `SITEMAP_LIST_TRUNCATED` fires live on
   the real web stdout tail AND the `ops/web-log-scan.sh` CRITICAL
   verdict reads it, record the amortization arithmetic at the ceiling
   in docs/PERFORMANCE.md.
+  (2026-12-30, session 251; 2010-row guest arm went GREEN with the
+  sentinel fired once (`entries=2000 of total=2010 at MAX_PAGES=40`)
+  on the real next-start tail + shipped scanner exit 1 CRITICAL over
+  the same file; the rig gained a permanent above-ceiling drill block
+  (warn==store + fired-set pins, inert below the ceiling) and the
+  ceiling mirrors are contract-test pinned. LIVE-CAUGHT rig bug: the
+  pages budget must CLIP at MAX_PAGES - run 1 REDed liveness/stores/
+  control on `ceil=41` vs the true 40-fetch walk, fixed + pinned.)
+
+## Phase 38 — Feed-budget truth, refund visibility & mobile parity (opened 2026-12-30, Phase 37 exhausted by session 251; from the Test / Perf / Ops / Product / UX evergreen loops)
+
+- [ ] Test: pin the ceiling arithmetic as a unit twin — the session-251
+  ceiling drill runs live but only through a full k6 guest arm;
+  `ops/perf-check.analyze.test.mjs` carries 2-page/3-page arms, never the
+  CLIPPED shape: add `--crawl-pages 40` arms (40 fetches / 1 store /
+  ceiling `(w+3)x40` / control 160) AND a pages-mismatch red arm (fetches
+  40 vs crawl-pages 41 — the exact run-1 bug class) so the clip fix is
+  fixture-guarded, not just live-guarded.
+- [ ] Perf: the statement-budget side of the ceiling walk — the drill
+  counts FETCHES; session 79/150's query-logger windowing never saw a
+  clipped walk. One-off arm on the 2010-row corpus (reuse
+  `PERF_CHECK_INFLATE_RESTAURANTS` + the log_statement='all' rig): exact
+  statements for one full clipped walk (expect 2-3 per hop -> 80-120),
+  EXPLAIN proof the rating-DESC/id-ASC sort stays index-served at 2010
+  rows, and the per-hop buffer count vs the 51-row shape — record in
+  docs/PERFORMANCE.md next to the session-251 table.
+- [ ] Ops: crawl-coverage visible in the ADMIN panel before the nightly
+  scans — above 2000 restaurants the sitemap goes blind to the tail and
+  today the only signal is a web-log CRITICAL (next scan + tail bound).
+  Surface `sitemap coverage = min(total, MAX_PAGES x PAGE_LIMIT) / total`
+  on the admin overview (API-side constant mirror + DTO field, pinned by
+  the same drift discipline as the ops mirrors; web card EN/ID; spec +
+  live smoke).
+- [ ] Product: customer-side refund ledger on the receipt — the
+  append-only `payment_refunds` rows (session 40) are ADMIN-only; the
+  web receipt shows just the accumulated `refundedCents`. Extend the
+  GET /payments/:id/refunds viewer ladder with the receipt rungs (owner
+  bearer, contactEmail/rt proof — read the receipt-envelope truths FIRST)
+  and list per-refund amounts + dates under the existing refund note
+  (EN/ID; bundle A/B; e2e pins — an empty ledger must render NOTHING,
+  never an empty-state lie).
+- [ ] UX: driver portal mobile parity — session 83's 360x800 audit
+  covered the storefront; the driver live board (session 58) and its
+  status ladder never got viewport coverage. Tap-target sizes, sticky
+  actions vs the feed, no horizontal scroll, wake-up cues reachable one-
+  handed; e2e `mobile-driver` spec mirroring the mobile-cart-checkout
+  pins.
+
 
 ## Completed
 

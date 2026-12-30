@@ -1858,6 +1858,59 @@ From now on the analyzer selftests keep the scaled arithmetic honest
 reproducible on demand. No CI workflow change — the nightly stays at seed
 scale (pages=1) exactly as shipped in 241.
 
+### Ceiling scale arm — pages clipped at MAX_PAGES, the TRUNCATED sentinel runs LIVE — December 30, 2026 (session 251, Phase 37 #5)
+
+Session 244 proved the pages arm up to pages=2. The row CEILING itself
+(`MAX_PAGES x PAGE_LIMIT = 40 x 50 = 2000`, session 237's crawl-cost bound)
+had only ever been exercised by unit fixtures: `e2e/sitemap-snapshot.test.mjs`
+fires the clip against a stub server and `ops/web-log-scan.test.mjs` feeds
+the scanner canned lines. What nothing had proven end to end was the whole
+chain on a REAL process: a clipped page walk inside `next start` writes
+`SITEMAP_LIST_TRUNCATED` to the WEB's own stdout tail AND `ops/web-log-scan.sh`
+reads exactly that file shape as the CRITICAL alert. This arm runs it.
+
+`PERF_CHECK_ARM=guest PERF_CHECK_INFLATE_RESTAURANTS=2004 PERF_CHECK_BUILD=0
+ops/perf-check.sh` (2010 rows over the 6-row seed = 10 above the ceiling;
+smoke profile, scratch web on :4121 with SITEMAP_TTL_SEC=600), verdict
+**0 green**:
+
+| measurement | value | exact rule hit |
+| --- | --- | --- |
+| restaurants | **6 seed + 2004 synthetic = 2010** | `R_NOW == R_SEED + INFLATE` self-verified; inflation report reads `walk pages 40 of max 40` |
+| crawl_pages | **40** (the CLIP) | `min(ceil(2010/50), MAX_PAGES)` — see the live-caught rig fix below; the walk stops at the bound, page 41 never exists |
+| amortized window | 33 s / **40 walk fetches / 1 store** | cold walk = pages 1..40 then silence; 28 of the 29 sitemap legs (58 crawl_reads = both web legs x 29 iters) served from the snapshot for ZERO fetches — ceiling `(floor(33/600)+1+2) x 40 = 120`, liveness `40 >= 40`, whole `40 % 40 == 0`, stores `1 == 40/40` |
+| **SITEMAP_LIST_TRUNCATED** | **1 line, `entries=2000 of total=2010 at MAX_PAGES=40`** | on the real `next start` stdout tail — the ten rows above the ceiling are the delta between total and entries; fired ONCE per clipped walk (1 == 1 stores) |
+| snapshot size | `SITEMAP_SNAPSHOT_STORED entries=2000` (not 2010) | the web-log-side witness the feed genuinely CLIPPED |
+| web-log-scan over the same file | **exit 1, `ALERT [critical] sitemap_list_truncated`** with `last={entries:2000,total:2010}`, storm rule ok | the CRITICAL verdict is produced by the SHIPPED scanner reading the SHIPPED emitter — the unit round-trip (session 243) now has a live twin |
+| live control (TTL=0, K=4) | **160/160 fetches, 0 stores, ok 4/4** | `== K x pages` at the clip (4x40); `web-control.log` carries 4 truncated lines — once per always-live clipped walk |
+| guest arm shape | 29 iters / 188 reqs (= expectedRequests EXACT) / crawl_reads 58 / p95 14.17 ms / 4 fixtures orphans 0 | corpus-independent arithmetic held |
+| crawl leg latency | sitemap_ms med 8.94, **max 648.86 ms** (the one cold 40-page walk), avg 31.95 | amortization at the ceiling: worst-case crawl cost per TTL window is 40 API list fetches (~2-3 statements each, session-241 pin) and 0 thereafter until expiry — a crawler never pays more than ~0.65 s + a bounded walk no matter how large the corpus grows |
+
+**Live-caught rig bug (first run of this arm, exit 1):** the crawl-pages
+budget was `ceil(R_TOTAL/50)` = **41** while the clipped walk costs exactly
+`MAX_PAGES` = **40** fetches. Three rules then REDed against a perfectly
+correct product: liveness `40 >= 41`, stores `1 != 40/41`, control
+`160 != 164`. Session 244 at pages=2 could not surface this — the ceil
+equals the true cost only BELOW the ceiling. Fixed by clipping the budget
+(`CRAWL_PAGES > TRUNC_MAX_PAGES -> TRUNC_MAX_PAGES`), which is a no-op for
+the nightly shape (6 rows -> pages 1), pinned as a source-drift assert in
+`ops/load-test.contract.test.mjs` together with the rig's `PAGE_LIMIT`/
+`MAX_PAGES`/derived-ceiling mirrors — a product-side bound move now reds the
+selftest instead of silently skipping (or mis-skipping) the drill.
+
+The drill block itself asserts above the ceiling: >=1 truncated line in
+web.log, truncated-count == store-count (every clipped walk warns once), and
+the scanner's verdict (exit 1 + fired-set EXACTLY `sitemap_list_truncated`)
+— regression when the sentinel stops firing, rig-broken when the scanner
+itself cannot read its source. Fully inert below the ceiling, so the nightly
+stream is byte-identical.
+
+Operational meaning: above 2000 restaurants the sitemap silently goes blind
+to the newest rows — that is a product decision (bounded crawl cost), but it
+must never be SILENT: one line per clipped walk on the web stdout, and the
+systemd `foodorder-web-log-scan` unit turns it into a CRITICAL page the
+moment the corpus crosses the bound.
+
 ### Nightly verdict history + the dead-nightly sentinel — December 28, 2026 (session 245, Phase 36 #4)
 
 Problem: every perf-check verdict JSON carried the whole story but lived in
