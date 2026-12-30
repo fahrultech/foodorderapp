@@ -665,6 +665,34 @@ assert.ok(
   rigSrc.includes(`WALK_GREP='GET /api/restaurants?${SITEMAP_WALK_QUERY}'`),
   'perf-check.sh must grep the exact walk shape (API global prefix + list route)',
 );
+// Phase 37 #5: the ceiling drill's mirrors must ride the PRODUCT bound.
+// MAX_PAGES had no ops-side mirror before session 251 — a silent bound move
+// would make the drill inert above a real ceiling (or fire it below one).
+const maxPages = /const MAX_PAGES = (\d+)/.exec(webSrc)?.[1];
+assert.equal(maxPages, '40', 'sitemap MAX_PAGES moved — update TRUNC_MAX_PAGES in perf-check.sh together');
+const rigPageLimit = /TRUNC_PAGE_LIMIT=(\d+)/.exec(rigSrc)?.[1];
+const rigMaxPages = /TRUNC_MAX_PAGES=(\d+)/.exec(rigSrc)?.[1];
+assert.equal(rigPageLimit, pageLimit, 'the rig PAGE_LIMIT mirror drifted from the product literal');
+assert.equal(rigMaxPages, maxPages, 'the rig MAX_PAGES mirror drifted from the product literal');
+assert.ok(
+  rigSrc.includes('TRUNC_CEILING=$((TRUNC_PAGE_LIMIT * TRUNC_MAX_PAGES))'),
+  'the rig ceiling must be DERIVED from the two mirrors, never a third literal',
+);
+assert.ok(
+  rigSrc.includes('(( CRAWL_PAGES > TRUNC_MAX_PAGES )) && CRAWL_PAGES=$TRUNC_MAX_PAGES'),
+  'the crawl-pages budget must CLIP at MAX_PAGES — a clipped walk costs 40 fetches, not ceil(total/50) (session 251 live-caught)',
+);
+// The drill arms on the marker tokens too — pin the rig greps against the
+// same literals the scanner pins in web-log-scan.test.mjs (source drift here
+// would silently skip the whole ceiling block on a renamed line).
+assert.ok(
+  rigSrc.includes("grep -cF 'SITEMAP_LIST_TRUNCATED'"),
+  'the ceiling drill must grep the exact product warn token',
+);
+assert.ok(
+  rigSrc.includes('select(.name=="sitemap_list_truncated" and .fired==true)'),
+  'the ceiling drill must require the CRITICAL rule to be the FIRED one',
+);
 const robotsSrc = readFileSync(join(here, '..', 'apps', 'web', 'app', 'robots.ts'), 'utf8');
 assert.ok(robotsSrc.includes("dynamic = 'force-dynamic'"), 'robots went build-static — the crawl leg would measure a baked page, not the live surface (session 234)');
 assert.ok(robotsSrc.includes("absoluteSiteUrl('/sitemap.xml')"), 'the robots Sitemap derivation moved — update robotsOk together');

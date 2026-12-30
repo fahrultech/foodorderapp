@@ -53,6 +53,11 @@
 #                          Scaled one-off arm (Phase 36 #3): 45 lands 51 rows
 #                          over the 6-row seed = TWO sitemap-walk pages, so the
 #                          amortization gate's pages arm runs live past pages=1.
+#                          Ceiling drill (Phase 37 #5): 2004 lands 2010 rows
+#                          ABOVE the walk ceiling (TRUNC_CEILING below) — the
+#                          guest arm then ALSO runs the live truncation drill
+#                          (SITEMAP_LIST_TRUNCATED on the real web stdout tail
+#                          + the ops/web-log-scan CRITICAL verdict reading it).
 #                          rating 1.0 keeps the guest bootstrap ids[0] pick on
 #                          the seeded 4.9 menu restaurant (sort=rating DESC).
 #   PERF_CHECK_WEB         1 = crawl gate with a scratch next start (DEFAULT),
@@ -159,6 +164,15 @@ HISTORY_MAX=20
 # all three byte-equal, so a product-side PAGE_LIMIT move reds the selftest
 # instead of silently vacuating the amortization gate.
 WALK_GREP='GET /api/restaurants?limit=50&page='
+
+# Mirrors of the product walk bound (apps/web/lib/sitemap-snapshot.ts
+# PAGE_LIMIT x MAX_PAGES = the crawl feed's hard row ceiling). The ceiling
+# drill below activates when the inflated corpus exceeds it; the contract
+# selftest pins ALL THREE literals against the product source, so a bound
+# move reds the selftest instead of silently skipping the drill.
+TRUNC_PAGE_LIMIT=50
+TRUNC_MAX_PAGES=40
+TRUNC_CEILING=$((TRUNC_PAGE_LIMIT * TRUNC_MAX_PAGES))
 
 RUN_ID="perf124-$$-$(date +%s)"
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/foodorder-perfcheck-XXXXXX")"
@@ -496,7 +510,7 @@ if [[ "$INFLATE" != 0 ]]; then
     || fail2 "cannot verify the inflated restaurants count"
   (( R_NOW == R_SEED + INFLATE )) \
     || fail2 "inflation wrote $((R_NOW - R_SEED)) rows, expected $INFLATE"
-  log "restaurants inflated: $R_SEED seed + $INFLATE synthetic = $R_NOW total (walk pages $(( (R_NOW + 49) / 50 )))"
+  log "restaurants inflated: $R_SEED seed + $INFLATE synthetic = $R_NOW total (walk pages $(( (R_NOW + 49) / 50 > TRUNC_MAX_PAGES ? TRUNC_MAX_PAGES : (R_NOW + 49) / 50 )) of max $TRUNC_MAX_PAGES)"
 fi
 
 log "booting scratch API on :$PORT (limiter buckets relaxed, boot-time only)"
@@ -646,10 +660,15 @@ if [[ "$ARM" != write ]]; then
       # Pages one FULL walk costs, from the live DB — never a remembered
       # constant (session 124 cross-check doctrine). Seed ships 6..10 rows
       # (single page); an inflated corpus scales the ceiling automatically.
+      # ABOVE the row ceiling the walk CLIPS at MAX_PAGES: a 2010-row corpus
+      # costs 40 fetches, NOT ceil(2010/50)=41 (session 251 caught this live:
+      # the uncapped ceil reded liveness 40>=41, stores 1!=40/41 and the
+      # control 160!=164 on a perfectly correct clipped walk).
       R_TOTAL="$(pscratch -c 'SELECT count(*) FROM restaurants' | tr -d '[:space:]')"
       [[ "$R_TOTAL" =~ ^[0-9]+$ ]] && (( R_TOTAL > 0 )) \
         || fail2 "cannot read the restaurants total for the crawl page budget"
-      CRAWL_PAGES=$(( (R_TOTAL + 49) / 50 )); (( CRAWL_PAGES < 1 )) && CRAWL_PAGES=1
+      CRAWL_PAGES=$(( (R_TOTAL + 49) / 50 )); (( CRAWL_PAGES > TRUNC_MAX_PAGES )) && CRAWL_PAGES=$TRUNC_MAX_PAGES
+      (( CRAWL_PAGES < 1 )) && CRAWL_PAGES=1
       # Window anchors: API access-line offset BEFORE the k6 run (the write
       # arm's earlier traffic must never count) and the wall-clock instant.
       CRAWL_BASE="$(wc -l < "$LOG")"
@@ -718,6 +737,52 @@ if [[ "$ARM" != write ]]; then
       *)   G_ANALYZE_JSON="{\"reasons\":[\"guest analyzer process failed (rc $G_ANALYZE_RC)\"]}"
            G_VERDICT=rig-broken; G_CODE=2 ;;
     esac
+    # ---- CEILING DRILL (Phase 37 #5, session 251) --------------------------
+    # When the corpus sits ABOVE the product walk bound, the live run must
+    # have produced the truncation sentinel on the WEB's own stdout tail AND
+    # the sentinel scanner must read that file as the CRITICAL alert. This
+    # is the pair to the session-242 scanner unit arms: the scanner knows the
+    # line shape; this arm proves a REAL clipped walk EMITS it and the whole
+    # chain (product warn -> next start stdout -> web-log-scan CRITICAL) is
+    # live, not just fixture-fed. Inert below the ceiling (the nightly shape
+    # never enters it — byte-identical).
+    if [[ "$WEB_GATE" == 1 && "$R_TOTAL" -gt "$TRUNC_CEILING" ]]; then
+      TRUNC_LINES="$(grep -cF 'SITEMAP_LIST_TRUNCATED' "$RUN_DIR/web.log" || true)"
+      [[ "$TRUNC_LINES" =~ ^[0-9]+$ ]] || TRUNC_LINES=0
+      log "ceiling drill: restaurants $R_TOTAL > ceiling $TRUNC_CEILING, truncated lines $TRUNC_LINES (stores $SNAP_STORES)"
+      if [[ "$TRUNC_LINES" -lt 1 ]]; then
+        # The corpus clipped the walk but NO warn line reached the web stdout —
+        # a product-side break of the session-237 crawl-cost contract.
+        G_VERDICT=regression; G_CODE=1
+        GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }ceiling drill: walk clipped at $R_TOTAL restaurants (>$TRUNC_CEILING) but the web log carries zero SITEMAP_LIST_TRUNCATED lines — the sentinel stopped firing"
+      elif [[ "$TRUNC_LINES" != "$SNAP_STORES" ]]; then
+        # Warns and stores must be EQUAL above the ceiling: the truncation
+        # fires once per walk (inside fetchAllRestaurantRows, before the
+        # loop exits) and every successful walk stores — so every clipped
+        # walk contributes exactly one of each marker line.
+        G_VERDICT=regression; G_CODE=1
+        GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }ceiling drill: $TRUNC_LINES truncated lines disagree with $SNAP_STORES snapshot stores — above the ceiling every walk is clipped, so the two counts must match"
+      fi
+      # Scanner leg: the SAME file, through ops/web-log-scan.mjs, must report
+      # the CRITICAL sitemap_list_truncated rule as fired (exit 1). A scanner
+      # that reads the sentinel as healthy over a real clipped-walk log is the
+      # dead-gate class (session 115 doctrine).
+      SCAN_JSON="$(node "$REPO_ROOT/ops/web-log-scan.mjs" --log "$RUN_DIR/web.log" --json 2>/dev/null)" || SCAN_RC=$?
+      SCAN_RC=${SCAN_RC:-0}
+      SCAN_CRIT="$(jq -r '[.rules[]? | select(.name=="sitemap_list_truncated" and .fired==true)] | length' <<<"$SCAN_JSON" 2>/dev/null)"
+      if [[ "$SCAN_RC" == 0 ]]; then
+        G_VERDICT=regression; G_CODE=1
+        GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }ceiling drill: web-log-scan exited 0 (healthy) over a log with $TRUNC_LINES truncated lines — the CRITICAL rule is not enforcing"
+      elif [[ "$SCAN_RC" != 1 ]]; then
+        G_VERDICT=rig-broken; G_CODE=2
+        GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }ceiling drill: web-log-scan exit $SCAN_RC (expected 1 = ALERTING) — scanner could not read its own source"
+      elif [[ "$SCAN_CRIT" != 1 ]]; then
+        G_VERDICT=regression; G_CODE=1
+        GUEST_EXTRA_REASONS="${GUEST_EXTRA_REASONS:+$GUEST_EXTRA_REASONS; }ceiling drill: web-log-scan alerting but sitemap_list_truncated not fired ($SCAN_CRIT of 1) over a real truncated log"
+      else
+        log "ceiling drill: web-log-scan CRITICAL confirmed (exit 1, sitemap_list_truncated fired)"
+      fi
+    fi
     if [[ "$G_VERDICT" != rig-broken ]]; then
       # Guest DB truth: the arm created EXACTLY GFIX anonymous orders, each
       # with exactly one succeeded payment (the setup rt ladder), and its
