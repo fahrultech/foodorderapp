@@ -125,6 +125,14 @@ describe('AdminService', () => {
       },
     });
     expect(result.recentUsers[0]).not.toHaveProperty('passwordHash');
+    // Phase 38 #3: the crawl-coverage block rides the SAME restaurantTotal
+    // (6 here, under the 2000 mirror ceiling -> full coverage, not blind).
+    expect(result.sitemap).toEqual({
+      totalRestaurants: 6,
+      crawlableRestaurants: 6,
+      crawlCeiling: 2000,
+      truncated: false,
+    });
     expect(result.recentUsers[0]).toMatchObject({ email: 'admin@example.com', role: 'admin' });
     expect(result.recentRestaurants[0]).toMatchObject({ ownerName: 'Owner One' });
     expect(result.recentOrders[0]).toMatchObject({

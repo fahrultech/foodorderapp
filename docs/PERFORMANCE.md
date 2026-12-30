@@ -832,7 +832,7 @@ measures them (the session-177 doctrine).
 | `/dashboard/reviews` | 142046 |
 | `/driver` | 143356 |
 | `/driver/[orderId]` | 142912 |
-| `/admin` | 142869 |
+| `/admin` | 143017 |
 | `/account` | 140512 |
 | `/addresses` | 140556 |
 | `/favorites` | 139787 |
@@ -845,6 +845,19 @@ measures them (the session-177 doctrine).
 | `/map` | 137938 |
 | `/orders/[id]` | 151216 |
 | `/orders/my` | 146905 |
+
+Session-254 adoption (admin crawl-coverage card, Phase 38 #3): IN-PATH
+stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured
+a PURELY PAGE-LOCAL growth: `/admin` +149 B (the fourth CountCard, the
+optional `suffix` prop and the coverage branch fold into the admin page
+chunk) with the NINETEEN other rows byte-identical (d=0). The three-key x
+two-locale Portal addition stayed below the shared-chain gzip floor (the
+session-213/220 no-uniform shape) and the lib/api edit is interface-only
+(erased at compile time, session-160 rule); zero new Tailwind combos (the
+card reuses the existing CountCard classes). `/admin` re-adopted 142869 ->
+143017 (= prior CI budget + measured delta; local margins byte-intact:
+new-tree local 143006 leaves +11, the established band). A CI re-measure
+of a few bytes is one documented re-adopt cycle (session-190 protocol).
 
 Session-250 adoption (late-surface states parity, Phase 37 #4): IN-PATH
 stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured

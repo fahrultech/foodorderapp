@@ -667,6 +667,14 @@ export interface AdminOverview {
     restaurants: Record<'total' | 'open', number>;
     orders: Record<'total' | OrderStatus, number>;
   };
+  // Crawl-coverage block (API session 254, Phase 38 #3): the sitemap walk
+  // publishes min(total, PAGE_LIMIT x MAX_PAGES); truncated = blind tail.
+  sitemap: {
+    totalRestaurants: number;
+    crawlableRestaurants: number;
+    crawlCeiling: number;
+    truncated: boolean;
+  };
   recentUsers: SafeUser[];
   recentRestaurants: Array<{
     id: string;

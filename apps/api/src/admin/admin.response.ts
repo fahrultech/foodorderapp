@@ -58,8 +58,17 @@ export class AdminOrderRowResponse {
   @ApiProperty({ type: 'string', nullable: true, description: 'Free-text cancel detail beside the code (erased on account deletion).' }) cancelReasonText: string | null;
 }
 
+export class AdminSitemapCoverageResponse {
+  @ApiProperty({ type: 'integer', description: 'All restaurants on the platform (same count as counts.restaurants.total).' }) totalRestaurants: number;
+  @ApiProperty({ type: 'integer', description: 'min(total, crawlCeiling) — what the sitemap walk can actually publish.' }) crawlableRestaurants: number;
+  @ApiProperty({ type: 'integer', description: 'Derived PAGE_LIMIT x MAX_PAGES walk bound mirrored from apps/web/lib/sitemap-snapshot.ts (ops/load-test.contract.test.mjs pins the mirror).' }) crawlCeiling: number;
+  @ApiProperty({ description: 'True when total > crawlCeiling — the SITEMAP_LIST_TRUNCATED blind tail.' }) truncated: boolean;
+}
+
 export class AdminOverviewResponse {
   @ApiProperty({ type: () => AdminPlatformCountsResponse }) counts: AdminPlatformCountsResponse;
+  @ApiProperty({ type: () => AdminSitemapCoverageResponse, description: 'Crawl-coverage of the restaurant fleet against the sitemap walk ceiling (Phase 38 #3).' })
+  sitemap: AdminSitemapCoverageResponse;
   @ApiProperty({ type: () => [SafeUserResponse], description: 'Ten newest accounts; password hashes never leave the service.' })
   recentUsers: SafeUserResponse[];
   @ApiProperty({ type: () => [AdminRestaurantRowResponse], description: 'Ten newest restaurants.' })

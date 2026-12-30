@@ -11,6 +11,7 @@ import { CancelReasonWindowDto } from '../orders/dto/cancel-reason-window.dto';
 import { Restaurant } from '../restaurants/restaurant.entity';
 import { User, UserRole } from '../users/user.entity';
 import { toSafeUser } from '../common/safe-user';
+import { computeSitemapCoverage } from './sitemap-coverage';
 
 export const ADMIN_RECENT_USERS_LIMIT = 10;
 export const ADMIN_RECENT_RESTAURANTS_LIMIT = 10;
@@ -99,6 +100,9 @@ export class AdminService {
           cancelled: byStatus[OrderStatus.CANCELLED],
         },
       },
+      // Crawl-coverage block (Phase 38 #3): pure arithmetic over the
+      // restaurantTotal counted above — no extra statement on the route.
+      sitemap: computeSitemapCoverage(restaurantTotal),
       recentUsers: recentUsers.map(toSafeUser),
       recentRestaurants: recentRestaurants.map((restaurant) => ({
         id: restaurant.id,

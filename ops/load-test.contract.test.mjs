@@ -682,6 +682,33 @@ assert.ok(
   rigSrc.includes('(( CRAWL_PAGES > TRUNC_MAX_PAGES )) && CRAWL_PAGES=$TRUNC_MAX_PAGES'),
   'the crawl-pages budget must CLIP at MAX_PAGES — a clipped walk costs 40 fetches, not ceil(total/50) (session 251 live-caught)',
 );
+
+// Phase 38 #3: the ADMIN overview mirrors the SAME product bound for its
+// crawl-coverage DTO block (apps/api/src/admin/sitemap-coverage.ts). Same
+// discipline as the rig mirrors above: a silent move on either side REDS
+// this selftest, and the ceiling must stay DERIVED, never a third literal.
+const apiMirrorSrc = readFileSync(
+  join(here, '..', 'apps', 'api', 'src', 'admin', 'sitemap-coverage.ts'),
+  'utf8',
+);
+const apiPageLimit = /export const SITEMAP_PAGE_LIMIT = (\d+)/.exec(apiMirrorSrc)?.[1];
+const apiMaxPages = /export const SITEMAP_MAX_PAGES = (\d+)/.exec(apiMirrorSrc)?.[1];
+assert.equal(apiPageLimit, pageLimit, 'the API SITEMAP_PAGE_LIMIT mirror drifted from the product literal');
+assert.equal(apiMaxPages, maxPages, 'the API SITEMAP_MAX_PAGES mirror drifted from the product literal');
+assert.ok(
+  apiMirrorSrc.includes('SITEMAP_PAGE_LIMIT * SITEMAP_MAX_PAGES'),
+  'the API ceiling must be DERIVED from the two mirrors, never a third literal',
+);
+// The overview must actually SURFACE the block (a dead export would pass
+// every grep above while the admin panel keeps shipping the old shape).
+const apiServiceSrc = readFileSync(
+  join(here, '..', 'apps', 'api', 'src', 'admin', 'admin.service.ts'),
+  'utf8',
+);
+assert.ok(
+  apiServiceSrc.includes('sitemap: computeSitemapCoverage(restaurantTotal)'),
+  'overview() must embed the coverage block derived from restaurantTotal (no extra query)',
+);
 // The drill arms on the marker tokens too — pin the rig greps against the
 // same literals the scanner pins in web-log-scan.test.mjs (source drift here
 // would silently skip the whole ceiling block on a renamed line).

@@ -76,16 +76,18 @@ function CountCard({
   value,
   detail,
   testId,
+  suffix,
 }: {
   label: string;
   value: number;
   detail: string;
   testId: string;
+  suffix?: string;
 }) {
   return (
     <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm" data-testid={testId}>
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-stone-500">{label}</p>
-      <p className="mt-2 text-3xl font-black text-stone-900">{value}</p>
+      <p className="mt-2 text-3xl font-black text-stone-900">{value}{suffix}</p>
       <p className="mt-1 text-sm text-stone-500">{detail}</p>
     </article>
   );
@@ -251,6 +253,39 @@ export default function AdminPage() {
               })}
               testId="admin-count-orders"
             />
+            {/* Crawl coverage (Phase 38 #3, session 254): the sitemap walk
+                publishes at most PAGE_LIMIT x MAX_PAGES rows, so above that
+                ceiling the tail is INVISIBLE to crawlers. Surfacing it here
+                beats the only prior signal (a CRITICAL line in web logs that
+                the nightly scan catches after the fact). The `data.sitemap`
+                guard keeps an older API serving the legacy shape from
+                blanking the panel. No new Tailwind combos: this card is the
+                same CountArticle; the '%' suffix rides the existing node. */}
+            {data.sitemap && (
+              <CountCard
+                label={t('countCoverage')}
+                value={
+                  data.sitemap.totalRestaurants === 0
+                    ? 100
+                    : Math.round(
+                        (data.sitemap.crawlableRestaurants / data.sitemap.totalRestaurants) * 100,
+                      )
+                }
+                suffix="%"
+                detail={
+                  data.sitemap.truncated
+                    ? t('coverageBlind', {
+                        hidden: String(data.sitemap.totalRestaurants - data.sitemap.crawlableRestaurants),
+                        ceiling: String(data.sitemap.crawlCeiling),
+                      })
+                    : t('coverageDetail', {
+                        visible: String(data.sitemap.crawlableRestaurants),
+                        total: String(data.sitemap.totalRestaurants),
+                      })
+                }
+                testId="admin-crawl-coverage"
+              />
+            )}
           </section>
 
           <div className="mt-10">

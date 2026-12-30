@@ -15,6 +15,10 @@ test('admin can open the platform overview', async ({ page }) => {
   await expect(page.getByTestId('admin-count-users')).toContainText('1 drivers');
   await expect(page.getByTestId('admin-count-restaurants')).toContainText('6');
   await expect(page.getByTestId('admin-count-orders')).toContainText('10');
+  // Phase 38 #3 (session 254): crawl-coverage card. The seeded fleet (6) is
+  // far below the 2000-row walk ceiling -> 100% and the non-blind detail.
+  await expect(page.getByTestId('admin-crawl-coverage')).toContainText('100%');
+  await expect(page.getByTestId('admin-crawl-coverage')).toContainText('6 of 6 in the sitemap');
   await expect(page.getByRole('heading', { level: 2, name: 'Recent users' })).toBeVisible();
   await expect(page.getByText('admin@foodorder.app')).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Recent restaurants' })).toBeVisible();
