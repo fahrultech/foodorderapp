@@ -4,6 +4,57 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-30 12:52 — Session 252 — Phase 38 #1 closed: the session-251 ceiling drill now has a UNIT TWIN — six arms in `ops/perf-check.analyze.test.mjs` replay the run-2 numbers (29 iters / 188 reqs / 33 s / pages 40 clipped) as fixtures, the 40-vs-41 run-1 bug class is a two-reason RED arm, and each pinned rule is sabotage-proven — the clip fix is guarded in CI, not just live.
+
+**Built:**
+
+- `ops/perf-check.analyze.test.mjs` — six new tests in a labelled CEILING
+  ARMS section (file-only; analyzer, rig and product untouched):
+  (1) clipped-shape GREEN — `ceilingOpts` mirrors run 2 exactly
+  (walkFetches 40 / stores 1 / crawlPages 40 / window 33 s / ttl 600) and
+  pins facts crawlWindows 3, crawlFetchCeiling 120 (`(w+3) x 40` — the
+  scaled formula), crawlReads 58, expectedRequests 188;
+  (2) ceiling rule LIVE at the clipped shape — 4 un-amortized walks
+  (160 fetches, stores 4) red with EXACTLY one reason, the ceiling text
+  naming 120/3 windows/40 pages;
+  (3) pages-mismatch red — fetches 40 vs uncapped ceil 41 answers the
+  run-1 analyzer pair verbatim: vacuous liveness `40 < 41` AND stores
+  `1 != 0.9756...` (reasons.length pinned to 2);
+  (4) TTL=0 live control GREEN — K=4 always-live reads x 40 pages = 160
+  fetches, windows 31 (iters+2), ceiling 1240, stores 0 inert;
+  (5) control-vs-ceil-41 whole-walk RED — `160 % 41` torn walk, the
+  analyzer twin of the shell's run-1 `160 != 4x41=164` control drift;
+  (6) CLI round trip — `--crawl-pages 40` full flag set exits 0 with
+  facts.crawlFetchCeiling 120 (the ceiling shape through the exact argv
+  `ops/perf-check.sh` passes).
+
+**Verified:**
+
+- Baseline first: the ci.yml ops-selftests line verbatim under `env -i`
+  measured 186/186 at HEAD; after the arms it measures **192/192** (the
+  12-file list unchanged — file count 12, not a pin).
+- Non-vacuity, sabotage-proven on a scratch copy of the analyzer:
+  neutralizing each rule behind `false &&` — liveness floor, stores
+  agreement, ceiling comparison, whole-walk modulo — flipped its intended
+  ceiling arm RED in all four cases (and only the expected arms; e.g.
+  dead-ceiling also reds the three pre-252 ceiling arms, never the greens).
+  Clean copy restored: 57/57 file-level, exit 0.
+- Sanitizer codepoint scan over the 86 added diff lines: no U+2026 masks,
+  no asterisk-mask sequences, no backslash-u escapes; `git diff --check`
+  clean. `node ops/doc-integrity.mjs` issues=0 after tick + prepend.
+- No API/web/ops-source change: jest, both builds, the bundle table and
+  the e2e suite are untouched by construction (fixture file + docs only),
+  same discipline as session 251.
+
+**Left for next sessions:** Phase 38 #2 (statement-budget side of the
+clipped walk on the 2010-row corpus) is the top item. The analyzer itself
+needed no change: every ceiling rule already scaled with `--crawl-pages`,
+which is exactly why the run-1 bug lived one layer up in the rig's budget
+line — the `CRAWL_PAGES` clip stays pinned on the source side by
+`ops/load-test.contract.test.mjs` (session 251).
+
+---
+
 ## 2026-12-30 09:24 — Session 251 — Phase 37 closed (all five items): the walk-ceiling scale arm RAN — a 2010-restaurant scratch corpus (6 seed + 2004 synthetic, ten rows above the 2000-row bound) put a genuinely clipped page walk through the real `next start` stdout: `SITEMAP_LIST_TRUNCATED entries=2000 of total=2010 at MAX_PAGES=40` fired live once per walk, and the shipped `ops/web-log-scan` reader turned that same tail into its CRITICAL alert (exit 1) end to end. The drill is now a PERMANENT above-ceiling block in `ops/perf-check.sh` (inert at nightly scale), and the first ceiling run live-caught a rig bug the pages=2 arm could not surface: the crawl-pages budget must CLIP at MAX_PAGES.
 
 **Built:**

@@ -592,3 +592,89 @@ test('CLI: --crawl-arms round trip + garbage exits 2', () => {
   assert.equal(badN.code, 2, badN.out);
   assert.match(JSON.parse(badN.out).reasons.join(' '), /--walk-fetches expects a number/);
 });
+
+// ---------------------------------------------------------------------------
+// CEILING ARMS (session 252, Phase 38 #1) — the unit twin of session 251's
+// live ceiling drill on the 2010-row corpus. THE CLIP TRUTH: a corpus above
+// MAX_PAGES x PAGE_LIMIT costs EXACTLY MAX_PAGES (40) fetches per walk —
+// fetchAllRestaurantRows breaks at page 41, it is never fetched. Feeding the
+// uncapped ceil(2010/50)=41 into the gate fabricated three RED reasons on a
+// correct product (run 1: liveness 40>=41, stores 1!=40/41, shell control
+// 160!=4x41). The drill numbers mirrored below come straight from run 2:
+// 29 iters / 188 reqs / crawl_reads 58 / window 33 s / ttl 600 / fetches 40 /
+// stores 1 / pages 40 (clipped) — so these fixtures guard the clip fix in
+// CI, not just live.
+// ---------------------------------------------------------------------------
+
+/** Run-2 shape: 29 iters, 33 s window, ttl 600, pages CLIPPED at 40. */
+const ceilingOpts = (o = {}) =>
+  crawlOpts({ walkFetches: 40, snapshotStores: 1, crawlPages: 40, crawlWindowSec: 33, ...o });
+
+test('ceiling: the clipped 40-page cold walk amortizes GREEN at the drill numbers', () => {
+  const r = analyzeSummary(healthyCrawlSummary(29), ceilingOpts());
+  assert.equal(r.verdict, 'green', JSON.stringify(r.reasons));
+  assert.equal(r.facts.crawlReads, 58); // 29 x 2 — the live drill's count
+  assert.equal(r.facts.expectedRequests, 188); // 29*6 + 2 + 3*4 — run 2 exact
+  assert.equal(r.facts.crawlWindows, 3); // floor(33/600)+1+2
+  assert.equal(r.facts.crawlFetchCeiling, 120); // (w+3) x 40 — the scaled formula
+});
+
+test('ceiling: the ceiling rule is LIVE at the clipped shape (4 walks in 1 window reds)', () => {
+  // Un-amortized: every sitemap leg walks (4 stores implied). The only
+  // reason may be the ceiling itself — liveness/whole/stores all pass at
+  // 160 fetches of 40-page walks, proving the arm measures the ceiling rule.
+  const r = analyzeSummary(
+    healthyCrawlSummary(29),
+    ceilingOpts({ walkFetches: 160, snapshotStores: 4 }),
+  );
+  assert.equal(r.verdict, 'regression');
+  assert.equal(r.reasons.length, 1, JSON.stringify(r.reasons));
+  assert.match(r.reasons[0], /160 walk fetches in 33s exceed ceiling 120 \(3 TTL windows x 40 pages/);
+});
+
+test('ceiling: pages-mismatch red (fetches 40 vs uncapped ceil 41) — the run-1 bug class', () => {
+  // If the rig ever forgets the MAX_PAGES clip, a correct 40-fetch walk
+  // fabricates liveness + stores REDs (the shell-control twin lives in the
+  // TTL=0 arms below). This arm is the fixture guard for exactly that.
+  const r = analyzeSummary(healthyCrawlSummary(29), ceilingOpts({ crawlPages: 41 }));
+  assert.equal(r.verdict, 'regression');
+  assert.equal(r.reasons.length, 2, JSON.stringify(r.reasons));
+  assert.match(r.reasons[0], /crawl gate vacuous: 40 walk fetches < 41 pages/);
+  assert.match(r.reasons[1], /SITEMAP_SNAPSHOT_STORED lines 1 != 0\.9756\d+ walks implied by 40 fetches/);
+});
+
+test('ceiling: TTL=0 live control at the clipped walk (K=4 x 40 = 160) is GREEN, stores inert', () => {
+  // The drill's always-live control: 4 sitemap reads x 40 pages = 160
+  // fetches, stores 0 (TTL=0 never stores). windows = iters + headroom.
+  const r = analyzeSummary(
+    healthyCrawlSummary(29),
+    ceilingOpts({ sitemapTtl: 0, walkFetches: 160, snapshotStores: 0 }),
+  );
+  assert.equal(r.verdict, 'green', JSON.stringify(r.reasons));
+  assert.equal(r.facts.crawlWindows, 31); // 29 + 2
+  assert.equal(r.facts.crawlFetchCeiling, 1240); // 31 x 40
+});
+
+test('ceiling: control vs uncapped ceil (160 fetches, pages 41) reds the whole-walk rule — the 160!=164 shell class', () => {
+  // Same fixture, forgot-the-clip pages value: 160 is not a whole number of
+  // 41-page walks. Analyzer-side twin of the run-1 shell control drift.
+  const r = analyzeSummary(
+    healthyCrawlSummary(29),
+    ceilingOpts({ sitemapTtl: 0, walkFetches: 160, snapshotStores: 0, crawlPages: 41 }),
+  );
+  assert.equal(r.verdict, 'regression');
+  assert.equal(r.reasons.length, 1, JSON.stringify(r.reasons));
+  assert.match(r.reasons[0], /walk fetches 160 is not a whole number of 41-page walks/);
+});
+
+test('CLI: --crawl-pages 40 ceiling shape round trips to exit 0 with the scaled ceiling', () => {
+  const r = runCli(
+    ['--k6-rc', '0', '--arm', 'guest', '--crawl-arms', 'on', '--walk-fetches', '40',
+     '--snapshot-stores', '1', '--crawl-pages', '40', '--crawl-window-sec', '33', '--sitemap-ttl', '600'],
+    healthyCrawlSummary(29),
+  );
+  assert.equal(r.code, 0, r.out);
+  const parsed = JSON.parse(r.out);
+  assert.equal(parsed.verdict, 'green');
+  assert.equal(parsed.facts.crawlFetchCeiling, 120);
+});

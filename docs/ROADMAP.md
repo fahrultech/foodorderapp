@@ -2954,13 +2954,21 @@
 
 ## Phase 38 — Feed-budget truth, refund visibility & mobile parity (opened 2026-12-30, Phase 37 exhausted by session 251; from the Test / Perf / Ops / Product / UX evergreen loops)
 
-- [ ] Test: pin the ceiling arithmetic as a unit twin — the session-251
+- [x] Test: pin the ceiling arithmetic as a unit twin — the session-251
   ceiling drill runs live but only through a full k6 guest arm;
   `ops/perf-check.analyze.test.mjs` carries 2-page/3-page arms, never the
   CLIPPED shape: add `--crawl-pages 40` arms (40 fetches / 1 store /
   ceiling `(w+3)x40` / control 160) AND a pages-mismatch red arm (fetches
   40 vs crawl-pages 41 — the exact run-1 bug class) so the clip fix is
   fixture-guarded, not just live-guarded.
+  (2026-12-30, session 252; six ceiling arms on the run-2 shape (29 iters /
+  188 reqs / 33 s / ttl 600): clipped 40-page walk GREEN with ceiling 120 +
+  windows 3 pinned, ceiling rule LIVE at 160-vs-120 single-reason red,
+  40-vs-41 mismatch red carries EXACTLY the run-1 analyzer pair (vacuous
+  liveness + fractional-store disagreement), TTL=0 control 160=4x40 GREEN
+  stores-inert, 160-vs-41 whole-walk red as the shell 160!=164 twin, plus a
+  CLI `--crawl-pages 40` round trip; all four rules sabotage-proven red;
+  ops selftests 186 -> 192 under env -i, 12-file CI line unchanged)
 - [ ] Perf: the statement-budget side of the ceiling walk — the drill
   counts FETCHES; session 79/150's query-logger windowing never saw a
   clipped walk. One-off arm on the 2010-row corpus (reuse
