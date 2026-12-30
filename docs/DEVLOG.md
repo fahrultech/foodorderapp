@@ -4,6 +4,103 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-30 20:50 — Session 255 — Phase 38 #4 closed: the refund ledger is now customer-visible — `GET /payments/:id/refunds` swapped its ADMIN door for the receipt ladder (ADMIN, order-owner, any bearer on a GUEST order, typed `contactEmail` proof, magic-link `rt` with the money-family GUEST tier), and the web receipt lists per-refund amounts + dates under the existing accumulated note (EN/ID); an empty or failed trail read renders NOTHING, never an empty-state lie.
+
+**Built:**
+
+- `apps/api/src/common/payment-access.guard.ts` — NEW
+  `RefundLedgerAccessGuard extends PaymentAccessGuard`: admits an anonymous
+  caller that PRESENTS `contactEmail` (presence only — compare in the
+  ladder); bearer strictness, rt presence and the anonymous-nothing 401
+  baseline inherit byte-identically from the parent.
+- `apps/api/src/payments/payments.service.ts` — `listRefunds` is now the
+  ladder: `!isUuid`/unknown 404 before everything; ADMIN short-circuits
+  WITHOUT an order read (statement discipline); every other rung loads the
+  ORDER SCALARS once (`loadEagerRelations:false`) and decides in memory —
+  owner bearer or (guest order) any bearer, `normalizeContactEmail` compare
+  against the stored row (imported, one oracle, never a SQL predicate), and
+  `verifyReceiptAccessToken(rt, payment.orderId, secret)` with the GUEST tier
+  (an owned order's mailbox never becomes money state — mirrors the attempt-
+  list rung). Denial = the canonical `Payment not found` 404, attributed
+  restaurant only after the ladder passes.
+- `apps/api/src/payments/payments.controller.ts` — route guards swap; new
+  `@ApiQuery contactEmail/rt` docs; 403 error contract deleted; swagger
+  lists moved the op from bearer-required to the ladder family's public
+  shape (docs now serve `params=id,contactEmail,rt`).
+- Specs: `payment-rt-access.http.spec.ts` +10 ladder legs (rung parity
+  byte-identical bodies, guest-200/owned-404 rt tier, guard-before-pipe
+  inventory, empty-proof presentation); `payments.service.spec.ts` +5
+  ladder arms (admin short-circuit reads NO order row, foreign bearer
+  never queries the audit table, NULL-contactEmail defense arm, inert-rt
+  direct call); `payments.controller.spec.ts` re-pinned (+1; the old
+  RolesGuard 403 leg is now a ladder-forwarding leg, proof args forwarded
+  verbatim); query-surface-audit REGISTRY carries the two new `@Query`
+  sites with executable in-memory evidence;
+  uuid-route-params + receipt-envelope-sweep harnesses opened for the new
+  guard class (the sweep's refunds-401 baseline leg stays green — anonymous
+  with NO proof is byte-identical through the new guard).
+- Web: `lib/payments-types.ts` `PaymentRefundEntry` mirror; `lib/api.ts`
+  `listPaymentRefunds` (bearer-or-rt, same suffix idiom);
+  `components/PaymentPanel.tsx` — `refundedRow` derivation (succeeded OR
+  refunded row with cents back), a second effect fetching the trail on the
+  SAME rung the list read used, and ONE `ledgerBlock` rendered under the
+  partial-refund note and the fully-refunded line; `refunds.length > 0`
+  gate = empty trail renders nothing; a failed trail read collapses to the
+  same silence (the accumulated note above stays the truth).
+- `messages/{en,id}.json` — ONE new Order key each (surgical insert,
+  strict re-parse with duplicate-key veto, net +1 line/file).
+- `e2e/tests/refund-ledger.spec.ts` NEW (2 tests): signed-in owner — note
+  + ONE entry + ID-locale render + psql DELETE of the trail row → reload →
+  note STILL visible, ledger GONE (empty renders nothing); guest rt — the
+  trail rides the same capability (zero Authorization on the money POSTs).
+  Spec-side psql rig per session-213/227 (`-t` value witnesses; test-owned
+  payment id only).
+- `docs/PERFORMANCE.md` — bundle table session-255 adoption (below).
+
+**Verified:**
+
+- API: `nest build` green; full jest 137 suites / 2208 tests (+16 vs the
+  session-254 2192 baseline), serial, maxWorkers=2.
+- Live smoke on a scratch DB (38-migration chain from empty + seed, API on
+  :4011): 35/35 PASS — admin amounts+order+running-balances + trail-sum ==
+  row balance; owner/any-bearer/guest-order bodies byte-identical to admin;
+  stranger on OWNED = canonical 404 = unknown-id 404; padded/upper email
+  unlocks, wrong email + empty-email presentation deny 404; rt guest-200 /
+  owned-404 / foreign-404 / repeated-404; anonymous-no-proof 401 body
+  byte-identical to the ADMIN-era baseline; junk-bearer-beside-proof 401;
+  never-refunded 200 `[]`; malformed-id guard/pipe inventory (401 anon /
+  400 bearer / 400 proof-presented); DB truth 2 ledger rows + email
+  snapshots; live docs carry both new query params and no 403. Four
+  harness bugs caught on the rig (key-assembly ordering, a stray paren in
+  the refund helper, the stranger logging in with the SEED password, the
+  docs probe missing the /api prefix) — zero product bugs.
+- Full e2e x2 on fresh seeds: 273 passed (9.7m) then 273 passed (9.7m) —
+  the 271 baseline plus the 2 new refund-ledger tests. Two harness fixes on
+  the new spec en route: the signed-in leg must own its order (an
+  anonymous guest order stays invisible to a signed-in non-owner — product
+  behavior, session 76 ladder), and the psql value witness needs -t
+  (session-227 flag). Guest rt leg green first try.
+- Bundle A/B (IN-PATH stash/pop, .env.local aside both arms, cold builds):
+  the session-132 UNIFORM class fired — every untouched row EXACTLY +58 B
+  (1-key x 2-locale Order add + lib/api ride the shared chain), `/orders/[id]`
+  +278 total. All twenty rows adopted prior-CI + measured delta; local
+  margins +46..+55 under the adopted numbers, gate OK locally.
+- Sanitizer scan: 747 added lines, zero U+2026 / asterisk-mask sequences /
+  backslash-u literals (one DOUBLE-BACKSLASH quote escape DID land inside
+  the controller decorator from a patch payload and broke the TS string —
+  caught by a byte-level readback, reworded to plain ASCII; build green);
+  `git diff --check` clean; no entity/migration touched, CI drift pipeline
+  not required.
+
+**Left for next sessions:** Phase 38 #5 (driver portal mobile parity) is
+the top item. Watch the CI web job: all twenty rows moved with a UNIFORM
++58 pre-fund — a runner wobble lands as one documented re-adopt cycle
+(session-190 protocol). The fully-refunded ledger placement (under the
+`payment-unavailable` note) has API+unit coverage but no dedicated e2e
+footprint; cheap to pin next mobile-parity session if it rides along.
+
+---
+
 ## 2026-12-30 16:50 — Session 254 — Phase 38 #3 closed: the ADMIN overview now surfaces sitemap crawl-coverage — `sitemap: {totalRestaurants, crawlableRestaurants, crawlCeiling, truncated}` embedded from the restaurant count ALREADY taken (zero new statements) — the 50x40 bound mirrored API-side and pinned by the same ops-mirror drift discipline (live-sabotage-proven), with an EN/ID coverage card on `/admin` so the blind tail above 2000 restaurants is visible BEFORE the nightly web-log CRITICAL.
 
 **Built:**

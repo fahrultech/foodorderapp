@@ -825,26 +825,37 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145654 |
-| `/dashboard/analytics` | 143493 |
-| `/dashboard/kitchen` | 144576 |
-| `/dashboard/menu` | 143973 |
-| `/dashboard/reviews` | 142046 |
-| `/driver` | 143356 |
-| `/driver/[orderId]` | 142912 |
-| `/admin` | 143017 |
-| `/account` | 140512 |
-| `/addresses` | 140556 |
-| `/favorites` | 139787 |
-| `/login` | 138976 |
-| `/register` | 139662 |
-| `/` | 136580 |
-| `/restaurants/[id]` | 139654 |
-| `/cart` | 140109 |
-| `/checkout` | 143204 |
-| `/map` | 137938 |
-| `/orders/[id]` | 151216 |
-| `/orders/my` | 146905 |
+| `/dashboard` | 145712 |
+| `/dashboard/analytics` | 143551 |
+| `/dashboard/kitchen` | 144634 |
+| `/dashboard/menu` | 144031 |
+| `/dashboard/reviews` | 142104 |
+| `/driver` | 143414 |
+| `/driver/[orderId]` | 142970 |
+| `/admin` | 143075 |
+| `/account` | 140570 |
+| `/addresses` | 140614 |
+| `/favorites` | 139845 |
+| `/login` | 139034 |
+| `/register` | 139720 |
+| `/` | 136638 |
+| `/restaurants/[id]` | 139712 |
+| `/cart` | 140167 |
+| `/checkout` | 143262 |
+| `/map` | 137996 |
+| `/orders/[id]` | 151494 |
+| `/orders/my` | 146963 |
+
+Session-255 adoption (customer-side refund ledger on the receipt, Phase 38
+#4): IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both
+arms) measured the session-132 UNIFORM class: the one-key x two-locale
+Order addition plus the lib/api list-payment-refunds growth moved EVERY
+untouched row by EXACTLY +58 B (shared message-catalog/api chunk layer) —
+and `/orders/[id]` by +278 (the +58 ride, plus +220 page-local for the
+ledger fetch effect and the ul render). All twenty rows adopted prior-CI +
+measured delta; local margins byte-intact (new-tree local reads +49..+55
+under every adopted number, the established band). A CI re-measure of a
+few bytes is one documented re-adopt cycle (session-190/179 protocol).
 
 Session-254 adoption (admin crawl-coverage card, Phase 38 #3): IN-PATH
 stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured

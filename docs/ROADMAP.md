@@ -2999,7 +2999,7 @@
   arms, /admin card EN/ID with A/B +149 page-local adopted 142869->143017,
   e2e 271/271 green x2)
 
-- [ ] Product: customer-side refund ledger on the receipt — the
+- [x] Product: customer-side refund ledger on the receipt — the
   append-only `payment_refunds` rows (session 40) are ADMIN-only; the
   web receipt shows just the accumulated `refundedCents`. Extend the
   GET /payments/:id/refunds viewer ladder with the receipt rungs (owner
@@ -3007,6 +3007,13 @@
   and list per-refund amounts + dates under the existing refund note
   (EN/ID; bundle A/B; e2e pins — an empty ledger must render NOTHING,
   never an empty-state lie).
+  (2026-12-30, session 255; RefundLedgerAccessGuard admits the typed-email
+  presentation, the service ladder decides in memory (ADMIN short-circuit
+  pays NO order read; rt keeps the money-family GUEST tier — owned mailbox
+  never becomes money state), full no-oracle 404 sweep live-smoke 35/35 on
+  a scratch DB, jest 2192 -> 2208, web ledger under both refund notes with
+  a psql-proved empty-trail renders NOTHING, e2e 273/273 green x2, bundle
+  A/B uniform +58/all rows adopted prior-CI + delta)
 - [ ] UX: driver portal mobile parity — session 83's 360x800 audit
   covered the storefront; the driver live board (session 58) and its
   status ladder never got viewport coverage. Tap-target sizes, sticky
