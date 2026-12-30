@@ -642,14 +642,16 @@ describe('PaymentsService.listRefunds', () => {
   const paid = (overrides: Partial<Payment> = {}) =>
     payment({ status: PaymentStatus.SUCCEEDED, succeededAt: new Date(), ...overrides });
 
-  it('admin reads the trail oldest-first through the repository contract', async () => {
-    const { service, refundsRepo } = build({ payments: [paid()] });
+  it('admin reads the trail oldest-first WITHOUT any order read (short-circuit discipline)', async () => {
+    const { service, refundsRepo, ordersRepo } = build({ payments: [paid()] });
     const res = await service.listRefunds(PAY_ID, admin);
     expect(res).toEqual([]);
     expect(refundsRepo.find).toHaveBeenCalledWith({
       where: { paymentId: PAY_ID },
       order: { createdAt: 'ASC' },
     });
+    // Phase 38 #4: the ADMIN door must not widen its statement count.
+    expect(ordersRepo.findOne).not.toHaveBeenCalled();
   });
 
   it('the trail a refund writes is the trail listRefunds reads', async () => {
@@ -662,12 +664,63 @@ describe('PaymentsService.listRefunds', () => {
     expect(trail.every((t) => t.actingAdminEmail === 'admin@foodorder.app')).toBe(true);
   });
 
-  it('rejects non-admin actors BEFORE touching the repository', async () => {
-    const { service, paymentsRepo, refundsRepo } = build({ payments: [paid()] });
+  it('ORDER OWNER bearer reaches the trail through the ladder (Phase 38 #4 receipt rung)', async () => {
+    const { service, refundsRepo } = build({ payments: [paid()] });
+    await service.listRefunds(PAY_ID, owner);
+    expect(refundsRepo.find).toHaveBeenCalledWith({
+      where: { paymentId: PAY_ID },
+      order: { createdAt: 'ASC' },
+    });
+  });
+
+  it('any bearer on a GUEST order reaches the trail (money-family arm)', async () => {
+    const { service, refundsRepo } = build({
+      payments: [paid({ userId: null })],
+      orderRow: order({ userId: null }),
+    });
+    await service.listRefunds(PAY_ID, stranger);
+    expect(refundsRepo.find).toHaveBeenCalled();
+  });
+
+  it('foreign bearer: canonical 404, the audit table is NEVER queried', async () => {
+    const { service, refundsRepo } = build({ payments: [paid()] });
     let err: any;
-    await service.listRefunds(PAY_ID, owner).catch((e) => (err = e));
-    expect(err.getStatus()).toBe(403);
-    expect(paymentsRepo.findOne).not.toHaveBeenCalled();
+    await service.listRefunds(PAY_ID, stranger).catch((e) => (err = e));
+    expect(err.getStatus()).toBe(404);
+    // NotFoundException carries the plain Nest shape; ErrorFormatFilter
+    // renders the wire envelope code 'NOT_FOUND' at HTTP (swept by the
+    // receipt-envelope family).
+    expect(err.getResponse()).toMatchObject({ statusCode: 404, message: 'Payment not found' });
+    expect(refundsRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('typed proof: normalized + case-folded email unlocks; wrong email and NULL stored email deny', async () => {
+    const { service, refundsRepo } = build({
+      payments: [paid()],
+      orderRow: order({ userId: null, contactEmail: 'ledger@example.com' }),
+    });
+    await service.listRefunds(PAY_ID, null, '  Ledger@Example.COM ');
+    expect(refundsRepo.find).toHaveBeenCalled();
+    (refundsRepo.find as jest.Mock).mockClear();
+    await expectAppError(service.listRefunds(PAY_ID, null, 'nope@example.com'), 404);
+    // order WITHOUT a stored email: rung 3 simply does not exist there.
+    const noEmail = build({
+      payments: [paid()],
+      orderRow: order({ userId: null, contactEmail: null }),
+    });
+    await expectAppError(noEmail.service.listRefunds(PAY_ID, null, 'ledger@example.com'), 404);
+    expect(noEmail.refundsRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('no actor, no proof (direct call past the guard): 404 — the service keeps its own door', async () => {
+    const { service, refundsRepo } = build({ payments: [paid()] });
+    await expectAppError(service.listRefunds(PAY_ID, null), 404);
+    expect(refundsRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('rt is INERT without a readable secret (belt-and-braces; the live rung lives in payment-rt-access)', async () => {
+    const { service, refundsRepo } = build({ payments: [paid()] }); // no config slot
+    await expectAppError(service.listRefunds(PAY_ID, null, undefined, 'a.b.c'), 404);
     expect(refundsRepo.find).not.toHaveBeenCalled();
   });
 

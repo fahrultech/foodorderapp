@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { api, ApiError, formatPrice, type PaymentAttempt } from '@/lib/api';
+import { api, ApiError, formatPrice, type PaymentAttempt, type PaymentRefundEntry } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
 import { fallbackMessage } from '@/lib/locale-strings';
 import { useAuth } from '@/lib/auth';
@@ -53,6 +53,11 @@ export default function PaymentPanel({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [rtDenied, setRtDenied] = useState(false);
+  // Phase 38 #4: the per-refund trail of the refunded row (null = not yet
+  // loaded / not applicable — an empty trail or a failed read renders
+  // NOTHING, never an empty-state lie; the accumulated note above it is
+  // already the truth).
+  const [refunds, setRefunds] = useState<PaymentRefundEntry[] | null>(null);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
   // A 404 from the money rung is the TIER refusal (owned order / expired /
   // foreign token — the ladder's canonical shape), not a glitch: the honest
@@ -117,6 +122,56 @@ export default function PaymentPanel({
   const fullyRefunded = rows?.some((r) => r.status === 'refunded') ?? false;
   const failedCount = rows?.filter((r) => r.status === 'failed').length ?? 0;
   const pendingAttempt = rows?.find((r) => r.status === 'pending') ?? null;
+  // Phase 38 #4: the row whose money partly/fully came back — its ledger
+  // rides the SAME rung the list read used (customer bearer, or the guest
+  // magic-link rt). Auxiliary detail: a failed read collapses to rendering
+  // NOTHING — the accumulated note above it stays the single truth.
+  const refundedRow =
+    rows?.find(
+      (r) => r.refundedCents > 0 && (r.status === 'succeeded' || r.status === 'refunded'),
+    ) ?? null;
+  useEffect(() => {
+    if (!showRows || refundedRow === null) {
+      setRefunds(null);
+      return undefined;
+    }
+    let active = true;
+    setRefunds(null);
+    if (status === 'signedIn') {
+      authedCall(getAccessToken, logout, (t) =>
+        api.listPaymentRefunds(t, refundedRow.id),
+      ).then((res) => {
+        if (active && res.ok) setRefunds(res.data);
+      });
+    } else if (magic) {
+      api
+        .listPaymentRefunds(null, refundedRow.id, receiptToken)
+        .then((r) => {
+          if (active) setRefunds(r);
+        })
+        .catch(() => {
+          if (active) setRefunds(null);
+        });
+    }
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showRows, status, refundedRow?.id, magic, receiptToken, getAccessToken, logout, reloadKey]);
+
+  const ledgerBlock =
+    refundedRow !== null && refunds !== null && refunds.length > 0 ? (
+      <ul className="mt-1 space-y-0.5" data-testid="payment-refund-ledger">
+        {refunds.map((r) => (
+          <li key={r.id} className="text-xs text-stone-600" data-testid="payment-refund-entry">
+            {t('refundEntry', {
+              price: formatPrice(r.amountCents),
+              when: new Date(r.createdAt).toLocaleString(),
+            })}
+          </li>
+        ))}
+      </ul>
+    ) : null;
 
   return (
     <div
@@ -189,6 +244,7 @@ export default function PaymentPanel({
               })}
             </p>
           )}
+          {ledgerBlock}
         </div>
       )}
 
@@ -225,10 +281,13 @@ export default function PaymentPanel({
       )}
 
       {showRows && rows !== null && !paid && !payable && (
-        <p className="mt-2 text-sm text-stone-600" data-testid="payment-unavailable">
-          {fullyRefunded ? t('fullyRefunded') : t('noLongerPayable')}
-          {t('statusSuffix', { status: orderStatus })}
-        </p>
+        <>
+          <p className="mt-2 text-sm text-stone-600" data-testid="payment-unavailable">
+            {fullyRefunded ? t('fullyRefunded') : t('noLongerPayable')}
+            {t('statusSuffix', { status: orderStatus })}
+          </p>
+          {ledgerBlock}
+        </>
       )}
     </div>
   );

@@ -683,6 +683,7 @@
     "paidLine": "Lunas \u2014 {price} via {provider}",
     "refundedAmount": "{price} dikembalikan",
     "refundedOn": " pada {when}",
+    "refundEntry": "{price} dikembalikan pada {when}",
     "remainsCaptured": " \u2014 {price} tetap tertagih.",
     "completePayment": "Selesaikan pembayaran Anda untuk merampungkan checkout.",
     "noPayment": "Belum ada pembayaran berhasil yang tercatat untuk pesanan ini.",

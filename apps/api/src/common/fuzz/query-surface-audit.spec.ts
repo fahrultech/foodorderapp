@@ -383,6 +383,36 @@ const REGISTRY: Record<string, RegistryEntry> = {
       },
     ],
   },
+  // Refund LEDGER read (Phase 38 #4): the receipts-family proof pair on a
+  // NEW handler. Both params stay pure IN-MEMORY decisions over the loaded
+  // payment + scalar order row: the typed email is normalized then
+  // compared, the rt rides the pure verifier bound to payment.orderId —
+  // neither ever reaches the driver, and the audit table is only queried
+  // AFTER the ladder passes.
+  'PaymentsController.listRefunds': {
+    params: [{ literal: 'contactEmail', dto: null }, { literal: 'rt', dto: null }],
+    disposition: 'receipt-ladder in-memory proofs (normalize+compare / HMAC verifier) — never bound into SQL',
+    checks: [
+      {
+        kind: 'must',
+        file: PAYMENTS_SVC,
+        regexes: [
+          ['normalizeContactEmail\\(contactEmail\\)', 'typed proof normalized before compare (one oracle, imported)'],
+          ['proof === order\\.contactEmail', 'the compare happens in JS memory on the loaded row'],
+          ['verifyReceiptAccessToken\\(rt, payment\\.orderId, this\\.receiptSecret\\(\\)\\)', 'rt verifies against the payment ORDER binding'],
+          ['order\\.userId === null &&\\s*verifyReceiptAccessToken', 'rt carries the money-family GUEST tier on the ledger too'],
+        ],
+      },
+      {
+        kind: 'forbid',
+        file: PAYMENTS_SVC,
+        regexes: [
+          ['where:[^\\n]*contactEmail', 'proof must NEVER become a SQL predicate'],
+          ['where:[^\\n]*\\brt\\b', 'the capability must NEVER become a SQL predicate'],
+        ],
+      },
+    ],
+  },
   'OrderPaymentsController.list': {
     params: [{ literal: 'rt', dto: null }],
     disposition:

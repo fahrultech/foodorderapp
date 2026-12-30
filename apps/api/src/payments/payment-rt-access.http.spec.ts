@@ -23,7 +23,7 @@ import { ErrorFormatFilter } from '../common/error-format.filter';
 import { registerGlobalPipes } from '../common/app-config';
 import { TOKEN_TYPE_ACCESS } from '../common/tokens';
 import { UserRole } from '../users/user.entity';
-import { PaymentAccessGuard } from '../common/payment-access.guard';
+import { PaymentAccessGuard, RefundLedgerAccessGuard } from '../common/payment-access.guard';
 import { RolesGuard } from '../common/roles.guard';
 import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
 import { RATE_LIMIT_CONFIG } from '../common/rate-limit/rate-limit.config';
@@ -59,9 +59,21 @@ const UNKNOWN_ORDER = '7e7e7e7e-7e7e-4e7e-8e7e-7e7e7e7e7e7e';
 const OWNER_ID = '2b2b2b2b-2b2b-4b2b-8b2b-2b2b2b2b2b2b';
 const PAY_ID = '5c5c5c5c-5c5c-4c5c-8c5c-5c5c5c5c5c5c';
 const REST_ID = '4d4d4d4d-4d4d-4d4d-8d4d-4d4d4d4d4d4d';
+// Phase 38 #4 (refund-ledger ladder): an OWNED order that DOES carry a
+// stored contact email + a SUCCEEDED payment with a landed refund trail —
+// the read-rung fixture the money legs never touch (the 201 legs above all
+// address GUEST_ORDER / OWNED_ORDER only).
+const LEDGER_ORDER = '6f6f6f6f-6f6f-4f6f-8f6f-6f6f6f6f6f6f';
+const LEDGER_PAY = '8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b';
+const STRANGER_ID = '9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c';
+const ADMIN_ID = '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a';
+const UNKNOWN_PAY = '3e3e3e3e-3e3e-4e3e-8e3e-3e3e3e3e3e3e';
 
 const CANONICAL_ORDER_404 = JSON.stringify({
   error: { code: 'NOT_FOUND', message: 'Order not found', details: null },
+});
+const CANONICAL_PAYMENT_404 = JSON.stringify({
+  error: { code: 'NOT_FOUND', message: 'Payment not found', details: null },
 });
 
 function call(
@@ -116,6 +128,15 @@ async function boot() {
       restaurantId: REST_ID,
       totalCents: 2400,
     },
+    [LEDGER_ORDER]: {
+      id: LEDGER_ORDER,
+      code: 'FO-LDG',
+      status: OrderStatus.COMPLETED,
+      userId: OWNER_ID, // owner-bearer arm of the ledger ladder
+      contactEmail: 'ledger@example.com', // typed-proof arm
+      restaurantId: REST_ID,
+      totalCents: 3100,
+    },
   };
   const ordersRepo = {
     findOne: jest.fn(async (q: any) => {
@@ -164,6 +185,22 @@ async function boot() {
       refundedCents: 0,
       refundedAt: null,
     } as Payment,
+    // Phase 38 #4 ledger fixture: a settled, PARTIALLY refunded payment on
+    // an owned order. Static (no money leg mutates it).
+    {
+      id: LEDGER_PAY,
+      orderId: LEDGER_ORDER,
+      userId: OWNER_ID,
+      provider: 'mock',
+      status: PaymentStatus.SUCCEEDED,
+      amountCents: 3100,
+      currency: 'IDR',
+      providerRef: `mock_pi_${LEDGER_PAY}`,
+      failureReason: null,
+      succeededAt: new Date('2026-10-28T09:00:00.000Z'),
+      refundedCents: 2400,
+      refundedAt: new Date('2026-10-29T08:00:00.000Z'),
+    } as Payment,
   ];
   const paymentsRepo = {
     create: jest.fn((x: any) => ({ ...x })),
@@ -187,8 +224,39 @@ async function boot() {
       return hit ? { ...hit } : null;
     }),
   } as unknown as Repository<Payment>;
+  // Phase 38 #4: the audit ledger as the real table looks to listRefunds —
+  // keyed by paymentId, stored OLDEST FIRST (the repo's createdAt ASC arm
+  // is what order-by is doing; the fake keeps that order and copies rows).
+  const ledger: Record<string, any[]> = {
+    [LEDGER_PAY]: [
+      {
+        id: 're-1',
+        paymentId: LEDGER_PAY,
+        provider: 'mock',
+        providerRefundRef: `mock_re_${LEDGER_PAY}_3100_900`,
+        amountCents: 900,
+        refundedAfterCents: 900,
+        actingAdminId: ADMIN_ID,
+        actingAdminEmail: 'admin@foodorder.test',
+        createdAt: new Date('2026-10-28T12:00:00.000Z'),
+      },
+      {
+        id: 're-2',
+        paymentId: LEDGER_PAY,
+        provider: 'mock',
+        providerRefundRef: `mock_re_${LEDGER_PAY}_2200_1500`,
+        amountCents: 1500,
+        refundedAfterCents: 2400,
+        actingAdminId: ADMIN_ID,
+        actingAdminEmail: 'admin@foodorder.test',
+        createdAt: new Date('2026-10-29T08:00:00.000Z'),
+      },
+    ],
+  };
   const refundsRepo = {
-    find: jest.fn(async () => []),
+    find: jest.fn(async (q: any) =>
+      (ledger[q?.where?.paymentId] ?? []).map((r) => ({ ...r })),
+    ),
   } as unknown as Repository<PaymentRefund>;
 
   const gateway = {
@@ -219,6 +287,7 @@ async function boot() {
     controllers: [PaymentsController, OrderPaymentsController],
     providers: [
       PaymentAccessGuard,
+      RefundLedgerAccessGuard,
       RolesGuard,
       RateLimitGuard,
       Reflector,
@@ -241,15 +310,28 @@ async function boot() {
     role: UserRole.CUSTOMER,
     typ: TOKEN_TYPE_ACCESS,
   });
-  return { app, ownerBearer };
+  // Phase 38 #4 ledger-ladder bearers.
+  const strangerBearer = await jwt.signAsync({
+    sub: STRANGER_ID,
+    role: UserRole.CUSTOMER,
+    typ: TOKEN_TYPE_ACCESS,
+  });
+  const adminBearer = await jwt.signAsync({
+    sub: ADMIN_ID,
+    role: UserRole.ADMIN,
+    typ: TOKEN_TYPE_ACCESS,
+  });
+  return { app, ownerBearer, strangerBearer, adminBearer };
 }
 
 describe('money rungs on ?rt= over real HTTP (Phase 15 #3)', () => {
   let app: INestApplication;
   let ownerBearer: string;
+  let strangerBearer: string;
+  let adminBearer: string;
 
   beforeAll(async () => {
-    ({ app, ownerBearer } = await boot());
+    ({ app, ownerBearer, strangerBearer, adminBearer } = await boot());
   });
   afterAll(async () => {
     await app.close();
@@ -394,5 +476,115 @@ describe('money rungs on ?rt= over real HTTP (Phase 15 #3)', () => {
     // Array envelope unchanged; the row created by the bearer+rt arm above
     // is inside — only the SHAPE is pinned, not the fixture tally.
     expect(Array.isArray(JSON.parse(viaBearer.raw))).toBe(true);
+  });
+
+  // ---- GET /payments/:id/refunds — the ledger ladder (Phase 38 #4) --------
+
+  const ledgerPath = `/payments/${LEDGER_PAY}/refunds`;
+
+  it('admin bearer: 200, oldest-first trail — the session-40 door unchanged', async () => {
+    const r = await call(app, 'GET', ledgerPath, { bearer: adminBearer });
+    expect(r.status).toBe(200);
+    const rows = JSON.parse(r.raw);
+    expect(rows.map((x: any) => x.amountCents)).toEqual([900, 1500]);
+    expect(rows[0]).toMatchObject({
+      paymentId: LEDGER_PAY,
+      refundedAfterCents: 900,
+      actingAdminId: ADMIN_ID,
+      actingAdminEmail: 'admin@foodorder.test',
+    });
+  });
+
+  it('EVERY unlocking rung returns the byte-identical trail (credential class invisible in the body)', async () => {
+    const admin = await call(app, 'GET', ledgerPath, { bearer: adminBearer });
+    const owner = await call(app, 'GET', ledgerPath, { bearer: ownerBearer });
+    const proof = await call(
+      app,
+      'GET',
+      `${ledgerPath}?contactEmail=${encodeURIComponent('  Ledger@Example.COM ')}`,
+    );
+    expect([owner.status, proof.status]).toEqual([200, 200]);
+    expect(owner.raw).toBe(admin.raw);
+    expect(proof.raw).toBe(admin.raw);
+  });
+
+  it('rt unlocks the trail on a GUEST order (200); on an OWNED order it denies the canonical 404 (money-family tier)', async () => {
+    const viaRt = await call(app, 'GET', `/payments/${PAY_ID}/refunds?rt=${mint(GUEST_ORDER)}`);
+    expect([viaRt.status, viaRt.raw]).toEqual([200, '[]']); // guest rung + empty trail
+    const ownedRt = await call(app, 'GET', `${ledgerPath}?rt=${mint(LEDGER_ORDER)}`);
+    expect(ownedRt.status).toBe(404);
+    expect(ownedRt.raw).toBe(CANONICAL_PAYMENT_404);
+  });
+
+  it('GUEST-order payment reads for ANY authenticated bearer; never-refunded is 200 [] (money-family arm)', async () => {
+    const r = await call(app, 'GET', `/payments/${PAY_ID}/refunds`, {
+      bearer: strangerBearer,
+    });
+    expect(r.status).toBe(200);
+    expect(r.raw).toBe('[]'); // empty trail is data, never an error
+  });
+
+  it('foreign bearer: canonical payment 404 — byte-identical to an unknown id', async () => {
+    const denied = await call(app, 'GET', ledgerPath, { bearer: strangerBearer });
+    const unknown = await call(app, 'GET', `/payments/${UNKNOWN_PAY}/refunds`, {
+      bearer: strangerBearer,
+    });
+    expect(denied.status).toBe(404);
+    expect(denied.raw).toBe(CANONICAL_PAYMENT_404);
+    expect(unknown.raw).toBe(CANONICAL_PAYMENT_404);
+  });
+
+  it('wrong typed proof and expired/foreign/repeated rt all answer the SAME canonical 404', async () => {
+    const wrong = await call(app, 'GET', `${ledgerPath}?contactEmail=nope@example.com`);
+    // The guest-target arms exercise the token itself (the owned-order rt
+    // tier is pinned above, mirroring the attempt-list ladder).
+    const expired = await call(
+      app,
+      'GET',
+      `/payments/${PAY_ID}/refunds?rt=${mint(GUEST_ORDER, 1, Date.now() - 5000)}`,
+    );
+    const foreign = await call(app, 'GET', `${ledgerPath}?rt=${mint(GUEST_ORDER)}`);
+    const repeated = await call(
+      app,
+      'GET',
+      `/payments/${PAY_ID}/refunds?rt=${mint(GUEST_ORDER)}&rt=x`,
+    );
+    for (const r of [wrong, expired, foreign, repeated]) {
+      expect(r.status).toBe(404);
+      expect(r.raw).toBe(CANONICAL_PAYMENT_404);
+    }
+  });
+
+  it('anonymous WITHOUT any proof: the untouched 401 baseline of the ADMIN era survives the ladder', async () => {
+    const r = await call(app, 'GET', ledgerPath);
+    expect(r.status).toBe(401);
+    const env = JSON.parse(r.raw);
+    expect(env.error.code).toBe('UNAUTHORIZED');
+    expect(env.error.message).toBe('Missing bearer token');
+  });
+
+  it('EMPTY contactEmail is a presentation (guard admits) but not a proof: 404, never 401', async () => {
+    const r = await call(app, 'GET', `${ledgerPath}?contactEmail=`);
+    expect(r.status).toBe(404);
+    expect(r.raw).toBe(CANONICAL_PAYMENT_404);
+  });
+
+  it('a malformed bearer BESIDE a valid proof stays 401 (auth attempts are never downgraded)', async () => {
+    const r = await call(app, 'GET', `${ledgerPath}?contactEmail=ledger@example.com`, {
+      bearer: 'garbage.token.here',
+    });
+    expect(r.status).toBe(401);
+    expect(JSON.parse(r.raw).error.code).toBe('UNAUTHORIZED');
+  });
+
+  it('guard-before-pipe inventory: anonymous malformed id 401s, PROOF-presented or bearer reaches the 400 pipe', async () => {
+    const anon = await call(app, 'GET', '/payments/nope/refunds');
+    expect([anon.status, JSON.parse(anon.raw).error.code]).toEqual([401, 'UNAUTHORIZED']);
+    const adminBad = await call(app, 'GET', '/payments/nope/refunds', { bearer: adminBearer });
+    expect(adminBad.status).toBe(400);
+    expect(adminBad.raw).toMatch(/uuid/i);
+    const proofBad = await call(app, 'GET', '/payments/nope/refunds?contactEmail=x@y.com');
+    expect(proofBad.status).toBe(400);
+    expect(proofBad.raw).toMatch(/uuid/i);
   });
 });

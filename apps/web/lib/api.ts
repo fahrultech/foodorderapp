@@ -1,7 +1,7 @@
-import type { PaymentAttempt } from './payments-types';
+import type { PaymentAttempt, PaymentRefundEntry } from './payments-types';
 
 /** Re-exported so pages/components keep `@/lib/api` as the single client surface. */
-export type { PaymentAttempt, PaymentStatus } from './payments-types';
+export type { PaymentAttempt, PaymentStatus, PaymentRefundEntry } from './payments-types';
 
 /** Delivery ETA honesty view (session 113) — see Restaurant.deliveryEta. */
 export interface DeliveryEta {
@@ -1380,6 +1380,21 @@ export const api = {
     if (receiptToken) qs.set('rt', receiptToken);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<PaymentAttempt[]>(`/orders/${orderId}/payments${suffix}`, {
+      headers: accessToken ? bearer(accessToken) : undefined,
+    });
+  },
+  /**
+   * Per-refund audit trail of one payment, oldest first (Phase 38 #4).
+   * Rides the receipt ladder: the customer bearer unlocks their own order,
+   * the guest magic-link `rt` unlocks its own (guest) order — mirroring
+   * listOrderPayments above. A never-refunded payment reads as [] (data,
+   * not an error); ladder denials are the API's canonical 404.
+   */
+  listPaymentRefunds: (accessToken: string | null, paymentId: string, receiptToken?: string) => {
+    const qs = new URLSearchParams();
+    if (receiptToken) qs.set('rt', receiptToken);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<PaymentRefundEntry[]>(`/payments/${paymentId}/refunds${suffix}`, {
       headers: accessToken ? bearer(accessToken) : undefined,
     });
   },

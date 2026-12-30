@@ -322,7 +322,6 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       // bearer is ONE door (anonymous without any rt still 401s at the
       // guard); the doc no longer REQUIRES the header on these three.
       ['/payments/{id}/refund', 'post'],
-      ['/payments/{id}/refunds', 'get'],
       ['/notifications/push/subscriptions', 'post'],
       ['/notifications/push/subscriptions', 'delete'],
       ['/admin/overview', 'get'],
@@ -366,6 +365,10 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/payments', 'post'],
       ['/payments/{id}/capture', 'post'],
       ['/orders/{orderId}/payments', 'get'],
+      // Phase 38 #4: the refund LEDGER joined the ladder family — the doc
+      // no longer REQUIRES the header (contactEmail/rt unlock it too); an
+      // anonymous caller without any proof still answers 401 at the guard.
+      ['/payments/{id}/refunds', 'get'],
       ['/restaurants/{id}/reviews', 'get'],
       ['/health', 'get'],
       ['/notifications/push/config', 'get'],
@@ -617,7 +620,7 @@ describe('OpenAPI document (generated from the real controllers)', () => {
       ['/payments', 'post', [400, 401, 404, 409, 429, 502]],
       ['/payments/{id}/capture', 'post', [400, 401, 404, 409, 429]],
       ['/payments/{id}/refund', 'post', [400, 401, 403, 404, 409, 429, 501, 502]],
-      ['/payments/{id}/refunds', 'get', [400, 401, 403, 404]],
+      ['/payments/{id}/refunds', 'get', [400, 401, 404]],
       ['/orders/{orderId}/payments', 'get', [400, 401, 404]],
       ['/notifications/push/subscriptions', 'post', [400, 401]],
       ['/notifications/push/subscriptions', 'delete', [400, 401]],

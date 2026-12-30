@@ -156,7 +156,8 @@ function build(opts: {
     refundsRepo,
     config as any,
   );
-  return { service, paymentsRepo, ordersRepo, gateway, savedWrites };
+  // Phase 38 #4: the ledger legs assert on the audit-table fake directly.
+  return { service, paymentsRepo, ordersRepo, gateway, savedWrites, refundsRepo };
 }
 
 const mint = (id: string = ORDER_ID, ttl = DEFAULT_RECEIPT_TOKEN_TTL_SEC, now?: number) =>

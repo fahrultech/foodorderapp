@@ -31,16 +31,18 @@ import { Roles } from '../common/roles.decorator';
 import { UserRole } from '../users/user.entity';
 import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
 import { RateLimit } from '../common/rate-limit/rate-limit.decorator';
-import { PaymentAccessGuard } from '../common/payment-access.guard';
+import { PaymentAccessGuard, RefundLedgerAccessGuard } from '../common/payment-access.guard';
 import { CurrentUser } from '../common/current-user.decorator';
 
 /**
  * Payments REST surface (Phase 5 "payment abstraction"). Money routes stay
  * AUTHENTICATED actions: either a verified Bearer token (the primary rung)
  * or the magic-link `rt` capability presented on a GUEST order (Phase 15 #3
- * — one-click pay from the order email; owned orders remain bearer-only,
- * see PaymentsService ladder docs). Refund routes are ADMIN/JWT-only, no
- * capability rung. All these routes ride the `payments` rate-limit bucket.
+ * — one-click pay from the email; owned orders remain bearer-only,
+ * see PaymentsService ladder docs). The refund WRITE stays ADMIN/JWT-only,
+ * no capability rung; the refund LEDGER read rides the receipt ladder
+ * (Phase 38 #4). Money routes ride the `payments` rate-limit bucket; the
+ * ledger read sits OUTSIDE it (receipt-envelope sweep pins that).
  * The whole client input for paying is an order id; amounts are
  * server-snapshotted, never accepted.
  */
@@ -113,18 +115,22 @@ export class PaymentsController {
   }
 
   @Get(':id/refunds')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth()
+  @UseGuards(RefundLedgerAccessGuard)
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
-  @ApiOperation({ summary: 'Per-refund audit trail of a payment (ADMIN)', description: 'One row per LANDED refund, oldest first: amount, provider refund ref, running refundedCents after the row, and the acting admin (id + email snapshot from the token). Declined/errored attempts never appear — the trail records money that came back, and each row was written in the SAME transaction as the balance update it explains. Never-refunded payments read as an empty array.' })
+  @ApiQuery({ name: 'contactEmail', required: false, description: 'Guest proof (receipt rung 3): the email given at checkout, compared normalized and case-insensitively against the stored order row. Unnecessary when a bearer token already unlocks the ladder.' })
+  @ApiQuery({ name: 'rt', required: false, description: 'Magic-link capability (money-family tier): the short-lived signed token from the order email, verified against the payment ORDER id — GUEST orders only, an owned order denies the capability exactly like the payment-history rung. Expired or foreign tokens answer the same 404 as an unknown payment id.' })
+  @ApiOperation({ summary: 'Per-refund audit trail of a payment (receipt ladder)', description: 'One row per LANDED refund, oldest first: amount, provider refund ref, running refundedCents after the row, and the acting admin (id + email snapshot from the token). Declined/errored attempts never appear — the trail records money that came back, and each row was written in the SAME transaction as the balance update it explains. Never-refunded payments read as an empty array. Access (Phase 38 #4): ADMIN bearer (oversight, unchanged), the order owner, any authenticated bearer for a GUEST order, the stored contact-email proof, or a valid magic-link `rt` on a GUEST order (the money-family tier) — everything else answers the SAME 404 as an unknown id (existence is not leaked).' })
   @ApiOkResponse({ type: [PaymentRefundResponse], description: 'Audit rows, oldest first. Empty for a payment that was never refunded.' })
-  @ApiError(400, 'Malformed (non-UUID) payment id.')
-  @ApiError(401, 'Missing/invalid/expired access token.')
-  @ApiError(403, 'Caller is not ADMIN — the refund audit trail is an admin view.')
-  @ApiError(404, 'Unknown payment id.')
-  listRefunds(@UuidParam('id') id: string, @CurrentUser() user: any) {
-    return this.service.listRefunds(id, user);
+  @ApiError(400, 'Malformed (non-UUID) payment id (bearer era; anonymous callers without any proof 401 at the guard first).')
+  @ApiError(401, 'No bearer token AND no contactEmail/rt proof presented.')
+  @ApiError(404, 'Unknown payment id, or a caller the ladder denies (foreign bearer, wrong email, expired/foreign token) — indistinguishable by design.')
+  listRefunds(
+    @UuidParam('id') id: string,
+    @CurrentUser() user: any,
+    @Query('contactEmail') contactEmail?: string,
+    @Query('rt') rt?: string,
+  ) {
+    return this.service.listRefunds(id, user ?? null, contactEmail, rt);
   }
 }
 

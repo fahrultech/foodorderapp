@@ -13,6 +13,10 @@ import { Payment, PaymentStatus } from './payment.entity';
 import { PaymentRefund } from './payment-refund.entity';
 import { Order, OrderStatus } from '../orders/order.entity';
 import { verifyReceiptAccessToken } from '../orders/receipt-access';
+// Receipt-family guest proof: the SAME DI-free normalizer the receipt read
+// rung uses (order-notifications already imports it the same way) — one
+// oracle for the typed email, never a reimplementation.
+import { normalizeContactEmail } from '../orders/orders.service';
 import {
   CreatedIntent,
   PAYMENT_GATEWAY,
@@ -452,19 +456,68 @@ export class PaymentsService {
   }
 
   /**
-   * The per-refund audit trail of one payment, oldest first — ADMIN-only,
-   * same two-door stance as `refund` (route pins @Roles(ADMIN); this guards
-   * direct calls). Unknown/malformed payment ids 404 (existence is not
-   * leaked even to admins reading a wrong id), and a payment that has never
-   * been refunded reads as an empty trail, not an error.
+   * The per-refund audit trail of one payment, oldest first. Ladder
+   * (Phase 38 #4): the ADMIN door stays, and the receipt-family rungs were
+   * ADDED so the customer sees their own money coming back —
+   * - ADMIN bearer (session 40 original);
+   * - the order's owner bearer; any authenticated bearer for a GUEST order
+   *   (exactly the money ladder's bearer arm — whoever may pay/read the
+   *   attempt list may read its refund trail, no wider secret);
+   * - the typed guest proof `?contactEmail=` compared normalized IN MEMORY
+   *   against the loaded order row (receipt rung 3 — never a SQL predicate);
+   * - a valid magic-link token `?rt=` bound to the payment's ORDER id —
+   *   with the money-family GUEST TIER (owned orders deny the capability,
+   *   exactly like the attempt list rung; typed email has no such tier).
+   * Anything else answers the SAME canonical 404 as an unknown/malformed
+   * payment id — the no-existence-oracle baseline of the whole receipt
+   * family (sessions 133/135/175). The audit table is only consulted after
+   * the ladder passes. Attribution rides the loaded order only when the
+   * ladder actually needed it — the ADMIN short-circuit pays the same TWO
+   * reads it always did (payment + trail), and attribution never invents
+   * a DB read for telemetry (session 146 discipline).
    */
-  async listRefunds(paymentId: string, actor: PaymentActor): Promise<PaymentRefund[]> {
-    if (actor.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Only admins can read the refund audit trail');
-    }
+  async listRefunds(
+    paymentId: string,
+    actor: PaymentActor | null,
+    contactEmail?: string,
+    rt?: string,
+  ): Promise<PaymentRefund[]> {
     if (!isUuid(paymentId)) throw new NotFoundException('Payment not found');
     const payment = await this.payments.findOne({ where: { id: paymentId } });
     if (!payment) throw new NotFoundException('Payment not found');
+    if (actor?.role === UserRole.ADMIN) {
+      // The oversight door needs no order row — the ladder short-circuits.
+      return this.refunds.find({
+        where: { paymentId: payment.id },
+        order: { createdAt: 'ASC' },
+      });
+    }
+    const order = await this.orders.findOne({
+      where: { id: payment.orderId },
+      // Ladder reads ORDER SCALARS only (userId/contactEmail): the eager
+      // items join would ride two statements for columns we never show.
+      loadEagerRelations: false,
+    });
+    const proof = normalizeContactEmail(contactEmail);
+    const authorized =
+      // A missing order row can never authorize (defensive — the FK makes
+      // it unreachable; a junk-shaped payment row would 404 like unknown).
+      (order != null &&
+        actor != null &&
+        (order.userId === null || order.userId === actor.sub)) ||
+      (order != null &&
+        proof != null &&
+        order.contactEmail != null &&
+        proof === order.contactEmail) ||
+      // rt carries the MONEY-family tier (like pay/capture/list): the
+      // capability unlocks GUEST orders only — an owned order's mailbox
+      // holder gets the receipt read, never its money state (session 136
+      // tier, pinned for the attempt list at payment-rt-access).
+      (order != null &&
+        order.userId === null &&
+        verifyReceiptAccessToken(rt, payment.orderId, this.receiptSecret()));
+    if (!authorized) throw new NotFoundException('Payment not found');
+    attributeRequestRestaurant(order?.restaurantId);
     return this.refunds.find({
       where: { paymentId: payment.id },
       order: { createdAt: 'ASC' },

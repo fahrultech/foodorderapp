@@ -14,13 +14,14 @@ import { registerGlobalPipes } from '../common/app-config';
 import { TOKEN_TYPE_ACCESS } from '../common/tokens';
 import { UserRole } from '../users/user.entity';
 import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
+import { RefundLedgerAccessGuard } from '../common/payment-access.guard';
 import { RolesGuard } from '../common/roles.guard';
 import { SlidingWindowLogStore } from '../common/rate-limit/rate-limit.store';
 import { RATE_LIMIT_CONFIG, loadRateLimitConfig } from '../common/rate-limit/rate-limit.config';
 
 /**
  * `POST /payments`, `POST /payments/:id/capture`, `POST /payments/:id/refund`
- * (ADMIN), `GET /payments/:id/refunds` (ADMIN) and
+ * (ADMIN), `GET /payments/:id/refunds` (receipt ladder since Phase 38 #4) and
  * `GET /orders/:orderId/payments` over real HTTP with the PRODUCTION pipe +
  * error filter, the REAL JwtAuthGuard and the REAL RateLimitGuard (own store
  * per app). The service itself is unit-tested elsewhere; this proves routing,
@@ -125,6 +126,7 @@ async function boot(paymentsMax: string) {
       RateLimitGuard,
       SlidingWindowLogStore,
       RolesGuard,
+      RefundLedgerAccessGuard,
       Reflector,
       { provide: RATE_LIMIT_CONFIG, useValue: loadRateLimitConfig({ RATE_LIMIT_PAYMENTS_MAX: paymentsMax }) },
       { provide: PaymentsService, useValue: svc },
@@ -337,17 +339,47 @@ describe('payments HTTP surface (real guards + pipes, mocked service)', () => {
       actingAdminEmail: 'admin@foodorder.app',
       providerRefundRef: `mock_re_${PAY_ID}_4200_1500`,
     });
-    expect(svc.listRefunds).toHaveBeenCalledWith(PAY_ID, expect.objectContaining({ sub: ADMIN_ID, role: UserRole.ADMIN }));
+    expect(svc.listRefunds).toHaveBeenCalledWith(
+      PAY_ID,
+      expect.objectContaining({ sub: ADMIN_ID, role: UserRole.ADMIN }),
+      undefined,
+      undefined,
+    );
   });
 
-  it('refunds list: anonymous → 401, CUSTOMER → 403 (RolesGuard), service untouched both ways', async () => {
+  it('refunds list: anonymous → 401 (service untouched); any bearer reaches the LADDER (no 403 door since Phase 38 #4)', async () => {
     svc.listRefunds.mockClear();
     const anon = await request(app, 'GET', `/api/payments/${PAY_ID}/refunds`);
     expect(anon.status).toBe(401);
-    const notAdmin = await request(app, 'GET', `/api/payments/${PAY_ID}/refunds`, { token });
-    expect(notAdmin.status).toBe(403);
-    expect(notAdmin.json.error.code).toBe('FORBIDDEN');
-    expect(svc.listRefunds).not.toHaveBeenCalled();
+    const customer = await request(app, 'GET', `/api/payments/${PAY_ID}/refunds`, { token });
+    // The wire decision moved into the service ladder — the controller now
+    // forwards EVERY authenticated caller (mocked svc answers its trail).
+    expect(customer.status).toBe(200);
+    expect(svc.listRefunds).toHaveBeenCalledWith(
+      PAY_ID,
+      expect.objectContaining({ sub: CUSTOMER, role: UserRole.CUSTOMER }),
+      undefined,
+      undefined,
+    );
+  });
+
+  it('refunds list: proof presentations are forwarded verbatim to the ladder (contactEmail + rt)', async () => {
+    svc.listRefunds.mockClear();
+    const viaEmail = await request(
+      app,
+      'GET',
+      `/api/payments/${PAY_ID}/refunds?contactEmail=guest%40example.com`,
+    );
+    expect(viaEmail.status).toBe(200); // svc mock always answers; the WIRE forwarding is the pin
+    expect(svc.listRefunds).toHaveBeenCalledWith(
+      PAY_ID,
+      null,
+      'guest@example.com',
+      undefined,
+    );
+    const viaRt = await request(app, 'GET', `/api/payments/${PAY_ID}/refunds?rt=abc.def`);
+    expect(viaRt.status).toBe(200);
+    expect(svc.listRefunds).toHaveBeenCalledWith(PAY_ID, null, undefined, 'abc.def');
   });
 
   it('refunds list: malformed uuid → 400 BEFORE the service (ParseUUIDPipe)', async () => {

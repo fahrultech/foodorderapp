@@ -46,3 +46,35 @@ export class PaymentAccessGuard extends JwtAuthGuard implements CanActivate {
     throw new UnauthorizedException('Missing bearer token');
   }
 }
+
+/**
+ * Refund-LEDGER read rung (Phase 38 #4 — customer-side refund ledger).
+ *
+ * The audit trail was ADMIN-only (session 40); the receipt family's typed
+ * guest proof `?contactEmail=` now unlocks it for the order's own customer
+ * too, exactly like GET /orders/:id rung 3. So this guard extends
+ * PaymentAccessGuard with ONE additional admission: an anonymous caller
+ * that presents a `contactEmail` query parameter (PRESENCE only — the
+ * normalized compare against the loaded row happens in the service ladder,
+ * same in-memory doctrine as OrdersController.one).
+ *
+ * Every other baseline is INHERITED byte-identically from the parent:
+ * - bearer attempt: strict JwtAuthGuard (invalid/expired 401, never
+ *   downgraded — a failed auth is never silently reinterpreted as guest);
+ * - anonymous WITH `rt`: admitted, verified against the payment's ORDER id
+ *   by the service ladder;
+ * - anonymous WITHOUT any proof: the untouched 401 'Missing bearer token'
+ *   (pinned since session 47 and re-pinned by the receipt-envelope sweep's
+ *   "refunds route sits OUTSIDE the payments bucket" leg).
+ */
+@Injectable()
+export class RefundLedgerAccessGuard extends PaymentAccessGuard implements CanActivate {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest();
+    const header: string = req.headers?.['authorization'] ?? '';
+    if (!header.startsWith('Bearer ') && req.query?.contactEmail != null) {
+      return true; // typed guest proof presented — the ladder compares it
+    }
+    return super.canActivate(context);
+  }
+}

@@ -29,3 +29,24 @@ export interface PaymentAttempt {
   refundedAt: string | null;
   createdAt: string;
 }
+
+/**
+ * Web mirror of one row of the API's `payment_refunds` audit table
+ * (apps/api/src/payments/payment-refund.entity.ts) — one LANDED refund,
+ * written in the SAME transaction as the balance update it explains.
+ * Declined/errored attempts never appear. Amounts are integer cents.
+ */
+export interface PaymentRefundEntry {
+  id: string;
+  paymentId: string;
+  /** Gateway adapter that executed the refund; snapshot like PaymentAttempt.provider. */
+  provider: string;
+  /** Provider-side refund ref (null when the adapter returned none). */
+  providerRefundRef: string | null;
+  /** THIS refund's amount in integer cents (partial refunds = multiple rows). */
+  amountCents: number;
+  /** Payment.refundedCents AFTER this row landed — the running balance. */
+  refundedAfterCents: number;
+  /** ISO timestamp of the landed refund (oldest-first in the response). */
+  createdAt: string;
+}

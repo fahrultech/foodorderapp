@@ -26,6 +26,7 @@ import { UserRole } from '../users/user.entity';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../common/optional-jwt-auth.guard';
 import { PaymentAccessGuard } from '../common/payment-access.guard';
+import { RefundLedgerAccessGuard } from '../common/payment-access.guard';
 import { RolesGuard } from '../common/roles.guard';
 import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
 import { RATE_LIMIT_CONFIG } from '../common/rate-limit/rate-limit.config';
@@ -271,6 +272,7 @@ async function boot(opts: { paymentsLimit?: number } = {}) {
       JwtAuthGuard,
       OptionalJwtAuthGuard,
       PaymentAccessGuard,
+      RefundLedgerAccessGuard,
       RolesGuard,
       RateLimitGuard,
       Reflector,
