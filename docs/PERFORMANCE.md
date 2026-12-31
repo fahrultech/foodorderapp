@@ -831,7 +831,7 @@ measures them (the session-177 doctrine).
 | `/dashboard/menu` | 144031 |
 | `/dashboard/reviews` | 142104 |
 | `/driver` | 143788 |
-| `/driver/[orderId]` | 142970 |
+| `/driver/[orderId]` | 143597 |
 | `/admin` | 143075 |
 | `/account` | 140570 |
 | `/addresses` | 140614 |
@@ -845,6 +845,23 @@ measures them (the session-177 doctrine).
 | `/map` | 137996 |
 | `/orders/[id]` | 151494 |
 | `/orders/my` | 146963 |
+
+Session-258 adoption (driver detail mobile parity, Phase 39 #2): IN-PATH
+stash/pop A/B (CI-clean, cold builds both arms) measured a PURELY
+PAGE-LOCAL growth: `/driver/[orderId]` +627 B (the compact-only sticky
+ladder footer with its in-footer action-error strip, the NEXT_STATUS
+rung, the busy-defer gates and the two padded 44px gate CTAs fold into
+the detail page chunk) with the NINETEEN other rows byte-identical
+(d=0). Zero new message keys (label/aria/busy text ride the board's
+existing Portal keys) and zero new Tailwind utilities (the footer class
+string is copied verbatim from `/driver`, so the shared CSS chunk is
+byte-identical) — the uniform classes stayed inert by construction.
+`/driver/[orderId]` re-adopted 142970 -> 143597 (= prior CI budget +
+measured delta; the OLD arm read 142923 and every row read 42..55 B
+under its committed number, the documented session-141 local-vs-CI
+band; new-tree local reads +47 under the adopted row). A CI re-measure
+of a few bytes is one documented re-adopt cycle (session-190/179
+protocol).
 
 Session-256 adoption (driver portal mobile parity, Phase 38 #5): IN-PATH
 stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured

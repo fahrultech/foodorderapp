@@ -4,6 +4,83 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-31 18:05 — Session 258 — Phase 39 #2 closed: the driver DETAIL deep link goes phone-grade — under 640px a compact-only sticky footer now owns the VIEWED job's ladder rung (the session-256/257 idiom finally on the cue's destination), every handle on the surface meets the 44px floor (the audit EXPOSED A REAL DEFECT: both session-225 gate-card CTAs measured 40px), and the footer tracks the live feed rung (confirmed renders NOTHING, a feed-driven re-read grows Start delivery, a real move flips the SAME handle to Mark delivered); e2e `zz-driver-detail-mobile` pins the whole contract at 360x800.
+
+**Built:**
+
+- `apps/web/app/driver/[orderId]/page.tsx` — `useIsCompactViewport` gate
+  (session-83 rule: matchMedia renders, never a CSS-hidden duplicate — the
+  desktop DOM never gains `mobile-driver-detail-footer`, proven by a desktop
+  describe with toHaveCount(0)). New sticky footer mirrors the VIEWED job's
+  ladder rung (NEXT_STATUS preparing->delivering->completed copied verbatim
+  from the inbox map; pending/confirmed/terminal renders NOTHING — never an
+  empty-state lie). The CTA drives the SAME PATCH the board buttons run and
+  paints the server's answer row: `setStatusForDriver` loads the full
+  items+restaurant fan-out (the detail response shape identical), so the
+  post-move paint never drops the pickup/money sections, and the move
+  announces through the existing announceMoved machinery into the polite
+  region the live feed already owns. The action-error strip lands INSIDE
+  the footer above the CTA (thumb zone — a failed tap is visible where the
+  finger already is) while the top syncIssue strip stays the feed channel's
+  voice: two sources, two places. Busy discipline mirrors the board: one
+  `advance()` handler, one busyOrderId guard, and the debounced WS re-read
+  plus the 10s poll rung now DEFER while a PATCH is in flight (they flushed
+  on nothing before — the surface had no actions) and flush on release.
+  Zero new message keys (actionStartDelivery/actionMarkDelivered/actionAria/
+  updatingDots/actionFailedPlain all pre-existing Portal).
+- REAL DEFECT the audit exposed: the signed-out gate CTA and the non-driver
+  access CTA were `inline-block py-2.5` = 40px tall (the session-256
+  conversion never reached this surface) — both grew `inline-flex min-h-11`;
+  the access CTA gained `data-testid=driver-access-cta` so the pin stays
+  strict against the header's home link.
+- `e2e/tests/zz-driver-detail-mobile.spec.ts` (3 tests, sort slot between
+  detail-live and foreign-404): the 360x800 legs pin no horizontal scroll on
+  gates + loaded card, 44px on back/call/pickup-maps/footer-CTA, the footer
+  ABSENT while `confirmed` carries no rung, its appearance (sticky,
+  bottom-pinned, exactly ONE button) after the feed-driven silent re-read
+  relights preparing, a REAL preparing->delivering move from the footer CTA
+  (pill repaints, live region announces, the SAME handle flips to Mark
+  delivered), and the desktop zero-footprint. Own order end to end
+  (create->pay->confirm->assign), cleanup UNASSIGNS in finally (legal from
+  delivering — the board-parity contract), FO-SEED3 read-only, 1 payment,
+  0 registrations.
+
+**Verified:**
+
+- RED-first against the HEAD build: the gate leg died with "tap target
+  height 40 < 44" and the live leg with the footer never appearing — the
+  failure MESSAGES prove the gate enforces (session-246 rule), then 3/3
+  GREEN after the implementation.
+- Web `next build` green. API untouched — jest 137 suites / 2208 tests,
+  byte-exact vs the session-257 tally (+0 suites / +0 tests).
+- Full e2e suite green x2 (284 tests = 281 + the 3 new) on a fresh seed,
+  reseed between the two runs; fixture-timing gate green after each run.
+  Both ports served the config boot env (the hand-booted :3000 `next start`
+  verified carrying SITEMAP_TTL_SEC=0 via /proc environ; the :4000 survivor
+  carried the full RATE_LIMIT/HTTP_CACHE ladder — session-257 boot-env rule
+  respected before any run).
+- Bundle: IN-PATH stash/pop A/B (CI-clean, cold builds both arms) measured a
+  PURELY PAGE-LOCAL growth: `/driver/[orderId]` +627 B, NINETEEN rows
+  byte-identical (d=0; footer class string copied verbatim from `/driver`
+  so the shared CSS chunk is inert). The OLD arm read every row 42..55 B
+  UNDER its committed CI budget — the documented session-141 local-vs-CI
+  band, not a regression. Adopted 142970 -> 143597 (prior + measured delta);
+  local gate on the final build: all 20 rows within budget, the adopted row
+  at margin +47.
+- Sanitizer scan: added lines U+2026/asterisk-mask/backslash-u clean;
+  `git diff --check` clean. No entity/migration touched -> drift gate N/A.
+
+**Left for next session:**
+
+- Leaflet zoom-control tap targets inside the route card at 360: the fix
+  lives in the SHARED OrderRouteMapView (receipt + driver detail both
+  consume it) -> a uniform-class pre-fund + re-measure across two surfaces,
+  deliberately not folded into this page-local increment.
+- The BOARD's non-driver access CTA is still `inline-block py-2.5` (40px) —
+  same class, session-256 converted only its gate CTA; cheap follow-up.
+- Phase 39 #3 (findForDriver statement-shape pin + QB single-join A/B),
+  #4 (crawl-coverage ALERT rule), #5 (history/receipt parity pass).
+
 ## 2026-12-31 17:26 — Session 257 — Phase 39 #1 closed: the kitchen board goes phone-grade — under 640px the new-order cue now lands INSIDE a compact-only sticky footer above the most-urgent-ticket CTA (the session-256 driver renderCue split mirrored), every handle on the surface meets the 44px floor, and the owner portal tab strip WRAPS instead of side-scrolling the document at 360px (a real pre-existing defect the new e2e caught); e2e `zz-kitchen-mobile-parity` pins the whole contract at 360x800.
 
 **Built:**

@@ -3051,12 +3051,26 @@
   suite 277 -> 281 green x2 on the config boot env (a hand-booted :3000 WITHOUT SITEMAP_TTL_SEC=0
   forged the 3 seo.spec sitemap reds on the 2nd pass - harness class, zero product bugs);
   A/B kitchen +416 page-local adopted 144634 -> 145050, 15 rows byte-identical)
-- [ ] Test: `/driver/[orderId]` job card at 360x800 — session 256 audited
+- [x] Test: `/driver/[orderId]` job card at 360x800 — session 256 audited
   the board; the detail surface (session 225) never got viewport
   coverage. Audit + fix (tap targets, pickup/drop-off stack, sticky
   ladder vs the live feed strip, no horizontal scroll), e2e spec
   mirroring the mobile-parity pins; the detail spec's own state contract
   (self-created order, cancel/unassign cleanup) carries over.
+  (2026-12-31, session 258; compact-only sticky footer mirrors the VIEWED job's
+  ladder rung - NONE at confirmed/terminal, the feed-driven re-read grows it, a
+  real preparing->delivering move flips the SAME handle to Mark delivered; the
+  action-error strip lives inside the footer above the CTA, the syncIssue strip
+  stays the feed channel's voice; silent re-reads defer while a PATCH is in
+  flight and flush on release (board discipline); the audit EXPOSED A REAL
+  DEFECT - both gate-card CTAs measured 40px (session-256 never reached this
+  surface) - both to inline-flex min-h-11; zz-driver-detail-mobile 3 tests,
+  RED-first proven on HEAD (40px + absent-footer failure messages), own order
+  + unassign cleanup, FO-SEED3 read-only; full suite 281 -> 284 green x2 with
+  the timing gate; A/B +627 page-local adopted 142970 -> 143597, 19 rows
+  byte-identical; left open: shared OrderRouteMapView Leaflet zoom tap targets
+  at 360 (uniform class across receipt + detail - next increment) and the
+  board's non-driver CTA (same 40px class))
 - [ ] Perf: statement-shape pin for the driver feed at scale —
   `findForDriver` is a repo `find` on the eager-items Order entity, so
   every page-1 poll costs the session-146 DISTINCT-ids + IN-batch pair;
