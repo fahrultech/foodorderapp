@@ -3071,7 +3071,7 @@
   byte-identical; left open: shared OrderRouteMapView Leaflet zoom tap targets
   at 360 (uniform class across receipt + detail - next increment) and the
   board's non-driver CTA (same 40px class))
-- [ ] Perf: statement-shape pin for the driver feed at scale —
+- [x] Perf: statement-shape pin for the driver feed at scale —
   `findForDriver` is a repo `find` on the eager-items Order entity, so
   every page-1 poll costs the session-146 DISTINCT-ids + IN-batch pair;
   the board embeds items, so the QB single-join alternative (session-146
@@ -3080,6 +3080,22 @@
   (statement count + buffers), adopt-or-decide recorded in
   docs/PERFORMANCE.md with the response-shape equivalence proof the
   session-146 doctrine requires.
+  (2026-12-31, session 259; the candidate was BUILT and A/B-ED on a fresh
+  302-order scratch corpus, not argued: in-process counter windows A 3/3/3/3/2
+  vs B 2/2/2/2/2 across default/portal/status/page2/empty arms with the full
+  entity envelopes BYTE-IDENTICAL on every arm; EXPLAIN (ANALYZE, BUFFERS)
+  with real page ids bound 229->30 root hits portal / 45->35 status,
+  sub-ms both, ANALYZE-honesty note recorded; route-level two-boot legs on
+  the same DB: HEAD 3/3/3/2 -> adopted 2/2/2/2 marker windows, identity gate
+  302==302, all four HTTP bodies BYTE-IDENTICAL pre/post (portal 90,995 B);
+  ADOPTED: findForDriver now ONE innerJoin-bounded-page QB + the join-free
+  count, floor spec driver arms re-pinned 3/2->2/2 with a DISTINCT ban and
+  probe/batch residue bans, unit fake LOUDLY BANS repo find + pins the
+  subquery carrier/both embeds/order pair (RED control: exactly the 3 driver
+  tests red on resurrection, revert green); full jest 137/2208 +0/+0,
+  driver e2e subset 23/23 on fresh seed, doc-integrity 0 issues;
+  PERFORMANCE.md new section + ARCHITECTURE ORDER-reads block updated;
+  findMine deliberately untouched pending its own A/B)
 - [ ] Ops: crawl-coverage as a real ALERT rule — session 254 made the
   50x40 sitemap ceiling VISIBLE on /admin, but firing is still only the
   web-log CRITICAL at the next scan. Add a crawl_coverage rule to the

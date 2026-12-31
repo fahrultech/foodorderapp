@@ -4,6 +4,87 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-31 20:12 — Session 259 — Phase 39 #3 closed: the driver feed's statement shape is MEASURED AT SCALE and the session-146 candidate was BUILT, A/B-ED and ADOPTED — `findForDriver` drops from the eager repo `find`'s 3 statements (DISTINCT-ids probe + IN-batch + count) to 2 (ONE single-join fetch + join-free COUNT) with the response proven BYTE-IDENTICAL at both the entity and the wire layer; both floors are now machine-enforced.
+
+**Built:**
+
+- `apps/api/src/orders/orders.service.ts` — `findForDriver` now drives the
+  page through ONE QueryBuilder: `innerJoin` onto a bounded id subquery (the
+  sole predicate carrier for scope/status, inline LIMIT/OFFSET from the same
+  session-87 clamps) + the explicit `leftJoinAndSelect` pair (items,
+  restaurant — QueryBuilders never ride the eager relation, session 144) +
+  `ORDER BY createdAt DESC, id DESC` (the id tiebreaker the old probe sorted
+  by internally per session 215's logged shapes — semantics unchanged, now
+  explicit). The join-free `countOrders` arm is untouched; the `where` pair
+  feeds it exactly as before (session-112 one-predicate doctrine).
+  `findMine`/owner inbox deliberately NOT touched (recorded as needing its
+  own A/B before any flip).
+- `apps/api/src/orders/inbox-statement-floor.http.spec.ts` — driver arms
+  re-pinned for the adopted shape: non-empty page EXACTLY 2 with INNER JOIN
+  + BOTH relation LEFT JOINs + inline LIMIT present, a DISTINCT ban, and
+  probe/batch RESIDUE bans across the whole window; empty page EXACTLY 2 on
+  the new shape (the same fetch answers 0 rows, count still runs). Header +
+  floor-list docstrings updated to the 259 truth.
+- `apps/api/src/orders/driver-orders.service.spec.ts` — the fake repo `find`
+  becomes a LOUD BAN (session-144 findAndCount doctrine extended to this
+  surface); the QB fake gains the page-subquery capture (alias/cond/params/
+  limit/offset), orderBy/addOrderBy recording and a getMany that mirrors the
+  adopted SQL; the driver test pins the whole shape (ONE fetch + ONE
+  join-free count, both embeds explicit, order pair, predicate pair).
+- `docs/PERFORMANCE.md` — new section "Driver feed at scale + QB single-join
+  A/B (session 259)" with the count/buffer tables, the equivalence proof,
+  the re-pin inventory and the still-open composite-index lever; the
+  session-216 machine-floor subsection carries an UPDATE cross-ref so its
+  3/2 lineage reads as superseded, not contradicted.
+- `docs/ARCHITECTURE.md` — the ORDER-reads contract block records the
+  driver inbox on the QB ladder (banned resurrection + where the gates live)
+  and the rule that other list reads flip only after an equivalent A/B.
+
+**Verified:**
+
+- A/B rig on a fresh scratch DB (38-migration chain from empty + seed + 300
+  deterministic md5-derived assignments / 600 items = the 302-order session-
+  215 corpus): in-process session-171 counter windows — A 3/3/3/3/2 vs
+  B 2/2/2/2/2 across default/portal/status/page2/empty arms, `JSON.stringify`
+  of the full envelopes BYTE-IDENTICAL on all five arms (same ids raw, same
+  items arrays raw, same Date instances, same Order/OrderItem classes, same
+  key sets). EXPLAIN (ANALYZE, BUFFERS) with the real page ids bound:
+  portal 229 -> 30 root shared hits, status 45 -> 35, both sub-millisecond;
+  honesty note recorded: DB was ANALYZEd, so these are same-stats A-vs-B
+  numbers, not comparable against 215's stats-less plans.
+- Route-level two-boot leg on the SAME DB with log_statement marker windows
+  (identity gate route total == 302 both boots): HEAD dist answered 3/3/3/2,
+  adopted dist answered 2/2/2/2 — and all four captured HTTP bodies are
+  BYTE-IDENTICAL pre/post (portal 90,995 B, status 90,873 B, page2 90,635 B,
+  empty 45 B) with embed integrity re-checked on the new body (50 cards,
+  every items array length 2, restaurant embedded).
+- RED control (session-238 discipline): reviving the old `find` body in the
+  service + rebuild turned EXACTLY three tests red (both floor driver arms +
+  the unit shape test), every owner/kitchen/CONTROL arm stayed green; the
+  revert re-verified 34/34 in the targeted run.
+- Gates: `nest build` clean; FULL jest 137 suites / 2208 tests — byte-exact
+  vs the session-258 tally (+0 suites / +0 tests, re-pins not additions).
+  Driver e2e subset (8 specs incl. portal, detail-live, detail-mobile,
+  mobile-parity, new-job-cue, foreign-404, summary) 23/23 green on a fresh
+  seed against the adopted API with the config boot env (:4000 survivor
+  killed first per the session-166 rule). No web edits — bundle table
+  untouched; no entity/migration edits — the drift pipeline is N/A.
+- Sanitizer scan: every added line of all touched files codepoint-checked —
+  zero U+2026 masks, zero asterisk-mask sequences, zero backslash-u escape
+  literals; `git diff --check` clean. Scratch hygiene: the rig's scratch DB
+  was dropped and both scratch API boots killed; the leaked scratch
+  DATABASE_URL was unset from the session shell before `npm run seed`.
+
+**Left for next sessions:** Phase 39 #4 (crawl-coverage ALERT rule) and #5
+(mobile parity pass #3: order history + receipt at 360x800 — which also
+owes the session-258 leftovers: the shared OrderRouteMapView Leaflet zoom
+tap targets at 360 and the board's non-driver CTA 40px class). The recorded
+levers if driver assignment history ever reaches the thousands: composite
+`(driverId, createdAt)` index (zero-code, kills the page-subquery top-N
+sort); the same measured A/B before any `findMine` flip.
+
+---
+
 ## 2026-12-31 18:05 — Session 258 — Phase 39 #2 closed: the driver DETAIL deep link goes phone-grade — under 640px a compact-only sticky footer now owns the VIEWED job's ladder rung (the session-256/257 idiom finally on the cue's destination), every handle on the surface meets the 44px floor (the audit EXPOSED A REAL DEFECT: both session-225 gate-card CTAs measured 40px), and the footer tracks the live feed rung (confirmed renders NOTHING, a feed-driven re-read grows Start delivery, a real move flips the SAME handle to Mark delivered); e2e `zz-driver-detail-mobile` pins the whole contract at 360x800.
 
 **Built:**

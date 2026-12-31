@@ -243,7 +243,17 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   than the eager `repo.findOne` — a QB never rides the eager relation, so
   the ladder read costs ONE statement instead of the DISTINCT-ids probe +
   IN-batch fetch pair (denied rungs and the malformed-id 404 — which now
-  reads nothing — included). `next-statuses`, whose template is
+  reads nothing — included). The driver INBOX list read adopted the same
+  ladder (session 259, measured A/B in docs/PERFORMANCE.md): ONE statement
+  INNER JOINs a bounded id subquery — the sole predicate carrier for
+  scope/status, inline LIMIT/OFFSET — and embeds items + restaurant via the
+  explicit LEFT JOIN pair, with the join-free COUNT(1) beside it (2
+  statements per page, bodies byte-identical to the old `find` pair at
+  302-assignment scale). Resurrecting repo `find` there is the banned
+  regression class: the unit fake rejects `find` loudly and
+  `inbox-statement-floor.http.spec.ts` bans DISTINCT on the driver arms.
+  Other list reads (e.g. `findMine`) keep the `find` strategy until an
+  equivalent A/B is measured for them. `next-statuses`, whose template is
   status-only, opts the eager relations OUT entirely (session 170):
   `repo.findOne({where, loadEagerRelations:false})` — ONE plain SELECT,
   measured live, never the eager pair or the receipt QB join. Both budgets

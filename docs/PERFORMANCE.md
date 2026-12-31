@@ -2856,6 +2856,11 @@ pins. Honesty gates match the template suite: CI without `DATABASE_URL` goes
 red rather than skipping; fresh-empty-DB CI-shape arm green. The suite runs in
 every api-job push via `npm test`.
 
+UPDATE (session 259, Phase 39 #3): the driver arms above were re-pinned from
+3/2 to 2/2 when the measured QB single-join shape was ADOPTED — the new pins,
+the DISTINCT ban, and the A/B numbers live in the section "Driver feed at
+scale + QB single-join A/B" below.
+
 ## Sitemap crawl cost audit + snapshot decision — December 26, 2026 (session 237, Phase 34 #4)
 
 Method: session-79/150 query-logger rig — scratch DB (38-migration chain +
@@ -2932,6 +2937,72 @@ existing seo.spec live-pairing legs keep their session-235 semantics. The
 `r.id ASC` tiebreaker (API) makes every list walk deterministic — with the
 inflated corpus tied at default rating 4.5 the 2000-row walk would otherwise
 skip and duplicate rows across pages.
+
+## Driver feed at scale + QB single-join A/B — December 31, 2026 (session 259, Phase 39 #3)
+
+Session 215 audited the driver inbox at the 302-order corpus and declined the
+"hand-rolled hydration" alternative ABSTRACTLY. This closes that gap the way
+the session-169 doctrine demands: the concrete candidate — ONE QueryBuilder
+statement that drives the page through an `innerJoin` onto a bounded id
+subquery (inline `LIMIT/OFFSET`) and embeds BOTH relations via
+`leftJoinAndSelect`, replacing the eager-relation DISTINCT-ids probe +
+IN-batch pair — was BUILT, measured against the current shape on the SAME
+inflated corpus (new scratch DB, full 38-migration chain from empty, seed +
+300 deterministic md5-derived assignments / 600 items, `ANALYZE` before the
+plans), and ADOPTED. Method: the session-171 counter rig in-process (arm A
+called the real compiled `findForDriver`, arm B the candidate) for exact
+statement counts + SQL texts, `EXPLAIN (ANALYZE, BUFFERS)` with the real page
+ids bound for buffers, and a two-boot route-level leg (log_statement marker
+windows + full-body capture on :4121 before, :4122 after the rebuild).
+
+| Arm (limit=50) | A (old `find`) stmts | B (single-join) stmts | A root shared hits | B root shared hits |
+| --- | --- | --- | --- | --- |
+| default page (20) | 3 | 2 | — (see portal) | — |
+| portal `page=1` | 3 | 2 | 204 + 18 + 7 = 229 | 23 + 7 = 30 |
+| `status=preparing` | 3 | 2 | 20 + 18 + 7 = 45 | 28 + 7 = 35 |
+| `page=2` non-empty | 3 | 2 | same shape | same shape |
+| empty page | 2 | 2 | (probe + count) | (same fetch answers 0 rows + count) |
+
+Route windows reproduced the in-process counts exactly (old boot 3/3/3/2 =
+session 215's audit lineage re-confirmed; new boot 2/2/2/2), and the identity
+gate (route total == scratch count, 302) passed on both boots. Execution
+times at this corpus are sub-millisecond for both shapes (portal arm:
+~1.06 ms A vs ~0.81 ms B summed); the buffer numbers are from a FRESH-ANALYZEd
+scratch DB — the planner here seq-scans the few-block tables where session
+215's stats-less DB chose indexes, so the honest comparison is
+same-DB-same-stats A-vs-B, not this table against 215's.
+
+**Equivalence proof (session-146 doctrine):** the arm envelopes were compared
+at BOTH layers and match completely. In-process: `JSON.stringify` of the full
+entity envelopes was byte-identical on ALL FIVE arms — same row ids in the
+same raw order, same items arrays in raw order, same Date instances, same
+constructor classes (`Order`/`OrderItem`), same key sets including the
+embedded `restaurant`. Over the wire: the four route bodies captured pre- and
+post-adoption on the same DB are BYTE-IDENTICAL (portal 90,995 B, status
+90,873 B, page2 90,635 B, empty 45 B). The outer ORDER BY gained an EXPLICIT
+`id` tiebreaker — the old probe already sorted `createdAt DESC, id`
+internally (session 215's logged shapes), so page stability semantics are
+unchanged, not newly won.
+
+**Adopted + machine-pinned:** `findForDriver` now emits the single-join shape
+(doc comment carries the numbers). `inbox-statement-floor.http.spec.ts`
+driver arms re-pinned: non-empty page EXACTLY 2 with the INNER JOIN + BOTH
+relation LEFT JOINs + inline LIMIT present and a DISTINCT BAN (resurrecting
+the old pair breaks the count, the DISTINCT ban, and the INNER JOIN presence
+simultaneously), empty page EXACTLY 2 on the new shape. The unit fake in
+`driver-orders.service.spec.ts` BANS `repo.find` loudly (session-144
+doctrine) and pins the subquery carrier: alias/condition/params/limit/offset,
+the two explicit embeds, the order pair, and the join-free count. RED
+control: reviving the old `find` body turned exactly those three driver tests
+red, every owner/kitchen/control arm stayed green, revert re-verified green.
+Steady state: the 10 s driver portal poll drops 18 -> 12 statements per
+minute per open portal — still the cheapest of the three portal loops.
+
+Still open after this adoption: the composite `(driverId, createdAt)` index
+remains the recorded zero-code lever if a driver's lifetime assignment
+history reaches the thousands (the page subquery still top-N sorts); the
+`findMine` / owner-inbox pair was NOT touched (their responses embed
+differently-shaped counts and session 214/144 pins stand).
 
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
