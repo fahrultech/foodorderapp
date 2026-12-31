@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { api } from '@/lib/api';
 import type { Order, OrderStatus, Restaurant, RestaurantOrdersPage } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
+import { useIsCompactViewport } from '@/lib/use-compact-viewport';
 import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS, pollIsStaleVsAction } from '@/lib/live-sync';
 import dynamic from 'next/dynamic';
 import LazyFeedBoundary from '@/components/LazyFeedBoundary';
@@ -167,6 +168,10 @@ export default function KitchenDisplayPage() {
   // deferred-arrival slot mirroring missedSyncRef (a cue pushed while an
   // action is in flight or the tab is hidden lands once the window clears).
   const [cueCode, setCueCode] = useState<string | null>(null);
+  // Session 257 (Phase 39 #1, mobile parity): matchMedia-only decision for
+  // the compact-only sticky footer (session-83 rule — never a CSS-hidden
+  // duplicate; the desktop specs' strict locators must see ONE handle).
+  const compact = useIsCompactViewport();
   const cueTimerRef = useRef<number | null>(null);
   const pendingCueRef = useRef<string | null>(null);
   const lastActionAtRef = useRef(0);
@@ -420,6 +425,62 @@ export default function KitchenDisplayPage() {
   );
   const transport = feedTransport({ live, wsUp, sseUp: false });
 
+  // Session 217 cue row, extracted in session 257 so the SAME markup renders
+  // in exactly one place: header zone on desktop (extra='mt-4' keeps the old
+  // class list in the old slot), thumb zone inside the sticky footer on
+  // phones — a cue pushed while the owner is scrolled mid-board used to land
+  // above the fold (the session-256 driver lesson, mirrored). Same testids /
+  // data-order-code / data-dismiss-ms anchors every pin rides (session-159
+  // rule — never the localized copy).
+  const renderCue = (extra: string) =>
+    cueCode ? (
+      <div
+        data-testid="kitchen-new-order-cue"
+        data-order-code={cueCode}
+        data-dismiss-ms={CUE_DISMISS_MS}
+        role="status"
+        className={`${extra} flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-bold text-sky-800`.trim()}
+      >
+        <Link
+          data-testid="kitchen-cue-open"
+          // Session 256 discipline: the padding lives on the LINK
+          // (min-h-11) so the whole row's tappable surface meets WCAG 2.5.5
+          // at 360px; the row keeps px-4 + a slimmer py-2 around it.
+          href={
+            selectedId
+              ? `/dashboard?status=pending&restaurant=${selectedId}`
+              : '/dashboard?status=pending'
+          }
+          className="flex w-full min-h-11 items-center justify-between gap-2"
+        >
+          <span className="flex flex-1 items-center gap-2">
+            <span aria-hidden>🔔</span>
+            {tc('kitchenNewOrderCue', { code: cueCode })}
+          </span>
+          <span className="font-black text-sky-700">{tc('kitchenCueOpen')}</span>
+        </Link>
+      </div>
+    ) : null;
+
+  // The ONE job the compact footer mirrors: LANES order is queue priority
+  // (confirmed first) and every lane list is oldestFirst, so this is the
+  // most urgent open ticket — exactly the card heading its lane on phones.
+  // A FAILED load hides the lane cards, so the footer carries NO ghost CTA
+  // then; only the cue row (which must still announce). Plain derivation,
+  // not a hook — it runs after the early returns.
+  let job: Order | null = null;
+  let jobLane: Lane | null = null;
+  if (!loadFailed) {
+    for (const lane of LANES) {
+      const items = lanes[lane.status]?.items ?? [];
+      if (items.length > 0) {
+        job = items[0];
+        jobLane = lane;
+        break;
+      }
+    }
+  }
+
   // A failed load owns the board area. Retry re-runs the loader that broke:
   // list failed (restaurants null) bumps reloadKey; board failed refetches.
   const allLanesQuiet =
@@ -453,7 +514,7 @@ export default function KitchenDisplayPage() {
         <p className="text-2xl">👨‍🍳</p>
         <h1 className="mt-2 text-xl font-bold">{tc('kitchenGateTitle')}</h1>
         <p className="mt-1 text-sm text-stone-500">{tc('kitchenGateBody')}</p>
-        <Link href="/login?next=/dashboard/kitchen" className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">
+        <Link href="/login?next=/dashboard/kitchen" className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700">
           {tc('signIn')}
         </Link>
       </div>
@@ -466,7 +527,7 @@ export default function KitchenDisplayPage() {
         <p className="text-2xl">🔑</p>
         <h1 className="mt-2 text-xl font-bold">{tc('kitchenTeamTitle')}</h1>
         <p className="mt-1 text-sm text-stone-500">{tc('kitchenTeamBody')}</p>
-        <Link href="/orders/my" className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">
+        <Link href="/orders/my" className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700">
           {tc('viewMyOrders')}
         </Link>
       </div>
@@ -551,45 +612,12 @@ export default function KitchenDisplayPage() {
       )}
 
       {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700" role="alert">{error}</p>}
-      {cueCode && (
-        // New-order cue (session 217). role=status announces it politely to
-        // AT while the code rides data-order-code so e2e pins the anchor,
-        // never the localized copy (session-159 rule). It renders in the
-        // header zone, OUTSIDE the loadFailed gate, so a fresh order is
-        // announced even if a lane refetch blipped.
-        // Phase 30 #1 (session 218): the row is now ACTIONABLE — one Link
-        // spans it (single tab stop, whole row is the hit target) deep-linking
-        // the owner to the inbox slice that owns acceptance: the pending tab
-        // of THIS restaurant (a created order is `pending` and is accepted on
-        // /dashboard, never here). Ground truth: /dashboard opens on filter
-        // 'all' with the first owned restaurant, so both halves ride the URL
-        // and the dashboard adopts them on mount. The keyboard ring is the
-        // ONE global :focus-visible rule in globals.css (session-117 contract
-        // — no focus:outline-none variant, no new utility classes).
-        <div
-          data-testid="kitchen-new-order-cue"
-          data-order-code={cueCode}
-          data-dismiss-ms={CUE_DISMISS_MS}
-          role="status"
-          className="mt-4 flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800"
-        >
-          <Link
-            data-testid="kitchen-cue-open"
-            href={
-              selectedId
-                ? `/dashboard?status=pending&restaurant=${selectedId}`
-                : '/dashboard?status=pending'
-            }
-            className="flex w-full items-center justify-between gap-2"
-          >
-            <span className="flex flex-1 items-center gap-2">
-              <span aria-hidden>🔔</span>
-              {tc('kitchenNewOrderCue', { code: cueCode })}
-            </span>
-            <span className="font-black text-sky-700">{tc('kitchenCueOpen')}</span>
-          </Link>
-        </div>
-      )}
+      {/* New-order cue (session 217; actionable deep link since 218; markup
+          extracted in session 257). Desktop keeps the header-zone row in the
+          old slot; on phones the SAME row rides the sticky footer above the
+          CTA. It renders OUTSIDE the loadFailed gate, so a fresh order is
+          announced even if a lane refetch blipped. */}
+      {!compact && renderCue('mt-4')}
       {syncIssue && <p className="mt-3 text-xs font-semibold text-amber-700" role="status">{t('syncIssueBoard', { message: syncIssue })}</p>}
 
       {loadFailed ? (
@@ -703,6 +731,44 @@ export default function KitchenDisplayPage() {
           </div>
         </>
       )}
+
+      {/* Session 257 (Phase 39 #1, mobile parity): the compact-only sticky
+          footer — thumb-zone access to the most urgent open ticket's ladder
+          rung, mirroring the session-256 driver idiom (matchMedia render
+          gate, sticky bottom, safe-area padding, same compiled class set;
+          zero new message keys — the label + aria ride the card's existing
+          Portal keys, and the busy discipline mirrors the in-card button so
+          one handle never outruns the other). The cue row lands above the
+          CTA here when active. Renders NOTHING with no cue and no open job
+          — never an empty-state lie. */}
+      {compact && (cueCode || job) ? (
+        <div
+          data-testid="mobile-kitchen-footer"
+          className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-col gap-2 border-t border-stone-200 bg-white/90 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+        >
+          {renderCue('')}
+          {job && jobLane ? (
+            <div className="flex items-center gap-3">
+              <p className="min-w-0 truncate text-sm font-extrabold text-stone-900">
+                <span aria-hidden>🍳</span> {job.code}
+              </p>
+              <button
+                type="button"
+                onClick={() => job && jobLane && void advance(job, jobLane)}
+                // Same session-168 discipline as the card button: focus
+                // survives Enter while busy; double activation stays
+                // blocked by the advance() guard + server CAS.
+                aria-disabled={busyOrderId !== null || undefined}
+                aria-busy={busyOrderId === job.id}
+                aria-label={tc('actionAria', { label: tc(jobLane.action.labelKey), code: job.code })}
+                className="ml-auto inline-flex min-h-11 shrink-0 items-center rounded-xl bg-stone-900 px-4 text-sm font-extrabold text-white hover:bg-stone-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
+              >
+                {busyOrderId === job.id ? tc('updatingEllipsis') : tc(jobLane.action.labelKey)}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

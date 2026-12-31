@@ -31,7 +31,11 @@ export default function PortalTabs() {
     },
   ];
   return (
-    <nav className="mt-4 flex gap-2" aria-label={t('tabsNavLabel')}>
+    // Session 257 (Phase 39 #1 mobile parity): the five owner tabs overflow
+    // the 360px viewport as a nowrap row (the kitchen e2e caught 440 vs 360
+    // on this strip) - wrap instead of side-scrolling the whole document.
+    // Desktop is unchanged: all five pills fit one row at >=sm widths.
+    <nav className="mt-4 flex flex-wrap gap-2" aria-label={t('tabsNavLabel')}>
       {tabs.map((tab) => (
         <Link
           key={tab.href}
