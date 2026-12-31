@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { api, formatPrice, type DriverOrdersPage, type DriverSummary, type Order, type OrderStatus } from '@/lib/api';
 import { authedCall } from '@/lib/authed-call';
 import { POLL_INTERVAL_MS, PUSH_SYNC_DEBOUNCE_MS, pollIsStaleVsAction } from '@/lib/live-sync';
+import { useIsCompactViewport } from '@/lib/use-compact-viewport';
 import dynamic from 'next/dynamic';
 import LazyFeedBoundary from '@/components/LazyFeedBoundary';
 import { feedTransport, type FeedEventPayload } from '@/lib/ws-feed';
@@ -260,6 +261,10 @@ export default function DriverPage() {
   // Session 204: the WS feed hook rides a lazy island (WsIsland in the JSX
   // below); this page only keeps the relayed wsUp for the polling gate.
   const [wsUp, setWsUp] = useState(false);
+  // Session 256 (Phase 38 #5, mobile parity): matchMedia-only decision for
+  // the compact-only sticky footer (session-83 rule — never a CSS-hidden
+  // duplicate; the desktop specs' strict locators must see ONE handle).
+  const compact = useIsCompactViewport();
 
   useEffect(() => {
     if (status !== 'signedIn' || !isDriver || !live) return;
@@ -324,7 +329,7 @@ export default function DriverPage() {
         <p className="text-3xl" aria-hidden>🛵</p>
         <h1 className="mt-3 text-2xl font-extrabold">{tc('driverGateTitle')}</h1>
         <p className="mt-2 text-sm text-stone-500">{tc('driverGateBody')}</p>
-        <Link href="/login?next=/driver" className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">{tc('signIn')}</Link>
+        <Link href="/login?next=/driver" className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700">{tc('signIn')}</Link>
       </div>
     );
   }
@@ -342,6 +347,41 @@ export default function DriverPage() {
 
   const transport = feedTransport({ live, wsUp, sseUp: false });
   const orders = page?.items ?? [];
+  // Session 256: the ONE actionable job the compact footer mirrors — the
+  // first card that still has a ladder rung (list order is createdAt DESC,
+  // so this is the freshest open job, exactly what the top card shows).
+  const job = orders.find((order) => NEXT_STATUS[order.status as OrderStatus]);
+  const jobNext = job ? NEXT_STATUS[job.status as OrderStatus] : undefined;
+  // Session 220 cue row, extracted so the SAME markup renders in exactly
+  // one place: header zone on desktop (extra='mt-4' keeps the old class
+  // list byte-identical), thumb zone above the sticky footer on phones.
+  // Same testids / data-order-code / data-dismiss-ms anchors every pin
+  // rides (session-159 rule — never the localized copy).
+  const renderCue = (extra: string) =>
+    cue ? (
+      <div
+        data-testid="driver-new-job-cue"
+        data-order-code={cue.code}
+        data-dismiss-ms={CUE_DISMISS_MS}
+        role="status"
+        className={`${extra} flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-bold text-sky-800`.trim()}
+      >
+        <Link
+          data-testid="driver-cue-open"
+          href={`/driver/${cue.id}`}
+          // Session 256: the padding lives on the LINK (min-h-11) so the
+          // whole row's tappable surface meets WCAG 2.5.5 at 360px; the
+          // row keeps px-4 + a slimmer py-2 around it.
+          className="flex w-full min-h-11 items-center justify-between gap-2"
+        >
+          <span className="flex flex-1 items-center gap-2">
+            <span aria-hidden>🛵</span>
+            {t('driverCueAssigned', { code: cue.code })}
+          </span>
+          <span className="font-black text-sky-700">{t('driverCueOpen')}</span>
+        </Link>
+      </div>
+    ) : null;
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -413,38 +453,11 @@ export default function DriverPage() {
       ) : null}
 
       {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700" role="alert">{error}</p>}
-      {cue && (
-        // New-assignment cue (session 220) — the driver mirror of the kitchen
-        // row. role=status announces it politely to AT; the code rides
-        // data-order-code so e2e pins the anchor, never the localized copy
-        // (session-159 rule). ACTIONABLE since session 225 (the mirror of
-        // the kitchen cue's session-218 deep link): /driver/[orderId] exists
-        // now, so the row routes the courier straight to the job card. The
-        // outer div keeps every existing pin anchor (testid, data-order-code,
-        // data-dismiss-ms); the Link adds the CTA, kitchen-style. Renders in
-        // the header zone, OUTSIDE the loadFailed gate, so a fresh job is
-        // announced even if a list refetch blipped. Every Tailwind token is
-        // already compiled app-wide (kitchen cue + kitchen cue-open combo).
-        <div
-          data-testid="driver-new-job-cue"
-          data-order-code={cue.code}
-          data-dismiss-ms={CUE_DISMISS_MS}
-          role="status"
-          className="mt-4 flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800"
-        >
-          <Link
-            data-testid="driver-cue-open"
-            href={`/driver/${cue.id}`}
-            className="flex w-full items-center justify-between gap-2"
-          >
-            <span className="flex flex-1 items-center gap-2">
-              <span aria-hidden>🛵</span>
-              {t('driverCueAssigned', { code: cue.code })}
-            </span>
-            <span className="font-black text-sky-700">{t('driverCueOpen')}</span>
-          </Link>
-        </div>
-      )}
+      {/* New-assignment cue (session 220; markup extracted in session 256).
+          Desktop keeps the header-zone row verbatim; on phones the SAME row
+          rides the sticky footer above (thumb zone — a cue pushed while the
+          courier is mid-list must be reachable one-handed). */}
+      {!compact && renderCue('mt-4')}
       {syncIssue && <p className="mt-3 text-xs font-semibold text-amber-700" role="status">{t('syncIssueList', { message: syncIssue })}</p>}
 
       {loading && !page ? (
@@ -489,7 +502,7 @@ export default function DriverPage() {
                         button set, so the a11y pins (button count/names) ride
                         untouched. */}
                     <h2 className="text-lg font-extrabold">
-                      <Link href={`/driver/${order.id}`} data-testid={`driver-order-open-${order.code}`} className="hover:text-brand-700">
+                      <Link href={`/driver/${order.id}`} data-testid={`driver-order-open-${order.code}`} className="inline-flex min-h-11 items-center hover:text-brand-700">
                         {order.code}
                       </Link>
                     </h2>
@@ -538,6 +551,44 @@ export default function DriverPage() {
           )}
         </div>
       )}
+
+      {/* Session 256 (Phase 38 #5, mobile parity): the compact-only sticky
+          footer — thumb-zone access to the FIRST actionable job's ladder
+          rung, mirroring the cart bar's session-83 idiom (matchMedia render
+          gate, sticky bottom, safe-area padding, same compiled class set;
+          zero new message keys — the label + aria ride the card's existing
+          Portal keys, and the busy discipline mirrors the in-card button so
+          one handle never outruns the other). The cue row lands above the
+          CTA here when active. Renders NOTHING with no cue and no open
+          job — never an empty-state lie. */}
+      {compact && (cue || (job && jobNext)) ? (
+        <div
+          data-testid="mobile-driver-footer"
+          className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-col gap-2 border-t border-stone-200 bg-white/90 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+        >
+          {renderCue('')}
+          {job && jobNext ? (
+            <div className="flex items-center gap-3">
+              <p className="min-w-0 truncate text-sm font-extrabold text-stone-900">
+                <span aria-hidden>🛵</span> {job.code}
+              </p>
+              <button
+                type="button"
+                onClick={() => void advance(job, jobNext)}
+                // Same session-168 discipline as the card button: focus
+                // survives Enter while busy; double activation stays
+                // blocked by the advance() guard + server CAS.
+                aria-disabled={busyOrderId !== null || undefined}
+                aria-busy={busyOrderId === job.id}
+                aria-label={tc('actionAria', { label: tc(jobNext.labelKey), code: job.code })}
+                className="ml-auto inline-flex min-h-11 shrink-0 items-center rounded-xl bg-stone-900 px-4 text-sm font-extrabold text-white hover:bg-stone-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
+              >
+                {busyOrderId === job.id ? tc('updatingDots') : tc(jobNext.labelKey)}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
