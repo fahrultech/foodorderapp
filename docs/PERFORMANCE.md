@@ -827,7 +827,7 @@ measures them (the session-177 doctrine).
 |---|---|
 | `/dashboard` | 145712 |
 | `/dashboard/analytics` | 143551 |
-| `/dashboard/kitchen` | 144634 |
+| `/dashboard/kitchen` | 145050 |
 | `/dashboard/menu` | 144031 |
 | `/dashboard/reviews` | 142104 |
 | `/driver` | 143788 |

@@ -3032,7 +3032,7 @@
 
 ## Phase 39 — Thumb-zone follow-through, feed statement truth & crawl alerting (opened 2026-12-31, Phase 38 exhausted by session 256; from the UX / Test / Perf / Ops / Product evergreen loops)
 
-- [ ] UX: kitchen cue thumb-zone parity — session 256 relocated the
+- [x] UX: kitchen cue thumb-zone parity — session 256 relocated the
   DRIVER cue into the compact sticky footer, but the kitchen board's cue
   (session 217) still renders in the header zone on phones: a prep cue
   pushed while the tablet-phone courier scrolls lands above the fold.
@@ -3041,6 +3041,16 @@
   node above the board or in a compact footer), cue link to 44px,
   e2e at 360x800 reusing the zz-driver-mobile-parity pin shapes; sweep
   the shared busy/cue specs (session-250 rule) before pushing.
+  (2026-12-31, session 257; renderCue split mirrored - desktop header row in the old slot,
+  compact cue rides the new sticky footer above the most-urgent-ticket CTA (LANES order x
+  oldestFirst, zero new message keys, gate CTAs + cue link to 44px); the audit EXPOSED A REAL
+  DEFECT - the five owner PortalTabs pills overflowed 360px by 80 (whole-document side-scroll;
+  never caught before because /driver renders no tabs) - fixed with flex-wrap on the shared
+  component; zz-kitchen-mobile-parity 4 tests, own-job live leg on seed-quiet Seoul Street
+  (cue-in-footer in viewport + no ghost CTA, confirmed->preparing move, cancel cleanup); full
+  suite 277 -> 281 green x2 on the config boot env (a hand-booted :3000 WITHOUT SITEMAP_TTL_SEC=0
+  forged the 3 seo.spec sitemap reds on the 2nd pass - harness class, zero product bugs);
+  A/B kitchen +416 page-local adopted 144634 -> 145050, 15 rows byte-identical)
 - [ ] Test: `/driver/[orderId]` job card at 360x800 — session 256 audited
   the board; the detail surface (session 225) never got viewport
   coverage. Audit + fix (tap targets, pickup/drop-off stack, sticky

@@ -4,6 +4,89 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-31 17:26 — Session 257 — Phase 39 #1 closed: the kitchen board goes phone-grade — under 640px the new-order cue now lands INSIDE a compact-only sticky footer above the most-urgent-ticket CTA (the session-256 driver renderCue split mirrored), every handle on the surface meets the 44px floor, and the owner portal tab strip WRAPS instead of side-scrolling the document at 360px (a real pre-existing defect the new e2e caught); e2e `zz-kitchen-mobile-parity` pins the whole contract at 360x800.
+
+**Built:**
+
+- `apps/web/app/dashboard/kitchen/page.tsx` — `useIsCompactViewport` gate
+  (session-83 rule: matchMedia renders, never a CSS-hidden duplicate — the
+  desktop DOM never gains `mobile-kitchen-footer`, proven by a desktop
+  describe with toHaveCount(0)). New sticky footer mirrors the FIRST
+  actionable ticket (LANES order is queue priority, every lane is
+  oldestFirst, so it is the most urgent open job — the card heading its
+  lane on phones); the CTA label + aria ride the card's existing Portal
+  keys (`actionStartPreparing` / `actionOutForDelivery` /
+  `actionCompleteOrder` + `actionAria` + `updatingEllipsis`): ZERO new
+  message keys. Busy discipline mirrors the card buttons (session-168
+  aria-disabled + aria-busy; one `advance()` + one busyOrderId guard).
+  A cue-only footer renders NO ghost CTA while the board is quiet, and a
+  failed load never grows one (cards are hidden then — plain derivation,
+  no ghost handle). No cue and no open job renders NOTHING.
+- The session-217/218 cue row moved into a `renderCue(extra)` helper:
+  desktop calls `renderCue('mt-4')` in the same slot (row slimmed
+  py-3->py-2, the LINK grew `min-h-11` into the 44px handle — exactly the
+  session-256 driver shape); compact renders the SAME node inside the
+  footer above the CTA. Both gate-card CTAs (signed-in-required +
+  non-owner team card) `inline-block py-2.5` -> `inline-flex min-h-11`.
+- `apps/web/components/PortalTabs.tsx` — `flex` -> `flex flex-wrap`: the
+  five owner tabs measured 440px wide inside a 360px viewport (the whole
+  DOCUMENT side-scrolled 80px). The driver parity suite never caught it
+  because /driver renders no PortalTabs. Shared component -> the five
+  portal routes all benefit; desktop is unchanged at >=sm widths.
+- `e2e/tests/zz-kitchen-mobile-parity.spec.ts` — NEW, 4 tests: the
+  signed-out gate + non-owner card at 360 (44px CTAs scoped by href —
+  the header's own `/orders/my` link makes a bare href locator strict-2,
+  run-1 lesson; no footer on a gate card); the loaded board (every
+  control 44px, footer sticky + pinned at BOTH scroll extremes, footer
+  mirrors the FIRST actionable card DERIVED FROM THE DOM — session-256
+  residue lesson kept even though this file leaves no residue — plus
+  exactly ONE button in the footer); the live leg runs on SEOUL STREET
+  (seed-quiet active lanes: FO-SEED5 pending, FO-SEED6 cancelled — the
+  honest-empty card + absent footer are asserted as PRECONDITIONS, so
+  the own-job move never touches a seeded row): WS pin, create -> cue
+  lands INSIDE the footer in viewport (bottom edge >= 700) with a 44px
+  link and NO ghost CTA yet, pay + accept -> card relights in the
+  confirmed lane and the footer starts mirroring it, footer CTA performs
+  a REAL confirmed->preparing move (lane relight both sides); cleanup
+  CANCELS from preparing (legal edge — pending/confirmed/preparing may
+  cancel; the room returns to seed-quiet for later specs). The desktop
+  describe (1280x720) asserts `mobile-kitchen-footer` count 0.
+
+**Verified:**
+
+- Web `next build` green. API untouched — jest 137 suites / 2208 tests,
+  byte-exact vs the session-256 tally (+0 suites / +0 tests).
+- Full e2e suite green x2 (281 tests = 277 + the 4 new) on a fresh seed,
+  reseed between the two runs; the new spec was green standalone (4/4)
+  before the full passes; fixture-timing gate green after each run.
+  Boot-env truth (caught live, session-167 class): an interim pair of
+  runs on a HAND-booted `next start` without `SITEMAP_TTL_SEC=0` went red
+  on the three seo.spec sitemap legs in the SECOND pass only — the exact
+  stale-snapshot mechanism the config comment documents (review POSTs
+  bump restaurant updatedAt, the cached snapshot pairs wrong after the
+  reseed). Zero product bugs; the x2 reported here ran on servers whose
+  /proc environ carried the full contract ladder (verified on both
+  ports; the :4000 respawner replicates it).
+- Bundle: IN-PATH stash/pop A/B (CI-clean, cold builds both arms,
+  `.env.local` aside) measured `/dashboard/kitchen` +416 B gz page-local;
+  the other PortalTabs consumers moved -1..+4 (inside the known ±4..6
+  measurement-wobble band — left untouched per the session-179 doctrine,
+  the 15 unaffected rows byte-identical). Adopted the kitchen row at
+  prior-CI + delta: 144634 -> 145050.
+- Sanitizer scan: added lines U+2026/asterisk-mask/backslash-u clean;
+  `git diff --check` clean. No entity/migration touched -> drift gate
+  N/A.
+
+**Left for next session:**
+
+- Phase 39 #2: `/driver/[orderId]` detail audit at 360x800 (the same
+  tap-target/overflow sweep; PortalTabs is already wrap-safe for its
+  owner siblings — the driver detail strip has no tabs).
+- Phase 39 #3: findForDriver statement-shape pin + QB single-join A/B.
+- The new `-1..+4` owner-row deltas are within wobble, but if a future
+  CI run goes red on `/dashboard/analytics` or `/dashboard/reviews`,
+  that is the documented one-cycle re-adopt, not a regression.
+
 ## 2026-12-31 14:52 — Session 256 — Phase 38 #5 closed: the driver board goes phone-grade — under 640px the live board now ships a compact-only sticky job footer (the FIRST actionable job's ladder rung in the thumb zone, driven by the SAME `advance()` handler as the card buttons), the new-assignment cue lands INSIDE that footer on phones (desktop keeps its byte-identical header-zone row), and every handle on the surface meets the 44px floor; e2e `zz-driver-mobile-parity` pins the whole contract at 360x800.
 
 **Built:**
