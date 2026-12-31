@@ -57,28 +57,59 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
     ) ?? null,
   );
   const save = jest.fn(async (value: Order) => value);
-  // Session 144 (order-read audit): findForDriver pages via `find` and
-  // counts via a join-free QB COUNT(1) — same fake semantics as the
-  // orders.service.spec list harness.
-  const find = jest.fn(async ({ where, skip, take }: any) => {
-    const matched = rows.filter(
-      (row) =>
-        row.driverId === where.driverId &&
-        (!where.status || row.status === where.status),
-    );
-    return matched.slice(skip ?? 0, (skip ?? 0) + (take ?? matched.length));
+  // Session 259 (Phase 39 #3 A/B): findForDriver moved from the repo `find`
+  // two-query pair (DISTINCT-ids probe + IN-batch) to ONE single-join QB
+  // statement — resurrecting `find` here is the measured regression class,
+  // so it rejects loudly like the session-144 findAndCount ban.
+  const find = jest.fn(() => {
+    throw new Error('repo find is banned on the driver feed (session 259: single-join QB)');
   });
   const qbs: any[] = [];
   const createQueryBuilder = jest.fn(() => {
     const params: Record<string, any> = {};
     const joins: string[] = [];
+    const order: string[] = [];
+    // Capture for the INNER JOIN page subquery (findForDriver, session 259).
+    const page: { alias?: string; cond?: string; params?: any; limit?: number; offset?: number } = {};
     const qb: any = {
       select: jest.fn(() => qb),
       // findDetailForDriver (Phase 31 #4): embeds are recorded so the spec
       // can pin the ONE-statement two-join shape explicitly.
       leftJoinAndSelect: jest.fn((rel: string, alias: string) => (joins.push(`${rel}->${alias}`), qb)),
+      innerJoin: jest.fn((fn: any, alias: string, cond: string) => {
+        const sub: any = {
+          select: jest.fn(() => sub),
+          from: jest.fn(() => sub),
+          where: jest.fn((_sql: string, p: any) => ((page.params ??= {}), Object.assign(page.params, p), sub)),
+          andWhere: jest.fn((_sql: string, p: any) => ((page.params ??= {}), Object.assign(page.params, p), sub)),
+          limit: jest.fn((n: number) => ((page.limit = n), sub)),
+          offset: jest.fn((n: number) => ((page.offset = n), sub)),
+        };
+        fn(sub);
+        page.alias = alias;
+        page.cond = cond;
+        return qb;
+      }),
       where: jest.fn((_sql: string, p: any) => (Object.assign(params, p), qb)),
       andWhere: jest.fn((_sql: string, p: any) => (Object.assign(params, p), qb)),
+      orderBy: jest.fn((col: string, dir: string) => (order.push(`${col} ${dir}`), qb)),
+      addOrderBy: jest.fn((col: string, dir: string) => (order.push(`${col} ${dir}`), qb)),
+      // Mirrors the adopted SQL: scope + status ride the page subquery, rows
+      // sort createdAt DESC / id DESC, then inline LIMIT/OFFSET slice.
+      getMany: jest.fn(async () =>
+        rows
+          .filter(
+            (row) =>
+              row.driverId === page.params?.driverId &&
+              (!page.params?.status || row.status === page.params.status),
+          )
+          .sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+              (a.id < b.id ? 1 : -1),
+          )
+          .slice(page.offset ?? 0, (page.offset ?? 0) + (page.limit ?? rows.length)),
+      ),
       getOne: jest.fn(async () =>
         rows.find(
           (row) =>
@@ -96,6 +127,8 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
         ),
       })),
       joins,
+      order,
+      page,
     };
     qbs.push(qb);
     return qb;
@@ -198,7 +231,7 @@ describe('OrdersService.assignDriverForRestaurant', () => {
 });
 
 describe('OrdersService.findForDriver', () => {
-  it('pages and filters only orders assigned to the JWT subject', async () => {
+  it('pages and filters only JWT-subject orders through the ONE-statement single-join QB (session 259)', async () => {
     const h = build([
       order({ driverId: DRIVER_ID }),
       order({ id: '44444444-4444-4444-8444-444444444444', driverId: OTHER_DRIVER_ID }),
@@ -209,16 +242,31 @@ describe('OrdersService.findForDriver', () => {
       limit: 5,
     });
     expect(result).toMatchObject({ total: 1, page: 2, limit: 5 });
-    expect(h.find).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { driverId: DRIVER_ID, status: OrderStatus.PREPARING },
-        // restaurant explicit; items ride the eager relation (session 144)
-        relations: { restaurant: true },
-        skip: 5,
-        take: 5,
-      }),
-    );
-    expect(h.createQueryBuilder).toHaveBeenCalledTimes(1);
+    // The banned resurrection: the old repo `find` two-query pair.
+    expect(h.find).not.toHaveBeenCalled();
+    // ONE fetch QB + ONE join-free count QB.
+    expect(h.createQueryBuilder).toHaveBeenCalledTimes(2);
+    const [fetchQb, countQb] = h.qbs;
+    // The page subquery is the ONLY predicate carrier of the fetch arm:
+    // scope + status bind inside it, LIMIT/OFFSET ride it inline.
+    expect(fetchQb.page.alias).toBe('driver_page');
+    expect(fetchQb.page.cond).toBe('driver_page.page_id = order.id');
+    expect(fetchQb.page.params).toEqual({
+      driverId: DRIVER_ID,
+      status: OrderStatus.PREPARING,
+    });
+    expect(fetchQb.page.limit).toBe(5);
+    expect(fetchQb.page.offset).toBe(5);
+    // Both embeds are explicit (QueryBuilders never ride eager relations —
+    // session 144), and the ordering carries the id tiebreaker.
+    expect(fetchQb.joins).toEqual([
+      'order.items->driver_feed_items',
+      'order.restaurant->driver_feed_restaurant',
+    ]);
+    expect(fetchQb.order).toEqual(['order.createdAt DESC', 'order.id DESC']);
+    // The total mirrors the same predicate pair join-free.
+    expect(countQb.joins).toEqual([]);
+    expect(result.items).toHaveLength(0); // page 2 of a one-row scope
   });
 });
 

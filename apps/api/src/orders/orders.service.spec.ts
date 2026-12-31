@@ -68,12 +68,14 @@ function build(orders: Order[] = [fakeOrder()]) {
   const findOne = jest.fn(async ({ where }: any) =>
     orders.find((o) => o.id === where.id) ?? null,
   );
-  // Session 144 (order-read audit): findMine/findForDriver page through
-  // `find` and take their total from a join-free QueryBuilder COUNT(1) —
+  // Session 144 (order-read audit): findMine pages through `find` and takes
+  // its total from a join-free QueryBuilder COUNT(1) —
   // repo.findAndCount used to mirror the EAGER items relation into the
   // count (LEFT JOIN order_items, live-proven at 15.6k join rows). The
   // fake below keeps both halves honest: same filter/sort/slice semantics
   // for the page, and the count recomputed from the where() params.
+  // (findForDriver moved to the single-join QB shape in session 259 — its
+  // fake lives, with that shape pinned, in driver-orders.service.spec.ts.)
   const countWhere = (p: any) =>
     orders.filter(
       (o) =>

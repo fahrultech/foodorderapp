@@ -26,14 +26,16 @@ import { dataSourceOptions } from '../database/data-source';
 /**
  * Portal poll-loop statement floor - MECHANICAL pin (Phase 29 #3).
  *
- * Sessions 214/215 LIVE-measured the portal poll shapes with the
+ * Session-214/215 LIVE-measured the portal poll shapes with the
  * query-logger rig (scratch DB, run-unique marker windows): the owner inbox
  * `GET /restaurants/:id/orders` costs exactly 4 statements (projection gate
  * -> DISTINCT-ids probe -> ONE IN-batch -> join-free COUNT(1) GROUP BY
  * status), 3 on genuinely-empty pages (TypeORM skips the batch on zero
- * ids); the driver inbox `GET /driver/orders` costs exactly 3 (probe with
- * BOTH LEFT JOINs -> IN-batch -> join-free COUNT, no gate because the JWT
- * subject IS the scope), 2 on empty pages; the kitchen board's 3-lane
+ * ids); the driver inbox `GET /driver/orders` measured 3 at audit time and
+ * costs EXACTLY 2 since session 259 adopted the single-join QB shape (ONE
+ * statement: INNER JOIN onto the bounded id subquery carrying BOTH relation
+ * LEFT JOINs, then the join-free COUNT — the DISTINCT-ids probe + IN-batch
+ * pair is gone); the kitchen board's 3-lane
  * Promise.all refresh sums exactly 12 (concurrency adds no round trips).
  * Those were audits, not gates: nothing in `npm test` went red if a future
  * edit flipped a group arm back to session 144's eager-joined count shape.
@@ -70,8 +72,10 @@ import { dataSourceOptions } from '../database/data-source';
  *  - kitchen 3-lane burst (confirmed|preparing|delivering, limit=50,
  *    Promise.all) -> EXACTLY 12 total, per-class 3 gates / 3 probes /
  *    3 batches / 3 group arms, every lane total==1;
- *  - driver inbox `page=1&limit=50` -> EXACTLY [probe(both joins), batch,
- *    join-free count]; empty page -> EXACTLY 2;
+ *  - driver inbox `page=1&limit=50` -> EXACTLY [single-join fetch (INNER
+ *    JOIN page subquery + BOTH relation LEFT JOINs, inline LIMIT, NO
+ *    DISTINCT), join-free count]; empty page -> EXACTLY 2 (same fetch
+ *    answers 0 rows, count still runs);
  *  - hydration integrity rides every window: the bodies still embed the
  *    eager item rows (a floor that shed data is not a win).
  */
@@ -405,9 +409,10 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     expect(countArms(stmts, isGroup)).toBe(3);
   });
 
-  // ---- driver inbox: the session-215 pair ----
+  // ---- driver inbox: session-215's pair, re-pinned for session 259's
+  // adopted single-join shape (3 -> 2 on non-empty pages) ----
 
-  it('driver inbox non-empty page costs EXACTLY 3 (no gate; probe carries BOTH joins)', async () => {
+  it('driver inbox non-empty page costs EXACTLY 2: ONE single-join fetch + join-free count', async () => {
     let res: any;
     const stmts = await window(async () => {
       res = await read(app, `/api/driver/orders?page=1&limit=50`, {
@@ -415,14 +420,22 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
       });
     });
     expect(res.status).toBe(200);
-    expect(stmts.length).toBe(3);
-    expect(isProbe(stmts[0])).toBe(true);
-    expect(stmts[0]).toMatch(/LEFT JOIN "order_items"/i);
-    expect(stmts[0]).toMatch(/LEFT JOIN "restaurants"/i);
-    expect(isBatch(stmts[1])).toBe(true);
-    expect((stmts[1].match(/\bIN \(/g) || []).length).toBe(1);
-    expect(stmts[2]).toMatch(/COUNT\(1\)/i);
-    expect(stmts[2]).not.toMatch(/JOIN/i);
+    expect(stmts.length).toBe(2);
+    // The adopted shape (docs/PERFORMANCE.md, session 259): the page rides an
+    // INNER JOIN onto the bounded id subquery (inline LIMIT/OFFSET) and the
+    // SAME statement embeds BOTH relations. Resurrecting the old repo `find`
+    // breaks THREE pins below at once (count, DISTINCT ban, INNER JOIN ban).
+    const fetch = stmts[0];
+    expect(fetch).toMatch(/INNER JOIN/i);
+    expect(fetch).toMatch(/LEFT JOIN "order_items"/i);
+    expect(fetch).toMatch(/LEFT JOIN "restaurants"/i);
+    expect(fetch).toMatch(/LIMIT 50/i);
+    expect(fetch).not.toMatch(/DISTINCT/i);
+    // No probe/batch residue may exist anywhere in the window.
+    expect(countArms(stmts, isProbe)).toBe(0);
+    expect(countArms(stmts, isBatch)).toBe(0);
+    expect(stmts[1]).toMatch(/COUNT\(1\)/i);
+    expect(stmts[1]).not.toMatch(/JOIN/i);
     // Scope rode the JWT subject: exactly our two assigned rows, with the
     // restaurant + items hydrated.
     expect(res.json.items).toHaveLength(2);
@@ -433,7 +446,7 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     }
   });
 
-  it('driver inbox empty page costs EXACTLY 2 (batch skipped, count still runs)', async () => {
+  it('driver inbox empty page costs EXACTLY 2 (the same fetch answers 0 rows, count still runs)', async () => {
     let res: any;
     const stmts = await window(async () => {
       res = await read(app, `/api/driver/orders?page=2&limit=50`, {
@@ -443,7 +456,8 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     expect(res.status).toBe(200);
     expect(res.json.items).toHaveLength(0);
     expect(stmts.length).toBe(2);
-    expect(isProbe(stmts[0])).toBe(true);
+    expect(stmts[0]).toMatch(/INNER JOIN/i);
+    expect(stmts[0]).not.toMatch(/DISTINCT/i);
     expect(stmts[1]).toMatch(/COUNT\(1\)/i);
     expect(countArms(stmts, isBatch)).toBe(0);
   });

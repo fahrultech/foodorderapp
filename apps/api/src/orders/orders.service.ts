@@ -896,22 +896,54 @@ export class OrdersService {
     return { items, total, page, limit };
   }
 
-  /** Driver inbox: the JWT subject is the assignment scope, never a query input. */
+  /**
+   * Driver inbox: the JWT subject is the assignment scope, never a query input.
+   *
+   * Session 259 (Phase 39 #3) ADOPTED the session-169 single-join QB shape
+   * for this poll after measuring it against the current one (docs/
+   * PERFORMANCE.md "Driver feed at scale + QB single-join A/B"): the old repo
+   * `find` paid the eager-relation DISTINCT-ids probe + IN-batch pair — 3
+   * statements per non-empty page — while ONE `innerJoin` onto a bounded id
+   * subquery plus the `leftJoinAndSelect` pair hydrates the same fan-out in a
+   * single statement: 3 -> 2 statements, 229 -> 30 root shared-buffer hits on
+   * the 302-order corpus, raw bodies byte-identical on every arm. The `items`
+   * + `restaurant` embeds are the SAME rows the board renders (the eager
+   * relation is deliberately not relied on here — QueryBuilders never ride it,
+   * session 144 — so the explicit joins are load-bearing). The ORDER BY
+   * carries an explicit `id` tiebreaker: the old probe sorted
+   * `createdAt DESC, id` internally (session 215's logged shapes), so page
+   * stability is unchanged.
+   */
   async findForDriver(driverId: string, q: ListMyOrdersDto = {}) {
     // Session 87 sweep: bounded clamping, NOT Number() math — a huge page
     // that passes IsInt used to bind an OFFSET past bigint (driver 500).
     const page = clampToIntRange(q.page, 1, MAX_PUBLIC_PAGE, 1);
     const limit = clampToIntRange(q.limit, 1, MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE);
+    // One predicate pair feeds BOTH halves (session-112 doctrine: the total
+    // can never out-describe the rows) — the page subquery and the count.
     const where: FindOptionsWhere<Order> = { driverId };
     if (q.status) where.status = q.status;
 
-    const items = await this.orders.find({
-      where,
-      relations: { restaurant: true },
-      order: { createdAt: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    const items = await this.orders
+      .createQueryBuilder('order')
+      .innerJoin(
+        (sq) => {
+          sq.select('o2.id', 'page_id')
+            .from(Order, 'o2')
+            .where('o2.driverId = :driverId', { driverId });
+          if (q.status) sq.andWhere('o2.status = :status', { status: q.status });
+          // Inline LIMIT/OFFSET (same rendering as the old probe's page) —
+          // both numbers are already bounded by the clamps above.
+          return sq.limit(limit).offset((page - 1) * limit);
+        },
+        'driver_page',
+        'driver_page.page_id = order.id',
+      )
+      .leftJoinAndSelect('order.items', 'driver_feed_items')
+      .leftJoinAndSelect('order.restaurant', 'driver_feed_restaurant')
+      .orderBy('order.createdAt', 'DESC')
+      .addOrderBy('order.id', 'DESC')
+      .getMany();
     const total = await this.countOrders(where);
     return { items, total, page, limit };
   }
