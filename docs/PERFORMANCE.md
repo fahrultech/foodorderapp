@@ -830,7 +830,7 @@ measures them (the session-177 doctrine).
 | `/dashboard/kitchen` | 144634 |
 | `/dashboard/menu` | 144031 |
 | `/dashboard/reviews` | 142104 |
-| `/driver` | 143414 |
+| `/driver` | 143788 |
 | `/driver/[orderId]` | 142970 |
 | `/admin` | 143075 |
 | `/account` | 140570 |
@@ -845,6 +845,21 @@ measures them (the session-177 doctrine).
 | `/map` | 137996 |
 | `/orders/[id]` | 151494 |
 | `/orders/my` | 146963 |
+
+Session-256 adoption (driver portal mobile parity, Phase 38 #5): IN-PATH
+stash/pop A/B (CI-clean: .env.local aside, cold builds both arms) measured
+a PURELY PAGE-LOCAL growth: `/driver` +374 B (the compact-only sticky job
+footer, the extracted cue render helper, and the two padded 44px handles
+fold into the driver page chunk) with the NINETEEN other rows
+byte-identical (d=0). Zero new message keys (the footer label + aria ride
+the card's existing Portal keys) and zero new Tailwind utilities (every
+token — `inline-flex`, `min-h-11`, `shrink-0`, `truncate`, the cart bar's
+safe-area arbitrary value — is already compiled app-wide), so the shared
+chains stayed inert; `/driver/[orderId]` d=0 confirms no regroup. `/driver`
+re-adopted 143414 -> 143788 (= prior CI budget + measured delta; local
+margins byte-intact: new-tree local 143733 leaves +55, the established
+band). A CI re-measure of a few bytes is one documented re-adopt cycle
+(session-190 protocol).
 
 Session-255 adoption (customer-side refund ledger on the receipt, Phase 38
 #4): IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both

@@ -1028,7 +1028,10 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   ring itself. Compact (<640px) sticky cart/checkout bars are rendered by
   matchMedia (`use-compact-viewport`), never hidden duplicates: they are the
   FINAL tab stops of their documents (footer ships no focusables), the sticky
-  submit being the document's last focusable after the summary aside. All of
+  submit being the document's last focusable after the summary aside. The
+  same matchMedia idiom drives the driver board's compact job footer — its
+  CTA is the last tab stop of the phone-width driver document (session 256).
+  All of
   it is pinned by real Tab-walks with exact computed-style equality in
   `e2e/tests/focus-skip-a11y.spec.ts` (sessions 117 + 120).
 

@@ -4,6 +4,75 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2026-12-31 14:52 — Session 256 — Phase 38 #5 closed: the driver board goes phone-grade — under 640px the live board now ships a compact-only sticky job footer (the FIRST actionable job's ladder rung in the thumb zone, driven by the SAME `advance()` handler as the card buttons), the new-assignment cue lands INSIDE that footer on phones (desktop keeps its byte-identical header-zone row), and every handle on the surface meets the 44px floor; e2e `zz-driver-mobile-parity` pins the whole contract at 360x800.
+
+**Built:**
+
+- `apps/web/app/driver/page.tsx` — `useIsCompactViewport` gate (session-83
+  rule: matchMedia renders, never a CSS-hidden duplicate — the desktop DOM
+  never gains the footer, so the desktop specs' strict locators ride
+  untouched). New `data-testid=mobile-driver-footer`: sticky bottom, `-mx-4`
+  + safe-area padding, the cart bar's compiled class set reused verbatim;
+  it mirrors `orders.find(NEXT_STATUS hit)` — the list is createdAt DESC,
+  so that is the freshest open job — and the CTA label + aria ride the
+  card's existing Portal keys (`actionStartDelivery` / `actionMarkDelivered`
+  + `actionAria` + `updatingDots`): ZERO new message keys. Busy discipline
+  mirrors the card buttons (session-168 aria-disabled + aria-busy; the one
+  `busyOrderId` guard in `advance()` means one handle can never outrun the
+  other). No cue and no open job renders NOTHING — never an empty-state lie.
+- The session-220 cue row moved into a `renderCue(extra)` helper: desktop
+  calls `renderCue('mt-4')` in the same slot — class list byte-identical to
+  the old markup — while compact renders the SAME node above the CTA (a cue
+  pushed mid-scroll used to land above the fold; now it is viewport-pinned).
+  The cue LINK grew its own padding into the 44px handle (row keeps `px-4`
+  + `py-2`, the link takes `min-h-11`).
+- 44px pads: the gate sign-in CTA (`inline-block py-2.5` ->
+  `inline-flex min-h-11 items-center`) and the card code deep link
+  (`inline-flex min-h-11`).
+- `e2e/tests/zz-driver-mobile-parity.spec.ts` — NEW, 4 tests: the
+  signed-out gate + the non-driver card at 360 (no sideways scroll, 44px
+  CTA scoped by href, no footer on a gate card); the loaded board (every
+  control 44px, footer sticky + pinned at BOTH scroll extremes, footer
+  mirrors the FIRST actionable card DERIVED FROM THE DOM — run-1 lesson:
+  the foreign-404 second-courier family legitimately leaves DELIVERING rows
+  on the seeded courier (a delivering row cannot be cancelled; its 409
+  cleanup is pinned contract), so the mirror code + CTA label are DOM
+  facts, not seed absolutes); the live leg drives its OWN job
+  (create -> pay -> confirm -> preparing -> assign) and pins the cue INSIDE
+  the footer in viewport (bottom edge >= 700) with a 44px link, the card
+  insert after the debounced sync, the footer re-mirroring to that code,
+  and the footer CTA performing a REAL preparing -> delivering move mirrored
+  into the card AND the polite region — FO-SEED3 provably untouched
+  (still 'Ready for pickup'); finally UNASSIGNS the driver (delivering is
+  not terminal -> legal, the inbox returns to the seed shape); the desktop
+  describe (1280x720) asserts `mobile-driver-footer` count 0 — absent, not
+  hidden.
+
+**Verified:**
+
+- Web `next build` green. API untouched — jest 137 suites / 2208 tests,
+  byte-exact vs the session-255 tally (+0 suites / +0 tests).
+- Full e2e suite green x2 (277 tests = 273 + the 4 new) on a fresh seed,
+  reseed between the two runs; the new spec was green standalone (4/4)
+  before the full passes.
+- Bundle: IN-PATH stash/pop A/B (CI-clean, cold builds both arms,
+  `.env.local` aside) measured a PURELY PAGE-LOCAL growth — `/driver`
+  +374 B gz, the 19 other budget rows byte-identical. Adopted
+  143414 -> 143788 (prior CI + measured delta); local new-tree 143733
+  leaves +55, the calibration band. `/driver/[orderId]` d=0 = no regroup.
+- `ops/doc-integrity.mjs` issues=0; codepoint scan of every added line
+  clean (no U+2026 masks, no asterisk-mask sequences, no literal
+  backslash-u escapes); `git diff --check` clean.
+
+**Left for next sessions:**
+
+- `/driver/[orderId]` keeps the desktop-sized action strip — job-card
+  mobile parity is a future pass (this item was the board's).
+- The kitchen cue (session 217) still renders in the header zone on phones
+  — the same thumb-zone argument applies; a UX-loop candidate.
+
+---
+
 ## 2026-12-30 20:50 — Session 255 — Phase 38 #4 closed: the refund ledger is now customer-visible — `GET /payments/:id/refunds` swapped its ADMIN door for the receipt ladder (ADMIN, order-owner, any bearer on a GUEST order, typed `contactEmail` proof, magic-link `rt` with the money-family GUEST tier), and the web receipt lists per-refund amounts + dates under the existing accumulated note (EN/ID); an empty or failed trail read renders NOTHING, never an empty-state lie.
 
 **Built:**

@@ -3014,12 +3014,65 @@
   a scratch DB, jest 2192 -> 2208, web ledger under both refund notes with
   a psql-proved empty-trail renders NOTHING, e2e 273/273 green x2, bundle
   A/B uniform +58/all rows adopted prior-CI + delta)
-- [ ] UX: driver portal mobile parity — session 83's 360x800 audit
+- [x] UX: driver portal mobile parity — session 83's 360x800 audit
   covered the storefront; the driver live board (session 58) and its
   status ladder never got viewport coverage. Tap-target sizes, sticky
   actions vs the feed, no horizontal scroll, wake-up cues reachable one-
   handed; e2e `mobile-driver` spec mirroring the mobile-cart-checkout
   pins.
+  (2026-12-31, session 256; compact-only sticky job footer via the
+  session-83 matchMedia gate (mirrors the FIRST actionable job's rung,
+  same advance() handler + session-168 busy discipline, zero new message
+  keys/CSS utilities), cue row relocated to the thumb zone on phones
+  (desktop header-zone markup byte-identical) with the cue LINK grown to
+  a 44px handle, gate CTA + code deep link padded to 44px; e2e
+  zz-driver-mobile-parity 4 tests (gate/board/live-cue-CTA/desktop-
+  absence) green x2 in the full suite, bundle IN-PATH A/B purely
+  page-local `/driver` +374 (19 rows d=0) adopted 143414->143788)
+
+## Phase 39 — Thumb-zone follow-through, feed statement truth & crawl alerting (opened 2026-12-31, Phase 38 exhausted by session 256; from the UX / Test / Perf / Ops / Product evergreen loops)
+
+- [ ] UX: kitchen cue thumb-zone parity — session 256 relocated the
+  DRIVER cue into the compact sticky footer, but the kitchen board's cue
+  (session 217) still renders in the header zone on phones: a prep cue
+  pushed while the tablet-phone courier scrolls lands above the fold.
+  Mirror the session-256 renderCue split onto `/dashboard/kitchen`
+  (desktop header-zone markup byte-identical, compact renders the same
+  node above the board or in a compact footer), cue link to 44px,
+  e2e at 360x800 reusing the zz-driver-mobile-parity pin shapes; sweep
+  the shared busy/cue specs (session-250 rule) before pushing.
+- [ ] Test: `/driver/[orderId]` job card at 360x800 — session 256 audited
+  the board; the detail surface (session 225) never got viewport
+  coverage. Audit + fix (tap targets, pickup/drop-off stack, sticky
+  ladder vs the live feed strip, no horizontal scroll), e2e spec
+  mirroring the mobile-parity pins; the detail spec's own state contract
+  (self-created order, cancel/unassign cleanup) carries over.
+- [ ] Perf: statement-shape pin for the driver feed at scale —
+  `findForDriver` is a repo `find` on the eager-items Order entity, so
+  every page-1 poll costs the session-146 DISTINCT-ids + IN-batch pair;
+  the board embeds items, so the QB single-join alternative (session-146
+  probe) is the candidate. Query-logger windows on an inflated
+  assignments corpus: current shape exact-counted, QB arm A/B-ed
+  (statement count + buffers), adopt-or-decide recorded in
+  docs/PERFORMANCE.md with the response-shape equivalence proof the
+  session-146 doctrine requires.
+- [ ] Ops: crawl-coverage as a real ALERT rule — session 254 made the
+  50x40 sitemap ceiling VISIBLE on /admin, but firing is still only the
+  web-log CRITICAL at the next scan. Add a crawl_coverage rule to the
+  alert engine (rule fires when totalRestaurants exceeds the mirrored
+  ceiling; admin overview embeds the input for ALL THREE consumers per
+  the session-202 DB-observation doctrine) — the full seven-site wiring
+  (ops/alerts.ts, request-metrics config map, admin-alerts response enum,
+  controller description, env.validation, spec fixtures incl. the
+  fold-line literal) + a fires-ALONE live smoke.
+- [ ] Product: mobile parity pass #3 — order history + receipt at
+  360x800. Session 83 covered cart/checkout, session 256 the driver
+  board; `/orders/my` (filter tab strip, card density, the proof-email
+  gate forms) and `/orders/[id]` (tracking timeline, payment panel,
+  refund ledger, rating card) never got the viewport. Tap targets,
+  sticky affordances where they earn their bytes (session-83 matchMedia
+  rule), no horizontal scroll, e2e spec mirroring the established pins;
+  bundle A/B with the adoption protocol.
 
 
 ## Completed
