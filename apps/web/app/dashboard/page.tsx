@@ -676,7 +676,7 @@ export default function DashboardPage() {
         <p className="mt-1 text-sm text-stone-500">{t('dashboardGateBody')}</p>
         <Link
           href="/login?next=/dashboard"
-          className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+          className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700"
         >
           {t('signIn')}
         </Link>
@@ -695,7 +695,7 @@ export default function DashboardPage() {
         </p>
         <Link
           href="/orders/my"
-          className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+          className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700"
         >
           {t('viewMyOrders')}
         </Link>
@@ -753,7 +753,7 @@ export default function DashboardPage() {
                     : t('pillTitlePoll')
                 : t('pillTitlePaused')
             }
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
               mode === 'paused'
                 ? 'bg-stone-200 text-stone-600 hover:bg-stone-300'
                 : mode === 'retrying'
@@ -786,7 +786,7 @@ export default function DashboardPage() {
           )}
           <button
             onClick={() => setReloadKey((k) => k + 1)}
-            className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+            className="inline-flex min-h-11 items-center rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
           >
             {t('refresh')}
           </button>
@@ -815,7 +815,7 @@ export default function DashboardPage() {
           <select
             value={selectedId ?? ''}
             onChange={(e) => switchRestaurant(e.target.value)}
-            className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
+            className="min-h-11 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
           >
             {restaurants.map((r) => (
               <option key={r.id} value={r.id}>
@@ -871,7 +871,7 @@ export default function DashboardPage() {
                 setFilter(s);
                 setPage(1);
               }}
-              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
                 filter === s
                   ? 'bg-stone-900 text-white'
                   : 'border border-stone-300 bg-white text-stone-600 hover:bg-stone-100'
@@ -900,7 +900,7 @@ export default function DashboardPage() {
           <span>{error}</span>
           <button
             onClick={() => setReloadKey((k) => k + 1)}
-            className="shrink-0 rounded-lg border border-rose-200 bg-white px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-50"
+            className="shrink-0 inline-flex min-h-11 items-center rounded-lg border border-rose-200 bg-white px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-50"
           >
             {t('tryAgain')}
           </button>
@@ -1010,7 +1010,7 @@ export default function DashboardPage() {
                         // runAction() busyOrderId guards and the server CAS.
                         aria-disabled={busyOrderId !== null || undefined}
                         aria-busy={busyOrderId === order.id}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors aria-disabled:cursor-wait aria-disabled:opacity-50 ${
+                        className={`inline-flex min-h-11 items-center rounded-lg px-3 py-1.5 text-xs font-bold transition-colors aria-disabled:cursor-wait aria-disabled:opacity-50 ${
                           a.kind === 'primary'
                             ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                             : 'border border-rose-200 bg-white text-rose-700 hover:bg-rose-50'
@@ -1022,7 +1022,7 @@ export default function DashboardPage() {
                     <Link
                       href={`/orders/${order.id}${order.contactEmail ? `?email=${encodeURIComponent(order.contactEmail)}` : ''}`}
                       aria-label={t('receiptAria', { code: order.code })}
-                      className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-stone-700"
+                      className="inline-flex min-h-11 items-center rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-stone-700"
                     >
                       {t('details')}
                     </Link>
@@ -1048,14 +1048,14 @@ export default function DashboardPage() {
               <button
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={data.page <= 1}
-                className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-4 py-1.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
               >
                 {t('prevPage')}
               </button>
               <button
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={data.page >= totalPages}
-                className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-4 py-1.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
               >
                 {t('nextPage')}
               </button>
