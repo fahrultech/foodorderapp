@@ -3153,7 +3153,7 @@
 
 ## Phase 40 — Global chrome thumb zone, history statement truth & pass #4 surfaces (opened 2027-01-01, Phase 39 exhausted by session 261; from the UX / Perf / Ops / Test evergreen loops)
 
-- [ ] UX: shared Header thumb-zone pass at 360x800 — sessions 261 (and
+- [x] UX: shared Header thumb-zone pass at 360x800 — sessions 261 (and
   256's audit by implication) named the survivors: the header's Sign
   in / Register links measure 36/38 and the nav chrome was never
   floor-measured at phone width. It lives in the ROOT LAYOUT chain, so
@@ -3163,6 +3163,22 @@
   with the measured uniform delta (session-184/132 class), extend
   zz-orders-mobile's desktop `mobile-*`-absence guard to the header and
   pin the widened handles in one mobile spec.
+  (2027-01-01, session 262; live 360x800 BEFORE audit found EVERY header
+  handle sub-44 — brand 28h, text links 20h (Map also 27 WIDE -> px-3, the
+  session-261 All-tab both-axes lesson), Sign in 36 / Register 38, cart 36,
+  sign out 36, theme 32x32, bell 36x36, EN/ID 24x27-31 — AFTER audit is
+  44x44 BOTH axes for guest + all four roles, hScrollDelta=0 everywhere;
+  unconditional navLink/navLinkWide idioms + h-11 w-11 icon boxes (locale
+  fixed box: min-w-11 NOT compiled, two-letter labels cannot reach 44 with
+  padding alone), zero new Tailwind utilities (compiled-order proof
+  .hidden > .inline-flex keeps the addresses/account legs honest), zero new
+  message keys; IN-PATH A/B measured a PURE UNIFORM +26 B on ALL twenty
+  rows -> all adopted prior+26, local gate margins +46..+55; zz-orders-mobile
+  +2 tests (360 guest+signed-in header leg, desktop header no-mobile-*
+  guard incl. the lg/xl visibility contract), standalone green on the dirty
+  db AND full suite 287->289 green x2 with the timing gate; desktop legacy
+  recorded: >=lg the two responsive links stay display:inline 20px —
+  lg:inline-flex is not compiled, a desktop nav floor is its own item)
 - [ ] UX: OrderRouteMapView Leaflet zoom controls at 44 — the 30x30
   +/- buttons inside the shared map card (receipt + driver detail) are
   now named by TWO audits (sessions 258, 261). Leaflet ships its own

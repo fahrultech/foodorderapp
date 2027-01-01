@@ -29,9 +29,15 @@
  * by API-resolved uuid, and the unrated FO-SEED4 lookup walks the owner's
  * completed pages instead of assuming page 1.
  *
+ * Session 262 (Phase 40 #1) extended this file with the SHARED HEADER pass:
+ * the root-layout chrome (brand, nav links, Sign in/Register/Cart/Sign out,
+ * theme + locale + bell boxes) was every handle sub-44 at 360x800 — the new
+ * guest/signed-in leg pins the whole row 44x44 on BOTH axes, and the desktop
+ * describe now guards the chrome against future compact furniture too.
+ *
  * Everything here is READ-ONLY: the cancel composer is opened and ESCAPED
  * (never confirmed), FO-SEED4 is never rated, the pay CTA is never
- * clicked. Fixture cost: 3 API logins + 2 UI logins, 0 orders created,
+ * clicked. Fixture cost: 3 API logins + 4 UI logins, 0 orders created,
  * 0 payments.
  */
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
@@ -231,6 +237,46 @@ test.describe('order history + receipt at 360x800', () => {
     await expectTapTarget(page.getByRole('button', { name: 'Unlock' }));
     await expectNoHorizontalScroll(page);
   });
+
+  test('shared header chrome is thumb-sized at 360x800 (guest AND signed-in)', async ({ page }) => {
+    // Session 262 (Phase 40 #1): the root-layout thumb-zone pass the earlier
+    // audits deferred by NAME. Guest leg first, then the demo signed-in row —
+    // every interactive handle in <header> gets the 44x44 box check (the
+    // session-261 contract: BOTH axes; `Map` was 44x27 until the px-3 leg).
+    const header = page.locator('header');
+    await page.goto('/');
+    // Auth status resolves asynchronously; wait for the guest arm to paint
+    // (the loading skeleton is aria-hidden furniture, not a handle).
+    await expect(header.locator('a[href="/login"]')).toBeVisible({ timeout: 15_000 });
+    await expectTapTarget(header.getByRole('link', { name: 'FoodOrder' }));
+    await expectTapTarget(header.getByRole('link', { name: 'Restaurants' }));
+    await expectTapTarget(header.getByRole('link', { name: 'Map' }));
+    await expectTapTarget(header.locator('a[href="/login"]'));
+    await expectTapTarget(header.locator('a[href="/register"]'));
+    await expectTapTarget(header.locator('a[href="/cart"]'));
+    await expectTapTarget(page.getByTestId('theme-toggle'));
+    await expectTapTarget(page.getByTestId('locale-switch-en'));
+    await expectTapTarget(page.getByTestId('locale-switch-id'));
+    await expectNoHorizontalScroll(page);
+
+    // Signed-in row: the role links plus Sign out / bell / cart. The
+    // Addresses/Account links are display:none below lg — not phone handles.
+    await signInUi(page, 'demo@foodorder.app', { goto: '/login' });
+    await page.goto('/');
+    await expect(header.locator('a[href="/orders/my"]')).toBeVisible({ timeout: 15_000 });
+    for (const href of ['/', '/map', '/favorites', '/orders/my', '/cart']) {
+      await expectTapTarget(header.locator(`a[href="${href}"]`).first());
+    }
+    await expectTapTarget(header.getByRole('button', { name: 'Sign out' }));
+    await expectTapTarget(page.getByTestId('theme-toggle'));
+    await expectTapTarget(page.getByTestId('locale-switch-en'));
+    await expectTapTarget(page.getByTestId('locale-switch-id'));
+    // The bell is disabled-by-validity on this server (push not configured)
+    // and the current-locale button likewise — boxes are still pinned 44x44
+    // so the row cannot jump when a probe answers (session-192 shape).
+    await expectTapTarget(page.getByTestId('push-bell'));
+    await expectNoHorizontalScroll(page);
+  });
 });
 
 test.describe('desktop keeps the same handles — and NO compact furniture', () => {
@@ -249,6 +295,26 @@ test.describe('desktop keeps the same handles — and NO compact furniture', () 
     });
     await expect(page.locator('#orders-tab-completed')).toBeVisible();
     await expect(page.locator('[data-testid^="hist-cancel-"]').first()).toBeVisible();
+    await expect(page.locator('[data-testid^="mobile-"]')).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test('the shared header ships no compact furniture (session 262 extension)', async ({ page }) => {
+    // The header pass widened its handles UNCONDITIONALLY (root-layout
+    // uniform class — no matchMedia split was earned, same verdict as the
+    // session-261 surfaces), so the signed-in header row must add ZERO
+    // mobile-* nodes on desktop. A future sticky header mirror creeps red
+    // here first (the session-83 rule extended to the chrome itself).
+    await signInUi(page, 'demo@foodorder.app', { goto: '/login' });
+    await page.goto('/');
+    const header = page.locator('header');
+    await expect(header.getByRole('button', { name: 'Sign out' })).toBeVisible({
+      timeout: 15_000,
+    });
+    // The responsive chrome is still honest: Addresses shows at lg and
+    // Account at xl (1280 is exactly the xl edge).
+    await expect(header.locator('a[href="/addresses"]')).toBeVisible();
+    await expect(header.locator('a[href="/account"]')).toBeVisible();
     await expect(page.locator('[data-testid^="mobile-"]')).toHaveCount(0);
     await expectNoHorizontalScroll(page);
   });

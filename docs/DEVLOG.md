@@ -4,6 +4,82 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2027-01-01 15:48 — Session 262 — Phase 40 #1 closed: the shared header's thumb-zone pass — the root-layout chrome all three mobile-parity passes deferred BY NAME — measured at 360x800: the BEFORE audit found EVERY interactive handle in the header sub-44 (brand 28h; Restaurants/Map/Saved/role links 20h with `Map` only 27 WIDE; Sign in 36h, Register 38h, Cart 36h, Sign out 36h; theme 32x32; push bell 36x36; EN/ID locale boxes 24h x 27-31w), and the AFTER audit answers 44x44 on BOTH axes in every state — guest plus all four roles — with zero horizontal scroll anywhere.
+
+**Built:**
+
+- `apps/web/components/Header.tsx` — two pre-compiled-token idioms applied
+  UNCONDITIONALLY (session-256 doctrine, no matchMedia split earned):
+  `navLink` = `inline-flex min-h-11 items-center`, `navLinkWide` = the same
+  + `px-3`. Brand link `min-h-11`; the nine nav text links ride
+  `navLinkWide` (px-3 because `Map` measured 44x27 with the height fix alone
+  — the session-261 `All`-tab both-axes lesson); Sign in / Register / Cart /
+  Sign out prepend `navLink` and keep their own pill padding; the auth
+  skeleton moved h-9 -> h-11. The addresses/account responsive legs keep
+  their semantics BY COMPILED-ORDER PROOF: `.hidden` follows `.inline-flex`
+  in the base layer, and the media block's `.lg:inline` / `.xl:inline`
+  override display at >=lg — `lg:inline-flex` is NOT in the compiled set,
+  so no new utility was introduced (desktop legacy recorded below).
+- `ThemeSwitcher.tsx` h-8 w-8 -> h-11 w-11; `PushNotificationButton.tsx`
+  bell AND skeleton -> h-11 w-11 (the disabled-by-validity arm keeps the
+  same box — no row jump when the probe answers); `LocaleSwitcher.tsx`
+  buttons become fixed `flex h-11 w-11 items-center justify-center` boxes —
+  px-2 py-1 can never reach 44 on two-letter labels and `min-w-11` is NOT
+  compiled, so the fixed box is the zero-new-utility route; the session-192
+  aria-disabled/aria-busy discipline is untouched.
+- `e2e/tests/zz-orders-mobile.spec.ts` — TWO new tests (suite 287 -> 289):
+  the 360x800 header leg (guest arm: brand, Restaurants, Map, Sign in,
+  Register, Cart, theme, EN, ID; signed-in demo arm: the role links plus
+  Sign out, theme, EN/ID and the bell — disabled-by-validity boxes pinned
+  44 too so the row cannot jump) and the desktop-extension guard in the
+  existing desktop describe (signed-in header ships ZERO `mobile-*` nodes,
+  Addresses visible at lg, Account visible at xl — 1280 is exactly the xl
+  edge — no h-scroll). The file stays READ-ONLY: 0 orders created, 0
+  payments; fixture cost 3 API + 4 UI logins.
+- `docs/PERFORMANCE.md` — all twenty budget rows adopted prior + 26 with the
+  Session-262 adoption note (pure uniform class, see Verified).
+
+**Verified:**
+
+- `next build` clean x3 (fix arm, A/B arms, final). LIVE 360x800 audit
+  BEFORE (`scratch/header-audit-262.log`: the full sub-44 table quoted
+  above) vs AFTER (`scratch/header-audit-262-after2.log`): guest 44x122 /
+  44x98 / 44x51 / 44x66 / 44x76 / 44x49 + three 44x44 icon boxes; signed-in
+  rows 44x59..90 text links, Sign out 44x82, push/theme/locale 44x44 —
+  ZERO sub-44 names left in the chrome, hScrollDelta=0 in all five states
+  (headerBottom grew 125..163 -> 179..231). The only sub-44 control still
+  named on these pages is the Leaflet zoom pair inside OrderRouteMapView
+  (page content, Phase 40 #2).
+- IN-PATH stash/pop A/B (cold builds both arms): a PURE UNIFORM +26 B on
+  ALL TWENTY rows (145667->145693 ... 136584->136610) — the widened chrome
+  rides the app/layout chunk every chain sums; the CSS chunk is
+  byte-identical (every token already compiled). All twenty adopted
+  prior-adopted + 26; the local gate is OK with margins +46..+55
+  (inside the +42..+59 session-141 band). Zero new message keys.
+- FULL e2e suite x2 with a fresh reseed between: 289 passed (9.3m), reseed,
+  289 passed (9.2m) — the +2 are exactly the new header tests; the
+  fixture-timing gate OK (47 labels, 20 prior runs merged, no leg near a
+  ceiling); the extended spec was ALSO green standalone (5/5) against the
+  DIRTY suite-db BEFORE the chain (the session-261 standalone contract).
+- Web-only increment: no API/entity/migration surface touched, so the jest
+  / live-smoke / CI-drift gates have zero delta by construction — recorded
+  honestly rather than skipped silently. `node ops/doc-integrity.mjs`
+  issues=0; sanitizer scan of every added diff line: zero U+2026 /
+  asterisk-mask / backslash-u hits; `git diff --check` clean.
+
+**Left for next:**
+
+- Phase 40 #2 (Leaflet zoom 30x30 in the shared map card) and Phase 40 #3
+  (owner inbox / kitchen 360 floor audit) untouched.
+- DESKTOP LEGACY recorded: at >=lg the two responsive header links
+  (Addresses/Account) render `display:inline` — 20px tall, their pre-pass
+  shape — because `lg:inline-flex` / `xl:inline-flex` are NOT in the
+  compiled utility set and no desktop nav floor is a pinned contract. If
+  the desktop chrome should meet 44 too, that is its own measured item
+  (it costs new responsive display utilities -> CSS-chunk growth).
+- The header focus-ring walk stays owned by the focus-skip-a11y contract
+  (tab order unchanged — the pass only re-sized existing handles).
+
 ## 2027-01-01 14:16 — Session 261 — Phase 39 #5 closed: mobile parity pass #3 took the two customer surfaces — the order HISTORY (`/orders/my`) and the RECEIPT (`/orders/[id]`) — at 360x800, the live audit finding ZERO horizontal-scroll defects but a full family of sub-44px handles (fourteen distinct controls), every one widened with the session-256/258 already-compiled `inline-flex min-h-11 items-center` idiom: zero new message keys, zero new Tailwind utilities, zero compact-only DOM (the sticky-footer question was AUDITED and answered NO-GO on both surfaces with reasons).
 
 **Built:**
