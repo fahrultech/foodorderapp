@@ -179,3 +179,24 @@ html[data-theme='dark'] {
 #main-content:focus {
   outline: none;
 }
+
+/*
+ * Leaflet zoom-control thumb zone (session 263, Phase 40 #2).
+ *
+ * The mobile audits (sessions 258/261/262) named the LAST surviving
+ * sub-44 handles: the +/- anchors Leaflet ships inside every map card,
+ * measured 30x30 at 360x800. Leaflet owns the size in two shapes —
+ * `.leaflet-bar a` (0,1,1, 26px) and the lazy-chunk `.leaflet-touch
+ * .leaflet-bar a` (0,2,1, 30px — live proof that an override must win
+ * on SPECIFICITY, not position: a same-(0,2,1) rule LOSES to the later
+ * lazy chunk, the session-232 cascade truth). This rule (0,3,1) beats
+ * both regardless of load order. DOM is untouched: the focus-skip-a11y
+ * walk tail (leaflet-container -> zoom-in -> zoom-out -> attribution)
+ * and the ring offsets ride the unchanged anchors; `line-height` centres
+ * the glyph box.
+ */
+.leaflet-container .leaflet-bar.leaflet-control-zoom a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
