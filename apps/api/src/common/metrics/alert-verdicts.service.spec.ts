@@ -13,6 +13,7 @@ import {
 import { MetricsPersistenceService } from './metrics-persistence.service';
 import { RestockBacklogObserver } from './restock-backlog.observer';
 import { PendingBacklogObserver } from './pending-backlog.observer';
+import { CrawlCoverageObserver } from './crawl-coverage.observer';
 import { IntegrityFindingsObserver } from './integrity-findings.observer';
 import { RequestMetricsService } from './request-metrics.service';
 import { AlertReport, AlertRuleId } from '../../ops/alerts';
@@ -36,6 +37,7 @@ function report(status: 'ok' | 'alerting', firingRules: AlertRuleId[]): AlertRep
       integrityMaxViolations: 0,
       pendingAgeMinutes: 20,
       pendingBacklogMax: 3,
+      crawlCoverageMax: 2000,
     },
     rules: [],
   };
@@ -87,6 +89,10 @@ function makeFakes(
   // the quiet-shape input the route/tick would derive from the count.
   const pendingBacklogInput = jest.fn(async () => ({ backlog: 0, ageMinutes: 20 }));
   const pendingBacklog = { input: pendingBacklogInput } as unknown as PendingBacklogObserver;
+  // Phase 39 #4: fake crawl-coverage observation supplier — the seed-sized
+  // fleet input the route/tick would derive from the restaurant count.
+  const crawlCoverageInput = jest.fn(async () => ({ totalRestaurants: 6 }));
+  const crawlCoverage = { input: crawlCoverageInput } as unknown as CrawlCoverageObserver;
   const metrics = { alerts } as unknown as RequestMetricsService;
   const persistence = {
     freshnessInput,
@@ -100,14 +106,15 @@ function makeFakes(
     restockBacklog,
     integrityFindings,
     pendingBacklog,
+    crawlCoverage,
     repo as unknown as Repository<AlertVerdictRow>,
   );
-  return { svc, repo, alerts, freshnessInput, restockBacklogInput, integrityFindingsInput, pendingBacklogInput, liveReport };
+  return { svc, repo, alerts, freshnessInput, restockBacklogInput, integrityFindingsInput, pendingBacklogInput, crawlCoverageInput, liveReport };
 }
 
 describe('AlertVerdictsService.persistNow', () => {
   it('disabled writer: no evaluation, no repo touch', async () => {
-    const { svc, repo, alerts, freshnessInput, restockBacklogInput, integrityFindingsInput, pendingBacklogInput } = makeFakes({
+    const { svc, repo, alerts, freshnessInput, restockBacklogInput, integrityFindingsInput, pendingBacklogInput, crawlCoverageInput } = makeFakes({
       METRICS_SNAPSHOT_INTERVAL_SEC: '0',
     });
     await expect(svc.persistNow()).resolves.toBe('disabled');
@@ -116,13 +123,14 @@ describe('AlertVerdictsService.persistNow', () => {
     expect(restockBacklogInput).not.toHaveBeenCalled();
     expect(integrityFindingsInput).not.toHaveBeenCalled();
     expect(pendingBacklogInput).not.toHaveBeenCalled();
+    expect(crawlCoverageInput).not.toHaveBeenCalled();
     expect(repo.save).not.toHaveBeenCalled();
     expect(repo.createQueryBuilder).not.toHaveBeenCalled();
     svc.onModuleDestroy();
   });
 
   it('appends the verdict row with the LIVE engine output verbatim, then prunes past retention', async () => {
-    const { svc, repo, liveReport, freshnessInput, alerts, restockBacklogInput, integrityFindingsInput, pendingBacklogInput } = makeFakes(
+    const { svc, repo, liveReport, freshnessInput, alerts, restockBacklogInput, integrityFindingsInput, pendingBacklogInput, crawlCoverageInput } = makeFakes(
       { METRICS_SNAPSHOT_RETENTION_SEC: '3600' },
       { liveStatus: 'alerting', liveFiring: ['p95_latency'] },
     );
@@ -141,11 +149,15 @@ describe('AlertVerdictsService.persistNow', () => {
     // Phase 26 (session 202): the pending-backlog observation rides the
     // tick too — same rule: the series must be able to record a jam fire.
     expect(pendingBacklogInput).toHaveBeenCalled();
+    // Phase 39 #4: the crawl-coverage observation rides the tick too — the
+    // series must be able to record a blind-tail fire.
+    expect(crawlCoverageInput).toHaveBeenCalled();
     expect(alerts).toHaveBeenCalledWith(
       await freshnessInput(),
       await restockBacklogInput(),
       await integrityFindingsInput(),
       await pendingBacklogInput(),
+      await crawlCoverageInput(),
     );
 
     const created = repo.create.mock.calls[0][0];
@@ -209,16 +221,18 @@ describe('AlertVerdictsService.history', () => {
     expect(view.window.windowSec).toBe(600);
   });
 
-  it('live verdict passes ALL FOUR observations — history agrees with the pull route (Phase 26)', async () => {
-    const { svc, alerts, freshnessInput, restockBacklogInput, integrityFindingsInput, pendingBacklogInput } =
+  it('live verdict passes ALL FIVE observations — history agrees with the pull route (Phase 26, extended Phase 39 #4)', async () => {
+    const { svc, alerts, freshnessInput, restockBacklogInput, integrityFindingsInput, pendingBacklogInput, crawlCoverageInput } =
       makeFakes();
     await svc.history({});
     expect(pendingBacklogInput).toHaveBeenCalled();
+    expect(crawlCoverageInput).toHaveBeenCalled();
     expect(alerts).toHaveBeenCalledWith(
       await freshnessInput(),
       await restockBacklogInput(),
       await integrityFindingsInput(),
       await pendingBacklogInput(),
+      await crawlCoverageInput(),
     );
   });
 

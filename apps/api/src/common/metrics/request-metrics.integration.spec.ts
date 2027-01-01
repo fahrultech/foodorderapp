@@ -353,6 +353,8 @@ describe('request metrics — live middleware chain', () => {
       integrityMaxViolations: 0,
       pendingAgeMinutes: 20,
       pendingBacklogMax: 3,
+      // Phase 39 #4 fold-line literal: the mirrored 50x40 walk bound.
+      crawlCoverageMax: 2000,
     });
     metricsService.logSnapshot();
     await drain();
@@ -531,6 +533,8 @@ describe('request metrics — live middleware chain', () => {
       ALERT_INTEGRITY_MAX: '17',
       ALERT_PENDING_AGE_MINUTES: '18',
       ALERT_PENDING_BACKLOG_MAX: '19',
+      // Phase 39 #4: the crawl_coverage ceiling rides the same map.
+      ALERT_CRAWL_COVERAGE_MAX: '20',
     };
     const svc = new RequestMetricsService({
       get: (key: string) => probe[key],
@@ -548,6 +552,7 @@ describe('request metrics — live middleware chain', () => {
       integrityMaxViolations: 17,
       pendingAgeMinutes: 18,
       pendingBacklogMax: 19,
+      crawlCoverageMax: 20,
     });
     svc.onModuleDestroy(); // METRICS_LOG_INTERVAL_SEC absent -> default timer
   });

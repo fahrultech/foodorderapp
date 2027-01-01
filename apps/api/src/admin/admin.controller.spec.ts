@@ -22,6 +22,7 @@ import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
 import { IntegrityFindingsObserver } from '../common/metrics/integrity-findings.observer';
 import { PendingBacklogObserver } from '../common/metrics/pending-backlog.observer';
+import { CrawlCoverageObserver } from '../common/metrics/crawl-coverage.observer';
 import { RequestMetricsRegistry } from '../common/metrics/request-metrics';
 import { DEFAULT_ALERT_THRESHOLDS, evaluateAlerts } from '../ops/alerts';
 import { INTEGRITY_INVARIANTS, runIntegrityAudit } from '../ops/integrity';
@@ -53,6 +54,10 @@ const INTEGRITY_FINDINGS_FIXTURE = { violations: 0, brokenProbes: 0, probeCount:
 // Phase 26 (session 202): the fake pending-backlog observation — a quiet
 // count at the default age floor. The route call pin below proves it rides.
 const PENDING_BACKLOG_FIXTURE = { backlog: 0, ageMinutes: 20 };
+// Phase 39 #4: the crawl-coverage observation (seed-sized fleet — well
+// within the mirrored 2000 crawl ceiling; the call-shape pin proves the
+// route PASSES it through).
+const CRAWL_COVERAGE_FIXTURE = { totalRestaurants: 6 };
 
 // Phase 20 (session 163): the fake IntegrityService's canned report — one
 // violation on the FIRST invariant, everything else readable and clean.
@@ -142,6 +147,9 @@ describe('AdminController HTTP', () => {
         // Phase 26 fake: the route's pending-backlog observation (quiet
         // count — the alerts() call pin below proves the route PASSES it).
         { provide: PendingBacklogObserver, useValue: { input: async () => PENDING_BACKLOG_FIXTURE } },
+        // Phase 39 #4 fake: the route's crawl-coverage observation (quiet
+        // fleet — the alerts() call pin below proves the route PASSES it).
+        { provide: CrawlCoverageObserver, useValue: { input: async () => CRAWL_COVERAGE_FIXTURE } },
         MetricsPersistenceService,
         AlertVerdictsService,
         JwtAuthGuard,
@@ -557,6 +565,7 @@ describe('AdminController HTTP', () => {
       integrityMaxViolations: 0,
       pendingAgeMinutes: 20,
       pendingBacklogMax: 3,
+      crawlCoverageMax: 2000,
     },
     rules: [
       {
@@ -644,6 +653,15 @@ describe('AdminController HTTP', () => {
         threshold: 3,
         detail: '0 pending order(s) older than 20min within the 3-row ceiling',
       },
+      // Phase 39 #4 added the ELEVENTH rule + the crawl ceiling knob.
+      {
+        id: 'crawl_coverage',
+        firing: false,
+        severity: 'warning',
+        observed: 6,
+        threshold: 2000,
+        detail: '6 restaurants within the 2000 crawl ceiling — one sitemap walk publishes the whole fleet',
+      },
     ],
   };
 
@@ -691,6 +709,8 @@ describe('AdminController HTTP', () => {
       INTEGRITY_FINDINGS_FIXTURE,
       // Phase 26 (session 202): the pending-backlog observation rides too.
       PENDING_BACKLOG_FIXTURE,
+      // Phase 39 #4: the crawl-coverage observation rides too.
+      CRAWL_COVERAGE_FIXTURE,
     );
   });
 

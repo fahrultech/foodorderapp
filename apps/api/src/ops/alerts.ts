@@ -30,6 +30,11 @@
  * tick and the history live-verdict pass `PendingBacklogInput` and the
  * synchronous fold line reports an honest "not evaluated".
  *
+ * The 11th rule (Phase 39 #4) rides it a FOURTH time: its observation is a
+ * DB count of ALL restaurants, so the ADMIN pull route, the persisted-verdict
+ * tick and the history live-verdict pass `CrawlCoverageInput` and the
+ * synchronous fold line reports an honest "not evaluated".
+ *
  * Rules (all thresholds operator-tunable via env, defaults below):
  *   - error_budget: 5xx share of requests vs the 99.5% availability SLO →
  *     a budget of 0.5% server errors. Only evaluated once the sample reaches
@@ -131,6 +136,20 @@
  *     severity: nothing has failed yet — the sweep will still drain the
  *     backlog — but every order it cancels is a customer the store could
  *     still have served.
+ *   - crawl_coverage (Phase 39 #4): the sitemap snapshot walks the
+ *     restaurant list with a hard fetch bound (PAGE_LIMIT x MAX_PAGES,
+ *     mirrored API-side by admin/sitemap-coverage.ts since session 254).
+ *     Above the ceiling the feed is BLIND to the tail and today the only
+ *     signal is the SITEMAP_LIST_TRUNCATED CRITICAL line in the WEB logs —
+ *     invisible until the next scan even runs. The rule counts ALL
+ *     restaurants (the SAME unfiltered total the admin overview embeds as
+ *     sitemap.totalRestaurants, so panel and alert can never disagree) and
+ *     fires when it STRICTLY exceeds ALERT_CRAWL_COVERAGE_MAX (default =
+ *     the derived SITEMAP_WALK_CEILING = 2000 — exactly the truncation
+ *     condition; tighten it to page BEFORE the tail goes blind, or to 0 to
+ *     prove the chain on a seed-sized fleet). WARNING severity like
+ *     cache_saturation: discoverability degrades, users already in the app
+ *     lose nothing.
  *
  * Cumulative-since-boot caveat inherited from the registry (session 85):
  * an early 5xx burst keeps the budget rule lit until traffic dilutes it.
@@ -145,6 +164,7 @@ import {
   OVERFLOW_KEY,
 } from '../common/metrics/request-metrics';
 import { MAX_HTTP_CACHE_ENTRIES } from '../common/http-cache/http-cache';
+import { SITEMAP_WALK_CEILING } from '../admin/sitemap-coverage';
 
 export type AlertRuleId =
   | 'error_budget'
@@ -156,7 +176,8 @@ export type AlertRuleId =
   | 'email_delivery_failure'
   | 'cache_saturation'
   | 'integrity_findings'
-  | 'pending_backlog';
+  | 'pending_backlog'
+  | 'crawl_coverage';
 export type AlertSeverity = 'error' | 'warning';
 export type AlertStatus = 'ok' | 'alerting';
 
@@ -243,6 +264,25 @@ export interface PendingBacklogInput {
   backlog: number | null;
   /** Age floor the count used, minutes (mirrors ALERT_PENDING_AGE_MINUTES). */
   ageMinutes: number;
+  /** The count read FAILED — reported as "unreadable", never as a zero. */
+  storeError?: boolean;
+}
+
+/**
+ * The crawl-coverage observation the `crawl_coverage` rule needs
+ * (Phase 39 #4). Supplied by the caller exactly like the snapshot_stale,
+ * restock_repair_backlog, integrity_findings and pending_backlog inputs:
+ * the ADMIN pull route, the persisted-verdict tick and the history
+ * live-verdict pass `CrawlCoverageObserver.input()`, which counts ALL
+ * restaurants through the same unfiltered predicate the admin overview
+ * embeds as `sitemap.totalRestaurants` (session 254) — so the /admin card,
+ * the alert verdict and the persisted series can never disagree; the
+ * synchronous fold line has no DB handle and omits it.
+ */
+export interface CrawlCoverageInput {
+  /** Total restaurants on the platform at read time; null when the count
+   *  read failed — never a fabricated zero. */
+  totalRestaurants: number | null;
   /** The count read FAILED — reported as "unreadable", never as a zero. */
   storeError?: boolean;
 }
@@ -336,6 +376,19 @@ export interface AlertThresholds {
    * fleets). Tune with ALERT_PENDING_BACKLOG_MAX.
    */
   pendingBacklogMax: number;
+  /**
+   * Maximum restaurants the `crawl_coverage` rule tolerates before firing
+   * (Phase 39 #4). Default = the DERIVED SITEMAP_WALK_CEILING (the mirrored
+   * PAGE_LIMIT x MAX_PAGES bound of one sitemap walk, 50x40 = 2000): at
+   * exactly the ceiling one walk still publishes the whole fleet, so the
+   * default fires precisely when the feed goes blind. Tighten it to page
+   * BEFORE truncation (operators growing toward the bound), or to 0 to
+   * prove the chain on a seed-sized fleet — the rows/0-legal doctrine of
+   * the restock/cache/integrity ceilings. Integer semantics (rows). Tune
+   * with ALERT_CRAWL_COVERAGE_MAX (never spelled as a second ceiling
+   * literal in code — the constant is the mirror's, not the engine's).
+   */
+  crawlCoverageMax: number;
 }
 
 export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
@@ -392,6 +445,12 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
   // Tune with ALERT_PENDING_AGE_MINUTES / ALERT_PENDING_BACKLOG_MAX.
   pendingAgeMinutes: 20,
   pendingBacklogMax: 3,
+  // Crawl coverage (Phase 39 #4): the ceiling DEFAULTS to the mirrored walk
+  // bound itself — firing at total > ceiling is literally the
+  // SITEMAP_LIST_TRUNCATED condition, so the alert and the sitemap's own
+  // clipping can never disagree. Tighten for early warning; 0 is a legal
+  // chain-proof ceiling. Tune with ALERT_CRAWL_COVERAGE_MAX.
+  crawlCoverageMax: SITEMAP_WALK_CEILING,
 };
 
 export interface AlertRuleResult {
@@ -402,7 +461,8 @@ export interface AlertRuleResult {
    * The number the verdict rests on: 5xx rate in percent / p95 ms estimate /
    * distinct route keys / snapshot age in seconds / 429 share in percent /
    * email failure share in percent / cache-store eviction count /
-   * cross-table violation count / aged-pending order count.
+   * cross-table violation count / aged-pending order count / total
+   * restaurants on the crawl-covered platform.
    * Null when not evaluable (no samples yet, the sample is below
    * `minRequests`, or the rule is exempt/not supplied).
    */
@@ -520,6 +580,13 @@ export function resolveAlertThresholds(
     pendingBacklogMax: Math.floor(
       thresholdNumber(env.ALERT_PENDING_BACKLOG_MAX, DEFAULT_ALERT_THRESHOLDS.pendingBacklogMax, 0),
     ),
+    // Crawl coverage (Phase 39 #4): whole-rows ceiling with the floor-0
+    // policy like the restock/cache/integrity knobs (garbage/negative/blank
+    // fall back to the DERIVED SITEMAP_WALK_CEILING, a fractional 2499.9
+    // floors to 2499, 0 is a legal tightened ceiling).
+    crawlCoverageMax: Math.floor(
+      thresholdNumber(env.ALERT_CRAWL_COVERAGE_MAX, DEFAULT_ALERT_THRESHOLDS.crawlCoverageMax, 0),
+    ),
   };
 }
 
@@ -531,6 +598,7 @@ export function evaluateAlerts(
   restock?: RestockBacklogInput | null,
   integrity?: IntegrityFindingsInput | null,
   pending?: PendingBacklogInput | null,
+  crawl?: CrawlCoverageInput | null,
 ): AlertReport {
   const { totals } = snapshot;
 
@@ -817,6 +885,36 @@ export function evaluateAlerts(
         `${thresholds.pendingBacklogMax}-row ceiling`;
   }
 
+  // ── rule 11: sitemap crawl coverage (Phase 39 #4) ──────────────────────
+  // Above the mirrored walk bound the sitemap silently loses its tail and
+  // the ONLY signal was the SITEMAP_LIST_TRUNCATED CRITICAL in the web logs
+  // at the next scan (session 254 made it VISIBLE on /admin; this makes it
+  // FIRE from the engine every consumer shares). Same caller-supplied-
+  // observation doctrine as rules 4/6/9/10: the fold line has no DB handle
+  // and an unreadable count is an honest NOT-evaluated — never a false
+  // fire, never a fabricated zero. Default ceiling == the truncation
+  // condition itself; a tightened ceiling is the operator's early warning.
+  let ccFiring = false;
+  let ccObserved: number | null = null;
+  let ccDetail: string;
+  if (!crawl) {
+    ccDetail = 'no crawl-coverage observation supplied — rule not evaluated';
+  } else if (crawl.storeError || crawl.totalRestaurants === null) {
+    ccDetail =
+      `crawl coverage UNREADABLE (restaurant count failed) — rule not evaluated ` +
+      `(ceiling ${thresholds.crawlCoverageMax})`;
+  } else {
+    ccObserved = crawl.totalRestaurants;
+    ccFiring = crawl.totalRestaurants > thresholds.crawlCoverageMax;
+    ccDetail = ccFiring
+      ? `${crawl.totalRestaurants} restaurants exceed the ${thresholds.crawlCoverageMax} crawl ` +
+        `ceiling — the sitemap walk clips its list and ${crawl.totalRestaurants - thresholds.crawlCoverageMax} ` +
+        `of them never reach the feed: crawlers are BLIND to the tail ` +
+        `(the web-side SITEMAP_LIST_TRUNCATED CRITICAL confirms at the next scan)`
+      : `${crawl.totalRestaurants} restaurants within the ${thresholds.crawlCoverageMax} crawl ` +
+        `ceiling — one sitemap walk publishes the whole fleet`;
+  }
+
   const rules: AlertRuleResult[] = [
     {
       id: 'error_budget',
@@ -897,6 +995,14 @@ export function evaluateAlerts(
       observed: pbObserved,
       threshold: thresholds.pendingBacklogMax,
       detail: pbDetail,
+    },
+    {
+      id: 'crawl_coverage',
+      firing: ccFiring,
+      severity: 'warning',
+      observed: ccObserved,
+      threshold: thresholds.crawlCoverageMax,
+      detail: ccDetail,
     },
   ];
 

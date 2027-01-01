@@ -106,6 +106,17 @@ export class AlertThresholdsResponse {
       'meaning "any aged pending order alerts". Integer semantics (rows, not percent).',
   })
   pendingBacklogMax: number;
+  @ApiProperty({
+    type: 'integer',
+    description:
+      'crawl_coverage ceiling in restaurants (Phase 39 #4, ALERT_CRAWL_COVERAGE_MAX, default = ' +
+      'the DERIVED SITEMAP_WALK_CEILING — the mirrored sitemap walk bound PAGE_LIMIT x MAX_PAGES ' +
+      '= 2000). Total restaurants STRICTLY above this fire the rule (warning severity): one ' +
+      'sitemap walk can no longer publish the fleet and crawlers are blind to the tail (the ' +
+      'web-side SITEMAP_LIST_TRUNCATED CRITICAL confirms at the next scan). Tighten BELOW the ' +
+      'bound for early warning; 0 is a legal chain-proof ceiling. Integer semantics (rows).',
+  })
+  crawlCoverageMax: number;
 }
 
 export class AlertRuleResultResponse {
@@ -122,6 +133,7 @@ export class AlertRuleResultResponse {
       'cache_saturation',
       'integrity_findings',
       'pending_backlog',
+      'crawl_coverage',
     ],
   })
   id: string;
@@ -141,7 +153,8 @@ export class AlertRuleResultResponse {
     nullable: true,
     description:
       'The number the verdict rests on (5xx rate % / p95 ms estimate / distinct route keys / ' +
-      'snapshot age s / 429 share % / email failure share % / cache evictions count); ' +
+      'snapshot age s / 429 share % / email failure share % / cache evictions count / ' +
+      'total restaurants on the crawl-covered platform); ' +
       'null when the rule is not evaluable (no samples or sample below minRequests).',
   })
   observed: number | null;

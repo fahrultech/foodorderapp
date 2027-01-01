@@ -5,6 +5,7 @@ import { AlertVerdictsService } from './alert-verdicts.service';
 import { IntegrityFindingsObserver } from './integrity-findings.observer';
 import { MetricsPersistenceService } from './metrics-persistence.service';
 import { MetricsSnapshotRow } from './metrics-snapshot.entity';
+import { CrawlCoverageObserver } from './crawl-coverage.observer';
 import { PendingBacklogObserver } from './pending-backlog.observer';
 import { RequestMetricsService } from './request-metrics.service';
 import { RestockBacklogObserver } from './restock-backlog.observer';
@@ -21,7 +22,7 @@ import { RestockBacklogObserver } from './restock-backlog.observer';
  */
 @Module({
   imports: [TypeOrmModule.forFeature([MetricsSnapshotRow, AlertVerdictRow])],
-  providers: [RequestMetricsService, MetricsPersistenceService, AlertVerdictsService, RestockBacklogObserver, IntegrityFindingsObserver, PendingBacklogObserver],
-  exports: [RequestMetricsService, MetricsPersistenceService, AlertVerdictsService, RestockBacklogObserver, IntegrityFindingsObserver, PendingBacklogObserver],
+  providers: [RequestMetricsService, MetricsPersistenceService, AlertVerdictsService, RestockBacklogObserver, IntegrityFindingsObserver, PendingBacklogObserver, CrawlCoverageObserver],
+  exports: [RequestMetricsService, MetricsPersistenceService, AlertVerdictsService, RestockBacklogObserver, IntegrityFindingsObserver, PendingBacklogObserver, CrawlCoverageObserver],
 })
 export class MetricsModule {}

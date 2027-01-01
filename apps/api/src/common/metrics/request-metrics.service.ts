@@ -5,6 +5,7 @@ import { createRequestMetricsMiddleware } from './request-metrics.middleware';
 import {
   AlertReport,
   AlertThresholds,
+  CrawlCoverageInput,
   evaluateAlerts,
   IntegrityFindingsInput,
   PendingBacklogInput,
@@ -67,6 +68,9 @@ export class RequestMetricsService implements OnModuleDestroy {
       // the same map (the sentinel probe pins both).
       ALERT_PENDING_AGE_MINUTES: config.get<string>('ALERT_PENDING_AGE_MINUTES'),
       ALERT_PENDING_BACKLOG_MAX: config.get<string>('ALERT_PENDING_BACKLOG_MAX'),
+      // Phase 39 #4: the crawl_coverage ceiling rides the same map (the
+      // sentinel probe pins it — a dropped line makes the knob INERT).
+      ALERT_CRAWL_COVERAGE_MAX: config.get<string>('ALERT_CRAWL_COVERAGE_MAX'),
     });
     if (this.intervalSec > 0) {
       this.timer = setInterval(() => this.logSnapshot(), this.intervalSec * 1000);
@@ -134,12 +138,17 @@ export class RequestMetricsService implements OnModuleDestroy {
    * rule the same way: PendingBacklogObserver.input() from the pull route
    * and the verdict tick; absent on the synchronous fold line, which reports
    * it not-evaluated.
+   * The optional `crawl` observation (Phase 39 #4) powers the crawl_coverage
+   * rule identically: CrawlCoverageObserver.input() from the pull route and
+   * the verdict tick; absent on the synchronous fold line, which reports it
+   * not-evaluated.
    */
   alerts(
     freshness?: SnapshotFreshnessInput | null,
     restock?: RestockBacklogInput | null,
     integrity?: IntegrityFindingsInput | null,
     pending?: PendingBacklogInput | null,
+    crawl?: CrawlCoverageInput | null,
   ): AlertReport {
     return evaluateAlerts(
       this.registry.snapshot(),
@@ -148,6 +157,7 @@ export class RequestMetricsService implements OnModuleDestroy {
       restock,
       integrity,
       pending,
+      crawl,
     );
   }
 
@@ -156,11 +166,12 @@ export class RequestMetricsService implements OnModuleDestroy {
     // so this lands as ONE structured line, same stream as access logs.
     // The compact `alerts` verdict (session 86) lets a log-based alerter
     // read the SAME rule engine as GET /admin/alerts — no second engine.
-    // The four DB-backed-observation rules (snapshot_stale,
-    // restock_repair_backlog, integrity_findings, pending_backlog) honestly
-    // report not-evaluated here — the fold line is synchronous and holds no
-    // connection (session 164 carries the session-109/14 doctrine; Phase 26
-    // extends the same rule to the tenth).
+    // The five DB-backed-observation rules (snapshot_stale,
+    // restock_repair_backlog, integrity_findings, pending_backlog and —
+    // since Phase 39 #4 — crawl_coverage) honestly report not-evaluated
+    // here — the fold line is synchronous and holds no connection
+    // (session 164 carries the session-109/14 doctrine; Phase 26 extends
+    // the same rule to the tenth, Phase 39 #4 to the eleventh).
     const metrics = this.registry.snapshot();
     const alerts = summarizeAlerts(evaluateAlerts(metrics, this.alertThresholds));
     this.logger.log('request metrics snapshot', { event: 'request_metrics', metrics, alerts });

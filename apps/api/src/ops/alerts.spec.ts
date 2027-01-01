@@ -9,6 +9,10 @@ import {
   RequestMetricsRegistry,
 } from '../common/metrics/request-metrics';
 import { MAX_HTTP_CACHE_ENTRIES } from '../common/http-cache/http-cache';
+import {
+  SITEMAP_MAX_PAGES,
+  SITEMAP_PAGE_LIMIT,
+} from '../admin/sitemap-coverage';
 
 /**
  * The evaluator runs against snapshots produced by the REAL registry — a
@@ -66,6 +70,9 @@ describe('resolveAlertThresholds', () => {
       integrityMaxViolations: 0,
       pendingAgeMinutes: 20,
       pendingBacklogMax: 3,
+      // Mirrored sitemap walk bound 50x40 (admin/sitemap-coverage.ts) — the
+      // literal here is the SECOND pin of the mirror, on purpose.
+      crawlCoverageMax: 2000,
     });
     expect(resolveAlertThresholds({ ALERT_5XX_RATE_PCT_MAX: '-0.1' }).fiveXxRatePctMax).toBe(0.5);
   });
@@ -162,7 +169,7 @@ describe('evaluateAlerts — error_budget', () => {
 
   it('zero threshold + min 1: a lone 5xx out of one request is a verdict', () => {
     const snap = registrySnapshot(many('GET /api/x', 1, 500, 10));
-    const report = evaluateAlerts(snap, { fiveXxRatePctMax: 0, p95MsMax: 100000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 3 });
+    const report = evaluateAlerts(snap, { fiveXxRatePctMax: 0, p95MsMax: 100000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 3, crawlCoverageMax: 2000 });
     expect(rule(report, 'error_budget')).toMatchObject({ firing: true, observed: 100 });
   });
 
@@ -246,7 +253,7 @@ describe('evaluateAlerts — snapshot_stale (session 109)', () => {
 
   it('no observation (the synchronous fold-line consumer): rule present, NOT firing, honest detail', () => {
     const report = evaluateAlerts(snap(999999));
-    expect(report.rules).toHaveLength(10);
+    expect(report.rules).toHaveLength(11);
     const s = rule(report, 'snapshot_stale');
     expect(s).toMatchObject({ firing: false, severity: 'warning', observed: null });
     expect(s.detail).toMatch(/not evaluated/);
@@ -349,7 +356,7 @@ describe('evaluateAlerts — rate_limit_pressure (session 123)', () => {
 
   it('rule is present FIFTH with default ceiling 5% and warning severity', () => {
     const report = evaluateAlerts(registrySnapshot(() => undefined));
-    expect(report.rules).toHaveLength(10);
+    expect(report.rules).toHaveLength(11);
     expect(report.rules[4].id).toBe('rate_limit_pressure');
     expect(report.rules[4]).toMatchObject({ firing: false, severity: 'warning', threshold: 5 });
   });
@@ -420,7 +427,7 @@ describe('evaluateAlerts — restock_repair_backlog (Phase 14)', () => {
 
   it('rule is present SIXTH with default ceiling 0 and warning severity', () => {
     const report = evaluateAlerts(snap());
-    expect(report.rules).toHaveLength(10);
+    expect(report.rules).toHaveLength(11);
     expect(report.rules[5].id).toBe('restock_repair_backlog');
     expect(report.rules[5]).toMatchObject({ firing: false, severity: 'warning', threshold: 0 });
   });
@@ -517,7 +524,7 @@ describe('evaluateAlerts — email_delivery_failure (session 134)', () => {
 
   it('rule is present SEVENTH with error severity and the default knobs', () => {
     const report = evaluateAlerts(mailSnap(() => undefined));
-    expect(report.rules).toHaveLength(10); // Phase 26 appended pending_backlog (10th)
+    expect(report.rules).toHaveLength(11); // Phase 39 #4 appended crawl_coverage (11th)
     expect(report.rules[6].id).toBe('email_delivery_failure');
     expect(report.rules[6]).toMatchObject({ firing: false, severity: 'error', threshold: 50 });
   });
@@ -644,7 +651,7 @@ describe('evaluateAlerts — cache_saturation (session 139)', () => {
 
   it('rule is present EIGHTH with default ceiling = store capacity and warning severity', () => {
     const report = evaluateAlerts(cacheSnap(() => undefined));
-    expect(report.rules).toHaveLength(10);
+    expect(report.rules).toHaveLength(11);
     expect(report.rules[7].id).toBe('cache_saturation');
     expect(report.rules[7]).toMatchObject({
       firing: false,
@@ -736,17 +743,17 @@ describe('evaluateAlerts — combinations', () => {
     for (const p of ['/a', '/b', '/c', '/d']) reg.record(`GET ${p}`, 500, 3000);
     // min sample 1: this is a tiny synthetic registry, the budget rule is
     // otherwise (correctly) gated for n=4.
-    const report = evaluateAlerts(reg.snapshot(), { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 3 });
+    const report = evaluateAlerts(reg.snapshot(), { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 5, emailFailurePctMax: 50, cacheEvictionsMax: 500, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 3, crawlCoverageMax: 2000 });
     expect(report.status).toBe('alerting');
     expect(report.firingRules).toEqual(['error_budget', 'p95_latency', 'route_key_overflow']);
-    expect(report.rules).toHaveLength(10);
+    expect(report.rules).toHaveLength(11);
     expect(summarizeAlerts(report)).toEqual({
       status: 'alerting',
       firing: ['error_budget', 'p95_latency', 'route_key_overflow'],
     });
   });
 
-  it('all TEN rules can fire and the list stays in rule order', () => {
+  it('all ELEVEN rules can fire and the list stays in rule order', () => {
     const reg = new RequestMetricsRegistry(3);
     for (const p of ['/a', '/b', '/c', '/d']) reg.record(`GET ${p}`, 500, 3000);
     // One guard-marked 429 (folds into `other` past the cap — the throttle
@@ -761,14 +768,17 @@ describe('evaluateAlerts — combinations', () => {
     // A confirmed violation count above the tightened ceiling (0) lights
     // the session-164 integrity rule too (supplied via the 5th arg).
     // Phase 26: one aged-pending order above the tightened ceiling (0,
-    // 6th arg) completes the ladder — EVERY rule lit, in declaration order.
+    // 6th arg) lights it too.
+    // Phase 39 #4: one restaurant above the tightened crawl ceiling (0,
+    // 7th arg) completes the ladder — EVERY rule lit, in declaration order.
     const report = evaluateAlerts(
       { ...reg.snapshot(), uptimeSec: 999999 },
-      { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 1, emailFailurePctMax: 0, cacheEvictionsMax: 0, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 0 },
+      { fiveXxRatePctMax: 0.5, p95MsMax: 1000, minRequests: 1, rateLimitPctMax: 5, snapshotStaleAfterSec: null, restockBacklogMax: 0, emailMinAttempts: 1, emailFailurePctMax: 0, cacheEvictionsMax: 0, integrityMaxViolations: 0, pendingAgeMinutes: 20, pendingBacklogMax: 0, crawlCoverageMax: 0 },
       { enabled: true, intervalSec: 300, lastCapturedAtMs: null },
       { backlog: 1, graceMinutes: 10 },
       { violations: 3, brokenProbes: 0, probeCount: 10 },
       { backlog: 1, ageMinutes: 20 },
+      { totalRestaurants: 1 },
     );
     expect(report.firingRules).toEqual([
       'error_budget',
@@ -781,6 +791,7 @@ describe('evaluateAlerts — combinations', () => {
       'cache_saturation',
       'integrity_findings',
       'pending_backlog',
+      'crawl_coverage',
     ]);
   });
 
@@ -1004,5 +1015,118 @@ describe('evaluateAlerts — pending_backlog (Phase 26, session 202)', () => {
     expect(resolveAlertThresholds({ ALERT_PENDING_BACKLOG_MAX: '-1' }).pendingBacklogMax).toBe(3);
     expect(resolveAlertThresholds({ ALERT_PENDING_BACKLOG_MAX: '' }).pendingBacklogMax).toBe(3);
     expect(resolveAlertThresholds({}).pendingBacklogMax).toBe(3);
+  });
+});
+
+
+describe('evaluateAlerts — crawl_coverage (Phase 39 #4)', () => {
+  const snap = () => registrySnapshot(() => undefined);
+  const withCrawl = (crawl: Parameters<typeof evaluateAlerts>[6] | undefined) =>
+    evaluateAlerts(snap(), DEFAULT_ALERT_THRESHOLDS, null, null, null, null, crawl);
+
+  it('rule is present ELEVENTH: quiet fleet within the 2000 default ceiling reports ok', () => {
+    const report = withCrawl({ totalRestaurants: 1999 });
+    expect(report.rules[10].id).toBe('crawl_coverage');
+    const r = rule(report, 'crawl_coverage');
+    expect(r).toMatchObject({
+      firing: false,
+      severity: 'warning',
+      observed: 1999,
+      threshold: 2000,
+    });
+    expect(r.detail).toBe(
+      '1999 restaurants within the 2000 crawl ceiling — one sitemap walk publishes the whole fleet',
+    );
+    expect(report.status).toBe('ok');
+  });
+
+  it('the default ceiling IS the mirrored walk bound — derived, never a third literal (50x40)', () => {
+    expect(DEFAULT_ALERT_THRESHOLDS.crawlCoverageMax).toBe(SITEMAP_PAGE_LIMIT * SITEMAP_MAX_PAGES);
+    expect(SITEMAP_PAGE_LIMIT * SITEMAP_MAX_PAGES).toBe(2000);
+    // total EXACTLY at the ceiling is still publishable: one walk covers it.
+    expect(rule(withCrawl({ totalRestaurants: 2000 }), 'crawl_coverage').firing).toBe(false);
+  });
+
+  it('fold line (no observation supplied): honest not-evaluated, never a false fire', () => {
+    const r = rule(evaluateAlerts(snap()), 'crawl_coverage');
+    expect(r).toMatchObject({ firing: false, observed: null, threshold: 2000 });
+    expect(r.detail).toMatch(/no crawl-coverage observation supplied — rule not evaluated/);
+  });
+
+  it('unreadable count (storeError or null total): honest UNREADABLE, never a fabricated zero', () => {
+    for (const input of [{ totalRestaurants: null, storeError: true }, { totalRestaurants: null }]) {
+      const r = rule(withCrawl(input), 'crawl_coverage');
+      expect(r).toMatchObject({ firing: false, observed: null, threshold: 2000 });
+      expect(r.detail).toMatch(
+        /crawl coverage UNREADABLE \(restaurant count failed\) — rule not evaluated \(ceiling 2000\)/,
+      );
+    }
+  });
+
+  it('one over the default ceiling fires ALONE with the blind-tail count named', () => {
+    const report = withCrawl({ totalRestaurants: 2001 });
+    const r = rule(report, 'crawl_coverage');
+    expect(r).toMatchObject({ firing: true, severity: 'warning', observed: 2001, threshold: 2000 });
+    expect(report.status).toBe('alerting');
+    expect(report.firingRules).toEqual(['crawl_coverage']);
+    expect(r.detail).toContain('2001 restaurants exceed the 2000 crawl ceiling');
+    expect(r.detail).toContain('1 of them never reach the feed'); // blind tail size derived
+    expect(r.detail).toContain('SITEMAP_LIST_TRUNCATED');
+  });
+
+  it('tightened 0 ceiling (chain-proof policy): a seed-sized fleet flips it to firing', () => {
+    const report = evaluateAlerts(
+      snap(),
+      { ...DEFAULT_ALERT_THRESHOLDS, crawlCoverageMax: 0 },
+      null,
+      null,
+      null,
+      null,
+      { totalRestaurants: 6 },
+    );
+    expect(rule(report, 'crawl_coverage').firing).toBe(true);
+    // 0 restaurants still sits within a 0 ceiling — the count gate is STRICT.
+    expect(
+      rule(
+        evaluateAlerts(
+          snap(),
+          { ...DEFAULT_ALERT_THRESHOLDS, crawlCoverageMax: 0 },
+          null,
+          null,
+          null,
+          null,
+          { totalRestaurants: 0 },
+        ),
+        'crawl_coverage',
+      ).firing,
+    ).toBe(false);
+  });
+
+  it('tightened early-warning ceiling names the operator number, not the mirror', () => {
+    const r = rule(
+      evaluateAlerts(
+        snap(),
+        { ...DEFAULT_ALERT_THRESHOLDS, crawlCoverageMax: 1500 },
+        null,
+        null,
+        null,
+        null,
+        { totalRestaurants: 1600 },
+      ),
+      'crawl_coverage',
+    );
+    expect(r).toMatchObject({ firing: true, threshold: 1500 });
+    expect(r.detail).toContain('1600 restaurants exceed the 1500 crawl ceiling');
+    expect(r.detail).toContain('100 of them never reach the feed'); // tail = total - ceiling
+  });
+
+  it('ALERT_CRAWL_COVERAGE_MAX parsing: integers pass, 2499.9 floors, garbage/negative/blank fall back to the mirror, 0 is LEGAL', () => {
+    expect(resolveAlertThresholds({ ALERT_CRAWL_COVERAGE_MAX: '2500' }).crawlCoverageMax).toBe(2500);
+    expect(resolveAlertThresholds({ ALERT_CRAWL_COVERAGE_MAX: '2499.9' }).crawlCoverageMax).toBe(2499);
+    expect(resolveAlertThresholds({ ALERT_CRAWL_COVERAGE_MAX: '0' }).crawlCoverageMax).toBe(0);
+    expect(resolveAlertThresholds({ ALERT_CRAWL_COVERAGE_MAX: 'half' }).crawlCoverageMax).toBe(2000);
+    expect(resolveAlertThresholds({ ALERT_CRAWL_COVERAGE_MAX: '-1' }).crawlCoverageMax).toBe(2000);
+    expect(resolveAlertThresholds({ ALERT_CRAWL_COVERAGE_MAX: '' }).crawlCoverageMax).toBe(2000);
+    expect(resolveAlertThresholds({}).crawlCoverageMax).toBe(2000);
   });
 });

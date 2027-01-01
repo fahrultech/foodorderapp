@@ -24,6 +24,7 @@ import { MetricsPersistenceService } from '../common/metrics/metrics-persistence
 import { AlertVerdictsService } from '../common/metrics/alert-verdicts.service';
 import { RestockBacklogObserver } from '../common/metrics/restock-backlog.observer';
 import { IntegrityFindingsObserver } from '../common/metrics/integrity-findings.observer';
+import { CrawlCoverageObserver } from '../common/metrics/crawl-coverage.observer';
 import { PendingBacklogObserver } from '../common/metrics/pending-backlog.observer';
 
 @Controller('admin')
@@ -37,6 +38,7 @@ export class AdminController {
     private readonly restockBacklog: RestockBacklogObserver,
     private readonly integrityFindings: IntegrityFindingsObserver,
     private readonly pendingBacklog: PendingBacklogObserver,
+    private readonly crawlCoverage: CrawlCoverageObserver,
     private readonly integrityAudit: IntegrityService,
   ) {}
 
@@ -156,10 +158,15 @@ export class AdminController {
       'rescuable), counted over the sweep-own candidate predicate, fire STRICTLY above ' +
       'ALERT_PENDING_BACKLOG_MAX (default 3 — a walk-away trickle is noise, a cluster is an ' +
       'intake jam); warning severity, evaluated from the same candidate count the stale sweep ' +
-      'would drain). ' +
+      'would drain) and crawl_coverage (Phase 39 #4: total restaurants STRICTLY above ' +
+      'ALERT_CRAWL_COVERAGE_MAX (default = the mirrored sitemap walk bound, PAGE_LIMIT x ' +
+      'MAX_PAGES = 2000 — literally the SITEMAP_LIST_TRUNCATED condition; tighten it to page ' +
+      'BEFORE the crawl tail goes blind) fire — the same whole-fleet count the overview ' +
+      'embeds as sitemap.totalRestaurants, so the /admin card and this verdict cannot ' +
+      'disagree; warning severity: discoverability degrades, users lose nothing). ' +
       'Cumulative-since-boot ' +
       'totals inherited from GET /admin/metrics; the periodic `request_metrics` fold line ' +
-      'carries the same verdict compactly (without the four DB-backed observations). ' +
+      'carries the same verdict compactly (without the five DB-backed observations). ' +
       'ADMIN only.',
   })
   @ApiOkResponse({ type: AdminAlertsReportResponse })
@@ -171,6 +178,7 @@ export class AdminController {
       await this.restockBacklog.input(),
       await this.integrityFindings.input(),
       await this.pendingBacklog.input(),
+      await this.crawlCoverage.input(),
     );
   }
 

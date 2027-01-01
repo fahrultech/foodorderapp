@@ -309,6 +309,19 @@ export class EnvVars {
   @IsString()
   ALERT_PENDING_BACKLOG_MAX?: string;
 
+  // crawl_coverage ceiling (Phase 39 #4): ALERT_CRAWL_COVERAGE_MAX is the
+  // whole-restaurants ceiling the sitemap-blind-tail rule fires STRICTLY
+  // above. Default = the DERIVED SITEMAP_WALK_CEILING mirrored from
+  // apps/web/lib/sitemap-snapshot.ts by src/admin/sitemap-coverage.ts
+  // (PAGE_LIMIT x MAX_PAGES = 2000 — the SITEMAP_LIST_TRUNCATED condition
+  // itself). Tighten below it for early warning, to 0 to prove the chain;
+  // garbage/negative/blank fall back (floor-0 rows policy, parsed in
+  // src/ops/alerts.ts — never a crash-boot). No knob pair to guard: the
+  // default IS the mirror, pinned by ops/load-test.contract.test.mjs.
+  @IsOptional()
+  @IsString()
+  ALERT_CRAWL_COVERAGE_MAX?: string;
+
   // ── Rate limiting (all optional) ─────────────────────────────────────────
   @IsOptional()
   @IsString()
