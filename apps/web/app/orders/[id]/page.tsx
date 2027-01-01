@@ -59,7 +59,7 @@ export default async function OrderPage({
           {t('notFoundBody')}
         </p>
         <OrderVerify orderId={id} />
-        <Link href="/" className="mt-6 inline-block text-sm font-semibold text-brand-600 hover:underline">
+        <Link href="/" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-brand-600 hover:underline">
           {t('backToRestaurants')}
         </Link>
       </div>

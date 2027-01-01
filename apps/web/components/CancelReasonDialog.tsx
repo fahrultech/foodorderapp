@@ -119,7 +119,7 @@ export default function CancelReasonDialog({
           ref={selectRef}
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
+          className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
         >
           <option value="">{t('codeNone')}</option>
           {CANCEL_REASON_CODES.map((c) => (
@@ -158,7 +158,7 @@ export default function CancelReasonDialog({
             // focus-killer pattern on the button the user just pressed);
             // in-flight double activation is guarded in the handler.
             aria-disabled={busy || undefined}
-            className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 aria-disabled:opacity-50"
+            className="inline-flex min-h-11 items-center rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-100 aria-disabled:opacity-50"
           >
             {t('dismiss')}
           </button>
@@ -168,7 +168,7 @@ export default function CancelReasonDialog({
             onClick={submit}
             aria-disabled={busy || undefined}
             aria-busy={busy}
-            className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
+            className="inline-flex min-h-11 items-center rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
           >
             {t('confirm')}
           </button>

@@ -121,7 +121,7 @@ export default function PayButton({
         aria-disabled={stage !== 'idle' || undefined}
         aria-busy={stage !== 'idle' || undefined}
         data-testid="pay-button"
-        className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
+        className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
       >
         {stage === 'intent'
           ? t('stageIntent')

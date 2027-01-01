@@ -124,7 +124,7 @@ export default function RateOrderCard({ orderId }: { orderId: string }) {
       <fieldset className="flex items-center gap-1">
         <legend className="sr-only">{t('ratingLegend')}</legend>
         {[1, 2, 3, 4, 5].map((n) => (
-          <label key={n} className="cursor-pointer">
+          <label key={n} className="inline-flex h-11 w-11 cursor-pointer items-center justify-center">
             <input
               type="radio"
               name="review-rating"
@@ -174,7 +174,7 @@ export default function RateOrderCard({ orderId }: { orderId: string }) {
           aria-disabled={busy || undefined}
           aria-busy={busy || undefined}
           data-testid="rate-submit"
-          className="rounded-full bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-40 aria-disabled:cursor-wait aria-disabled:opacity-50"
         >
           {busy ? t('submitting') : t('submitReview')}
         </button>

@@ -215,8 +215,8 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
       data-testid={`order-again-${order.code}`}
       className={
         variant === 'block'
-          ? 'rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50'
-          : 'rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50'
+          ? 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50'
+          : 'inline-flex min-h-11 items-center rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50'
       }
     >
       {status === 'working' || status === 'routed' ? t('working') : t('button')}
@@ -249,7 +249,7 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             onClick={confirmReplace}
-            className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
+            className="inline-flex min-h-11 items-center rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
             data-testid="order-again-replace-confirm"
           >
             {t('replaceConfirm')}
@@ -259,7 +259,7 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
               setHeld(null);
               setStatus('idle');
             }}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100"
+            className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100"
             data-testid="order-again-replace-cancel"
           >
             {t('replaceCancel')}
@@ -336,7 +336,7 @@ export default function OrderAgainButton({ order, variant = 'pill', receiptToken
         <Link
           href={`/restaurants/${held.restaurant.id}`}
           data-testid="order-again-continue"
-          className="mt-3 inline-block rounded-lg bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700"
+          className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700"
         >
           {t('goToRestaurant', { name: held.restaurant.name ?? restaurantInfo?.name ?? '' })}
         </Link>

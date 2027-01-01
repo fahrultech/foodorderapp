@@ -245,7 +245,7 @@ export default function ReceiptBody({
           <Link
             href={`/register?email=${encodeURIComponent(order.contactEmail)}`}
             data-testid="receipt-claim-cta"
-            className="mt-3 inline-block rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+            className="mt-3 inline-flex min-h-11 items-center rounded-full bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
           >
             {t('claimCta')}
           </Link>
@@ -276,7 +276,7 @@ export default function ReceiptBody({
               aria-disabled={claiming || undefined}
               aria-busy={claiming || undefined}
               data-testid="receipt-claim-signed-cta"
-              className="mt-3 inline-block rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
+              className="mt-3 inline-flex min-h-11 items-center rounded-full bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
             >
               {t('claimSignedCta')}
             </button>
@@ -489,7 +489,7 @@ export default function ReceiptBody({
       </div>
 
       <div className="mt-6 text-center">
-        <Link href="/" className="text-sm font-semibold text-brand-600 hover:underline">
+        <Link href="/" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-600 hover:underline">
           {t('orderMore')}
         </Link>
       </div>
