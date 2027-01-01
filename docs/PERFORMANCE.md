@@ -825,26 +825,43 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145712 |
-| `/dashboard/analytics` | 143551 |
-| `/dashboard/kitchen` | 145050 |
-| `/dashboard/menu` | 144031 |
-| `/dashboard/reviews` | 142104 |
-| `/driver` | 143788 |
-| `/driver/[orderId]` | 143597 |
-| `/admin` | 143075 |
-| `/account` | 140570 |
-| `/addresses` | 140614 |
-| `/favorites` | 139845 |
-| `/login` | 139034 |
-| `/register` | 139720 |
-| `/` | 136638 |
-| `/restaurants/[id]` | 139712 |
-| `/cart` | 140167 |
-| `/checkout` | 143262 |
-| `/map` | 137996 |
-| `/orders/[id]` | 151494 |
-| `/orders/my` | 146963 |
+| `/dashboard` | 145717 |
+| `/dashboard/analytics` | 143552 |
+| `/dashboard/kitchen` | 145051 |
+| `/dashboard/menu` | 144032 |
+| `/dashboard/reviews` | 142105 |
+| `/driver` | 143789 |
+| `/driver/[orderId]` | 143598 |
+| `/admin` | 143076 |
+| `/account` | 140571 |
+| `/addresses` | 140615 |
+| `/favorites` | 139846 |
+| `/login` | 139035 |
+| `/register` | 139721 |
+| `/` | 136639 |
+| `/restaurants/[id]` | 139713 |
+| `/cart` | 140168 |
+| `/checkout` | 143263 |
+| `/map` | 137997 |
+| `/orders/[id]` | 151565 |
+| `/orders/my` | 147001 |
+
+Session-261 adoption (history + receipt mobile parity pass #3, Phase 39 #5):
+IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)
+measured `/orders/[id]` +71 B and `/orders/my` +38 B (the widened 44px
+handles fold into the two routes' own chunks; PayButton/OrderVerify/
+ReceiptBody/OrderAgainButton ride only these chains), `/dashboard` +5 B
+(the shared CancelReasonDialog composer buttons also mount on the inbox),
+and the session-149 map-wobble class: UNIFORM +1 B on the SEVENTEEN other
+rows (the eight changed modules re-hash the shared id map — every token is
+already compiled so the CSS chunk did not move; the lazy RateOrderCard
+chunk is invisible to First Load, session-90 rule). Zero new message keys,
+zero new Tailwind utilities, zero compact-only DOM (the sticky-footer audit
+verdict was NO-GO on both surfaces — recorded in the DEVLOG). Rows adopted
+prior-CI + exact measured delta; the two order routes keep the established
++46..+55 local-vs-adopted band (new-tree local 151510/146955) and the
++1-uniform rows keep their incidental headroom above it. A CI re-measure of
+a few bytes is one documented re-adopt cycle (session-190/179 protocol).
 
 Session-258 adoption (driver detail mobile parity, Phase 39 #2): IN-PATH
 stash/pop A/B (CI-clean, cold builds both arms) measured a PURELY

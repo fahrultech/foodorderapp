@@ -3119,7 +3119,7 @@
   ALERT_CRAWL_COVERAGE_MAX=5 fired ALONE through pull + persisted tick +
   history streak + alert-scan exit 1 flat stdout, drain arm exit 0 again;
   load-test contract + doc-integrity green, sanitizer scan zero masks)
-- [ ] Product: mobile parity pass #3 — order history + receipt at
+- [x] Product: mobile parity pass #3 — order history + receipt at
   360x800. Session 83 covered cart/checkout, session 256 the driver
   board; `/orders/my` (filter tab strip, card density, the proof-email
   gate forms) and `/orders/[id]` (tracking timeline, payment panel,
@@ -3127,6 +3127,71 @@
   sticky affordances where they earn their bytes (session-83 matchMedia
   rule), no horizontal scroll, e2e spec mirroring the established pins;
   bundle A/B with the adoption protocol.
+  (2027-01-01, session 261; live 360x800 audit BEFORE/AFTER: zero
+  horizontal-scroll defects (tabs + cards already wrap) but fourteen
+  sub-44 controls — gate/empty CTAs 40, tabs 34 (All was 43 WIDE at
+  px-3.5 -> px-4 fixes the other axis), range chips 24, card
+  Cancel/Details 28-30, pagination 34, composer select 37 + buttons
+  40-42 (dashboard inherits), pay CTA 40, star labels glyph-wide ->
+  cart-stepper `h-11 w-11` verbatim, rate-submit 36, proof input/Unlock
+  36-38, claim CTAs 36, order-again pill/block 30/40, both footer links
+  — all widened with the session-256/258 COMPILED tokens (zero new
+  utilities: CSS chunk byte-identical between A/B arms; zero message
+  keys; STICKY-FOOTER VERDICT NO-GO with measurement: the receipt's pay
+  CTA already lives inside the first 800px column, history has no
+  page-level action to mirror); zz-orders-mobile 3 tests, read-only
+  (composer opened-and-ESCAPED, stars never picked, pay never clicked),
+  handle derivation per the session-180 lesson — first draft's page-1
+  seed pins died exactly the suite-eviction way, the DOM/API-derived
+  rework is green on a DIRTY db standalone AND full suite 284 -> 287
+  green x2 with the timing gate; A/B /orders/[id] +71 + /orders/my +38
+  + /dashboard +5 (shared composer) + UNIFORM +1 seventeen rows, all
+  twenty re-adopted prior-CI + delta, local margins +42..+55 in band;
+  left open by NAME: header Sign in/Register 36/38 (uniform class),
+  OrderRouteMapView zoom 30 (258 carry-over), inbox PortalTabs 44-floor
+  unmeasured)
+
+## Phase 40 — Global chrome thumb zone, history statement truth & pass #4 surfaces (opened 2027-01-01, Phase 39 exhausted by session 261; from the UX / Perf / Ops / Test evergreen loops)
+
+- [ ] UX: shared Header thumb-zone pass at 360x800 — sessions 261 (and
+  256's audit by implication) named the survivors: the header's Sign
+  in / Register links measure 36/38 and the nav chrome was never
+  floor-measured at phone width. It lives in the ROOT LAYOUT chain, so
+  this is the uniform-class increment the last three passes deferred:
+  decide the unconditional `inline-flex min-h-11 items-center` shape
+  (session-256 doctrine), IN-PATH A/B PRE-FUNDS ALL twenty budget rows
+  with the measured uniform delta (session-184/132 class), extend
+  zz-orders-mobile's desktop `mobile-*`-absence guard to the header and
+  pin the widened handles in one mobile spec.
+- [ ] UX: OrderRouteMapView Leaflet zoom controls at 44 — the 30x30
+  +/- buttons inside the shared map card (receipt + driver detail) are
+  now named by TWO audits (sessions 258, 261). Leaflet ships its own
+  control CSS: restyle via the app's globals (or `zoomControl: false` +
+  custom 44px buttons) — whichever route, the edit is a UNIFORM class
+  across both budgeted surfaces (pre-fund the A/B delta whole), sweep
+  the leaflet-tab-focus truths + tracking-map pins before pushing.
+- [ ] Test: owner inbox + kitchen board 360x800 audit pass #4 — session
+  257 wrapped PortalTabs and moved the kitchen cue, but the owner
+  dashboard's PortalTabs pills, inbox card CTAs and kitchen lane
+  buttons were never floor-MEASURED at 360. Same derived-state pin
+  shapes (session-261 contract: no page-1/seed-position assumptions —
+  the suite grows both lists), same busy/cue spec sweep (session-250
+  rule), A/B with adoption.
+- [ ] Perf: statement-shape pin for the CUSTOMER history list — session
+  259 adopted the QB single-join for `findForDriver`; `GET /orders/my`
+  (`findMine`-class repo read on the eager-items Order entity, page 1
+  costs the session-146 DISTINCT-ids + IN-batch pair + the
+  eager-relation findAndCount COUNT arm) is the untouched sibling.
+  Same rig (references/driver-feed-ab-rig.md): inflated corpus,
+  in-process counter windows A/B, EXPLAIN (ANALYZE, BUFFERS) with real
+  page ids, adopt-or-decide recorded in docs/PERFORMANCE.md.
+- [ ] Ops: fixture-timing trend into the nightly history sentinel — the
+  gate merges 20 prior runs LOCALLY (fixture-timing-history.jsonl) but
+  the nightly sentinel (references/nightly-history-sentinel.md) does
+  not read it: a creeping fixture leg (session-228 shape) only burns a
+  CI slot, never a morning signal. Emit the trend top-5 through the
+  sentinel's existing ops-selftests count and fail loudly past the
+  ceiling.
 
 
 ## Completed

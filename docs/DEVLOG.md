@@ -4,6 +4,106 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2027-01-01 14:16 — Session 261 — Phase 39 #5 closed: mobile parity pass #3 took the two customer surfaces — the order HISTORY (`/orders/my`) and the RECEIPT (`/orders/[id]`) — at 360x800, the live audit finding ZERO horizontal-scroll defects but a full family of sub-44px handles (fourteen distinct controls), every one widened with the session-256/258 already-compiled `inline-flex min-h-11 items-center` idiom: zero new message keys, zero new Tailwind utilities, zero compact-only DOM (the sticky-footer question was AUDITED and answered NO-GO on both surfaces with reasons).
+
+**Built:**
+
+- `apps/web/app/orders/my/page.tsx` — the audit ran the whole page: gate
+  CTA 40 -> 44 (the session-258 same-class defect, third surface),
+  Refresh 38, the seven APG status tabs 34 (and `All` at px-3.5 measured
+  43 WIDE — px-4 fixes the other axis), the four date-range chips 24-26,
+  the empty-state `hist-range-clear`/`histFindFood` CTAs 40, the card
+  Cancel/Details handles 28-30, pagination 34. Every widened control
+  copies a class string (or token set) that already compiles app-wide —
+  the CSS chunk is byte-identical between the A/B arms.
+- `apps/web/app/orders/[id]/page.tsx` + `components/ReceiptBody.tsx` —
+  not-found-card back link 20 -> 44 tap box; both claim CTAs (guest +
+  signed-in rung) 36 -> 44; the orderMore footer link; the rating-card
+  wrapper needs nothing (its islands lazy-load).
+- `components/PayButton.tsx` (the receipt's money CTA, 40 -> 44; the
+  driver-detail `PayButton` grep hit is a COMMENT — verified its chain
+  moved +1 only), `components/PaymentPanel.tsx` untouched (its retry
+  button is an inline text link inside the error sentence — WCAG inline
+  exception, recorded), `components/OrderVerify.tsx` (proof-gate input +
+  Unlock 36-38 -> 44), `components/CancelReasonDialog.tsx` (select 37,
+  dismiss 42, confirm 40 -> 44; the dashboard inbox composer rides the
+  same component and inherits the pass), `components/RateOrderCard.tsx`
+  (the five star LABELS — the sr-only radios stay 1px by design — to
+  `h-11 w-11` boxes copied verbatim from the cart steppers, and
+  rate-submit 36 -> 44), `components/OrderAgainButton.tsx` (pill 30,
+  block 40, both replace-panel buttons 30, continue link 36 -> 44; lazy
+  `RateOrderCard` chunk stays invisible to First Load — session-90).
+- STICKY-FOOTER VERDICT (the roadmap's "where they earn their bytes"):
+  NO compact furniture shipped. The receipt's only page-level action
+  (pay) already sits inside the FIRST viewport under the header card at
+  360x800 — a sticky mirror would re-pay the chunk for pixels the thumb
+  zone already reaches; the history has no single page-level action to
+  mirror (its actions are per-card and the cards scroll). Recorded here
+  so a future pass starts from this measurement, not a fresh debate.
+- `e2e/tests/zz-orders-mobile.spec.ts` — NEW, 3 tests. 360x800 legs:
+  gate-card CTA + href-scoped (session-256), the WHOLE chrome matrix
+  (7 tabs by id, 4 range chips, refresh, pagination), the pending-tab
+  card's Cancel + derived-first-pending contract with the composer
+  OPENED AND ESCAPED (read-only: the same handle must still be there
+  after), the completed-tab order-again pill, the guest `receipt-claim`
+  CTA on the unrated seeded FO-SEED4 (owner-completed-page WALK — no
+  page-1 pin, see below), the signed-in rating FORM (5 star labels +
+  submit, never submitted), the demo-owned pending receipt's pay CTA
+  (uuid API-resolved, never clicked), the unknown-uuid not-found card's
+  proof form (input + Unlock), no horizontal scroll on every leg; a
+  1280x720 leg guards the session-83 rule (desktop DOM carries ZERO
+  `mobile-*` nodes — a future sticky creeps red here first).
+  Fixture cost 3 API + 2 UI logins, 0 created orders, 0 payments.
+
+**Verified:**
+
+- `next build` clean x3 (pre-audit, post-fix, A/B NEW arm). The budget
+  gate on the final local build: ALL 20 rows within budget, margins
+  +42..+55 (the established band).
+- LIVE 360x800 measurement audit BEFORE (`/tmp/audit-261.log`: 11 sub-44
+  families listed with exact px) and AFTER (`/tmp/audit-261b.log` +
+  targeted probe: every pinned control 44x44+, tabs 47..100x44, star
+  labels exactly 44x44, hScrollDelta=0 on all 10 states including the
+  open composer, the claim card, the rating form and the gate cards).
+  Remaining sub-44 by NAME: the shared header's Sign in/Register links
+  (global chrome — its own uniform-class increment), the Leaflet zoom
+  controls inside OrderRouteMapView (30x30 — the session-258 carry-over,
+  shared receipt + driver detail chain, still deferred), the attribution
+  links (third-party map furniture) and two inline text links (WCAG
+  inline exception).
+- FULL e2e suite x2 on fresh seed between (this entry's pair: 287 passed,
+  reseed, 287 passed — suite 284 -> 287) plus the fixture-timing gate OK
+  (401 work legs, 0 limiter-wait, ceilings 15s/90s); the new spec 3/3 green BOTH passes AND green standalone against
+  the DELIBERATELY suite-dirty DB — the first draft's page-1 seed-code
+  pins died exactly the session-180 way (earlier specs evict FO-SEED1
+  from history page 1 and FO-SEED4 from the owner list's first 50), the
+  derived-from-DOM/API rework passed both worlds; the lesson is pinned
+  in the spec's header block.
+- Bundle A/B (IN-PATH stash/pop, cold builds both arms, CI-clean — no
+  .env.local exists on this host so every build was already the CI
+  shape): `/orders/[id]` +71, `/orders/my` +38, `/dashboard` +5 (the
+  shared composer), UNIFORM +1 on the SEVENTEEN other rows (the
+  eight-module id-map re-hash class; CSS chunk byte-identical by
+  construction). All twenty rows re-adopted prior-CI + exact measured
+  delta; adoption paragraph in docs/PERFORMANCE.md.
+- API side UNTOUCHED (`git status --short apps/api` empty — no jest/
+  drift gates apply this session; the money paths were only MEASURED,
+  never transacted).
+- `node ops/doc-integrity.mjs` -> 0 issues; sanitizer codepoint scan of
+  every added diff line + the new spec: zero U+2026/asterisk-mask/
+  backslash-u hits; `git diff --check` clean.
+
+**Left for next sessions:**
+
+- The shared Header's Sign in/Register links measure 36/38 at 360 — a
+  header-wide tap-target pass is a UNIFORM class (root layout chain ->
+  every budgeted route) and deserves its own pre-funded increment.
+- Leaflet zoom controls (OrderRouteMapView, 30x30) — still the
+  session-258 open item; now named by two passes' audits, first mover
+  pre-funds the uniform class across receipt + driver detail.
+- The `dashboard` inbox's PortalTabs pills keep their session-257 wrap
+  but were never measured for the 44 floor at 360 — pass #4 candidate.
+
 ## 2027-01-01 09:14 — Session 260 — Phase 39 #4 closed: the sitemap's blind tail can now FIRE from the engine every consumer shares — `crawl_coverage` is the ELEVENTH rule in `ops/alerts.ts`, a caller-supplied DB observation (the session-109 doctrine a FIFTH time) that fires when the whole-fleet restaurant count STRICTLY exceeds `ALERT_CRAWL_COVERAGE_MAX`, whose DEFAULT IS THE DERIVED 50x40 `SITEMAP_WALK_CEILING` itself — literally the SITEMAP_LIST_TRUNCATED condition, so alert and sitemap clipping can never disagree — and whose count runs the SAME unfiltered predicate session 254's overview embeds as `sitemap.totalRestaurants`, so the /admin card, the live verdict and the persisted series judge one number.
 
 **Built:**
