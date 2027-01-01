@@ -4,6 +4,95 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2027-01-01 19:48 — Session 264 — Phase 40 #3 closed: the owner-inbox + kitchen-board 360x800 audit pass #4 — session 257 had claimed "every handle meets the floor" only for the KITCHEN surface, and the live BEFORE audit proved /dashboard had never been measured: FIFTY-SIX sub-44 rows (both gate CTAs 40h, the feed pill 28h, Refresh 38h, the switcher select 37h, ALL SEVEN status tabs 34h, the card action buttons 28-30h, Details 28h, pagination 34h plus a 54h wrap anomaly) — while the PortalTabs pills came out CLEAN on both surfaces (44x84-109, both axes) and the kitchen board needed no fix at all: its half of the item closed as a PIN pass (every visible lane card, not just the first + footer). The AFTER audit answers ZERO sub-44 with hScrollDelta=0 on all six legs, and the IN-PATH A/B measured the rare ZERO-uniform: all twenty budget rows d=+0, so no adoption happened (zero delta is the adoption).
+
+**Built:**
+
+- `apps/web/app/dashboard/page.tsx` — ELEVEN class-only fixes, every one a
+  VERBATIM string already compiled elsewhere (all 37 added tokens verified
+  pre-existing in HEAD): the two gate CTAs get the kitchen 517 idiom
+  (`inline-block py-2.5` -> `inline-flex min-h-11 items-center ... px-5`),
+  the feed pill `flex` -> `inline-flex min-h-11` (keeps its gap/padding
+  set), Refresh and the restaurant select are the kitchen 582/605 strings
+  verbatim, the seven APG tabs ride the history 323 pill shape with px-4
+  (both-axes discipline: the narrowest tab measured 68 WIDE — still
+  >=44, every one got px-4 anyway for parity with the history strip), and
+  the error-strip Try-again, the card primary/danger buttons, the Details
+  link (history 488 verbatim) and the pagination pair (history 525
+  verbatim) prepend `inline-flex min-h-11 items-center`. Zero new Tailwind
+  utilities, zero new message keys, zero DOM/testid change (the aria-disabled
+  busy discipline and the validity-driven native `disabled` pagination
+  bounds ride untouched — session-184 rules).
+- `e2e/tests/zz-dashboard-mobile.spec.ts` — NEW, 2 tests (suite
+  289 -> 291). 360x800 legs: the gate CTA (href-scoped, session-256), the
+  FIVE PortalTabs pills on BOTH owner surfaces, the chrome matrix (feed
+  pill, Refresh, label-scoped select — session-102 pin), all seven status
+  tabs by id, the DERIVED card leg replicating the page's own mine[0]
+  restaurant + pending-page rule (no seed-code page-1 pin; bounded
+  'all'-tab fallback if the suite drains pendings — session-261 contract)
+  pinning EVERY handle inside the card with the Cancel composer opened and
+  ESCAPED read-only, the pagination pair pinned even at disabled bounds
+  (session-192), and the kitchen leg sweeping EVERY visible lane card's
+  CTA (session 257 only ever pinned the first actionable one + the footer
+  mirror) plus the compact footer's single button. Fixture cost: 4 UI + 3
+  API logins, 0 orders created, 0 payments. Session-250 sweep honored:
+  every pre-existing spec on the touched controls (portal-a11y,
+  focus-skip-a11y, zz-cancel-reason, live-feed, the zz-kitchen cluster,
+  zz-feed-degradation, zz-gdpr-account, zz-portal-feed-split) pins by
+  role/name/testid locators and FLOOR-direction boxes — no spec caps a
+  dashboard geometry.
+
+**Verified:**
+
+- LIVE 360x800 audit x6 legs (scratch `dashboard-audit-264-before.log` vs
+  `-after.log`, HEAD-built server then edited-built server): BEFORE 56
+  sub-44 rows on /dashboard; AFTER zero sub-44 on every leg — gate,
+  default tab, pending tab, open composer, completed page 2, kitchen —
+  hScrollDelta=0 everywhere. PortalTabs measured 44 tall AND wide
+  (84-109) on both surfaces; the kitchen board chrome/lane CTAs were
+  already >=44 by construction (min-h-11/12 since 257) — measured, not
+  assumed.
+- IN-PATH A/B, cold builds both arms (HEAD build measured before the
+  edits, edited tree after, both `next build` full runs on the same tree
+  bar the page.tsx delta): D=+0 ON ALL TWENTY rows — the repeated-token
+  class additions are deflate-transparent (the chunk re-hashed
+  b4933d37 -> 8f154867 and its gzip-9 sum landed at parity) and the
+  ancestor CSS chain cannot move without a new utility (none introduced).
+  `npm run budget` against the committed table: OK, margins +42..+55 (the
+  established band) — no docs/PERFORMANCE.md adoption this session.
+- TARGETED sweep on a fresh seed 40/40 (the 2 new tests + portal-a11y +
+  focus-skip-a11y + zz-cancel-reason + the full zz-kitchen-mobile-parity
+  incl. its live-job footer moves); the new spec ALSO standalone-green
+  mid-suite on the deliberately DIRTY db (session-261 arm, run before the
+  reseed).
+- FULL e2e suite x2 on fresh seed, reseed between: 291 passed, reseed,
+  291 passed (10.1m + 10.2m), fixture-timing gate green after each pass.
+  Ordering honesty: an interim full pass run on the targeted sweep's
+  dirty db failed EXACTLY the four documented seed-absolute families
+  (admin, driver-summary, owner-analytics, portal-chrome-id) —
+  the session-156 suite contract, zero relation to this change; the two
+  passes above are the x2-on-fresh-seed evidence.
+- Web-only increment: `git status apps/api` empty — jest / live-smoke /
+  CI-drift gates have zero delta by construction (session-262/263
+  precedent, recorded rather than skipped silently).
+  `node ops/doc-integrity.mjs` -> issues=0; sanitizer codepoint scan of
+  every added diff line + the new spec: zero U+2026 / asterisk-mask /
+  backslash-u hits (added non-ASCII: em dashes + the two arrow glyphs
+  mirroring the message catalog's own pagination labels);
+  `git diff --check` clean.
+
+**Left for next:**
+
+- Phase 40 #4 (customer-history statement-shape pin) and #5 (fixture-timing
+  trend into the nightly sentinel) untouched.
+- Session 262's desktop header legacy (>=lg inline links stay 20px) still
+  stands — its own measured item.
+- The dashboard tabs/pills are now 44 at EVERY width (unconditional idiom,
+  same decision as history/kitchen/header-mobile — no matchMedia gate was
+  earned for geometry-only floors).
+
+---
+
 ## 2027-01-01 18:13 — Session 263 — Phase 40 #2 closed: the shared route card's Leaflet zoom pair meets the thumb zone — the LAST sub-44 handle the 258/261/262 mobile audits kept naming — and the session-232 lazy-chunk cascade lesson re-earned the hard way LIVE: a same-(0,2,1) globals override COMPILED and SHIPPED yet measured 30x30 anyway; the rule had to go strictly higher (0,3,1) to win the tie. The 360x800 BEFORE audit measures 30x30 BOTH anchors on ALL THREE map surfaces (receipt FO-SEED1, driver detail FO-SEED3, storefront /map), the AFTER audit answers 44x44 on both axes everywhere with zero horizontal scroll and a byte-identical DOM shape.
 
 **Built:**

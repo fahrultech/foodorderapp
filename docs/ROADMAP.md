@@ -3199,13 +3199,21 @@
   zoom legs (zz-orders-mobile receipts, zz-driver-detail-mobile own-job;
   test count stays 289) and FULL suite 289 green x2 with the timing
   gate; the /map storefront zoom rides the same floor by construction)
-- [ ] Test: owner inbox + kitchen board 360x800 audit pass #4 — session
+- [x] Test: owner inbox + kitchen board 360x800 audit pass #4 — session
   257 wrapped PortalTabs and moved the kitchen cue, but the owner
   dashboard's PortalTabs pills, inbox card CTAs and kitchen lane
   buttons were never floor-MEASURED at 360. Same derived-state pin
   shapes (session-261 contract: no page-1/seed-position assumptions —
   the suite grows both lists), same busy/cue spec sweep (session-250
   rule), A/B with adoption.
+  (2027-01-01, session 264; BEFORE audit 56 sub-44 rows on /dashboard
+  (gates 40, pill 28, Refresh 38, select 37, seven tabs 34, card handles
+  28-30, pagination 34), PortalTabs + kitchen CLEAN by measurement — the
+  kitchen half closed as a pin pass (every lane card swept, not just the
+  first); eleven verbatim-token class fixes, zero new utilities/keys,
+  AFTER audit zero sub-44 + hScrollDelta=0 x6 legs; IN-PATH A/B the rare
+  ZERO delta on ALL twenty rows (no adoption needed); zz-dashboard-mobile
+  +2 tests, suite 289->291 green x2 on fresh seed with the timing gate)
 - [ ] Perf: statement-shape pin for the CUSTOMER history list — session
   259 adopted the QB single-join for `findForDriver`; `GET /orders/my`
   (`findMine`-class repo read on the eager-items Order entity, page 1
