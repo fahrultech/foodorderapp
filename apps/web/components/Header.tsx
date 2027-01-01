@@ -34,6 +34,18 @@ export default function Header({
   // Server snapshot false -> hydration-safe; the gate only ever engages on
   // client interaction.
   const navGated = useSyncExternalStore(subscribeNavGate, isNavGated, () => false);
+  // Session 262 (Phase 40 #1): the shared header's thumb-zone pass at 360x800.
+  // Every nav handle gets the session-256 idiom (`inline-flex min-h-11
+  // items-center`) UNCONDITIONALLY — this is the root-layout uniform class the
+  // three earlier passes deferred, measured by the session's BEFORE/AFTER
+  // audits. All tokens are already compiled (zero new Tailwind utilities;
+  // compiled-CSS order proof: `.hidden` follows `.inline-flex` in globals, so
+  // the addresses/account responsive `hidden` legs keep their semantics).
+  const navLink = 'inline-flex min-h-11 items-center';
+  // The text links need BOTH axes: `Map` measured 44x27 after the height fix
+  // (the session-261 `All`-tab lesson — WCAG 2.5.5 is an AREA floor).
+  // px-3 is an already-compiled token; pills/buttons keep their own padding.
+  const navLinkWide = `${navLink} px-3`;
 
   async function signOut() {
     await disconnectBeforeLogout();
@@ -49,7 +61,7 @@ export default function Header({
           extra rows instead of pushing document scrollWidth past the
           viewport (asserted by the mobile cart/checkout e2e specs). */}
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-y-2 px-4 py-3">
-        <Link href="/" className="flex shrink-0 items-center gap-2 text-xl font-bold text-brand-600">
+        <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2 text-xl font-bold text-brand-600">
           <span aria-hidden>🍜</span> FoodOrder
         </Link>
         <nav
@@ -63,29 +75,29 @@ export default function Header({
         >
           <Link
             href="/"
-            className={pathname === '/' ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}
+            className={`${navLinkWide} ${pathname === '/' ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}`}
           >
             {t('restaurants')}
           </Link>
           <Link
             href="/map"
-            className={pathname === '/map' ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}
+            className={`${navLinkWide} ${pathname === '/map' ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}`}
           >
             {t('map')}
           </Link>
           {/* 'loading' renders nothing on server AND first client paint -> hydration-safe. */}
-          {status === 'loading' && <span className="h-9 w-20 rounded-full bg-stone-100" aria-hidden />}
+          {status === 'loading' && <span className="h-11 w-20 rounded-full bg-stone-100" aria-hidden />}
           {status === 'guest' && (
             <>
               <Link
                 href="/login"
-                className="rounded-full px-3 py-2 font-semibold text-stone-700 hover:bg-stone-100 sm:px-4"
+                className={`${navLink} rounded-full px-3 py-2 font-semibold text-stone-700 hover:bg-stone-100 sm:px-4`}
               >
                 {t('signIn')}
               </Link>
               <Link
                 href="/register"
-                className="rounded-full border border-brand-600 px-3 py-2 font-semibold text-brand-600 hover:bg-brand-50 sm:px-4"
+                className={`${navLink} rounded-full border border-brand-600 px-3 py-2 font-semibold text-brand-600 hover:bg-brand-50 sm:px-4`}
               >
                 {t('register')}
               </Link>
@@ -96,7 +108,7 @@ export default function Header({
               {user.role === 'admin' && (
                 <Link
                   href="/admin"
-                  className={pathname.startsWith('/admin') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}
+                  className={`${navLinkWide} ${pathname.startsWith('/admin') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}`}
                 >
                   {t('admin')}
                 </Link>
@@ -104,7 +116,7 @@ export default function Header({
               {(user.role === 'owner' || user.role === 'admin') && (
                 <Link
                   href="/dashboard"
-                  className={pathname.startsWith('/dashboard') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}
+                  className={`${navLinkWide} ${pathname.startsWith('/dashboard') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}`}
                 >
                   {t('dashboard')}
                 </Link>
@@ -112,32 +124,32 @@ export default function Header({
               {user.role === 'driver' && (
                 <Link
                   href="/driver"
-                  className={pathname.startsWith('/driver') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}
+                  className={`${navLinkWide} ${pathname.startsWith('/driver') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}`}
                 >
                   {t('driver')}
                 </Link>
               )}
               <Link
                 href="/favorites"
-                className={pathname.startsWith('/favorites') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}
+                className={`${navLinkWide} ${pathname.startsWith('/favorites') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}`}
               >
                 {t('saved')}
               </Link>
               <Link
                 href="/addresses"
-                className={pathname.startsWith('/addresses') ? 'font-semibold text-brand-600' : 'hidden text-stone-600 hover:text-stone-900 lg:inline'}
+                className={`${navLinkWide} ${pathname.startsWith('/addresses') ? 'font-semibold text-brand-600' : 'hidden text-stone-600 hover:text-stone-900 lg:inline'}`}
               >
                 {t('addresses')}
               </Link>
               <Link
                 href="/account"
-                className={pathname.startsWith('/account') ? 'font-semibold text-brand-600' : 'hidden text-stone-600 hover:text-stone-900 xl:inline'}
+                className={`${navLinkWide} ${pathname.startsWith('/account') ? 'font-semibold text-brand-600' : 'hidden text-stone-600 hover:text-stone-900 xl:inline'}`}
               >
                 {t('account')}
               </Link>
               <Link
                 href="/orders/my"
-                className={pathname.startsWith('/orders') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}
+                className={`${navLinkWide} ${pathname.startsWith('/orders') ? 'font-semibold text-brand-600' : 'text-stone-600 hover:text-stone-900'}`}
               >
                 {t('myOrders')}
               </Link>
@@ -153,7 +165,7 @@ export default function Header({
               <PushNotificationButton />
               <button
                 onClick={signOut}
-                className="rounded-full px-4 py-2 font-semibold text-stone-600 hover:bg-stone-100"
+                className={`${navLink} rounded-full px-4 py-2 font-semibold text-stone-600 hover:bg-stone-100`}
               >
                 {t('signOut')}
               </button>
@@ -161,7 +173,7 @@ export default function Header({
           )}
           <Link
             href="/cart"
-            className="relative rounded-full bg-brand-600 px-3 py-2 font-semibold text-white hover:bg-brand-700 sm:px-4"
+            className={`${navLink} relative rounded-full bg-brand-600 px-3 py-2 font-semibold text-white hover:bg-brand-700 sm:px-4`}
           >
             {t('cart')}
             {count > 0 && (

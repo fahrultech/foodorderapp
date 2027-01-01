@@ -6,7 +6,8 @@ export default function PushNotificationButton() {
   const { state, error, enable, disable } = usePushNotifications();
 
   if (state === 'loading') {
-    return <span className="h-9 w-9 rounded-full bg-stone-100" aria-hidden />;
+    // Session 262: the skeleton matches the widened 44x44 bell below.
+    return <span className="h-11 w-11 rounded-full bg-stone-100" aria-hidden />;
   }
 
   const isOn = state === 'on';
@@ -42,7 +43,10 @@ export default function PushNotificationButton() {
         if (busy || ineligible) return;
         void (isOn ? disable() : enable());
       }}
-      className={`flex h-9 w-9 items-center justify-center rounded-full text-base transition ${
+      // Session 262 (Phase 40 #1): 44x44 (was 36x36). The disabled-by-
+      // validity arm (unsupported/unavailable/blocked) keeps the same box so
+      // the row never jumps when the probe answers.
+      className={`flex h-11 w-11 items-center justify-center rounded-full text-base transition ${
         isOn
           ? 'bg-brand-100 text-brand-700 hover:bg-brand-200'
           : 'text-stone-600 hover:bg-stone-100'

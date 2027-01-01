@@ -46,7 +46,10 @@ export default function LocaleSwitcher({
             if (pending || locale === value) return;
             startTransition(() => void changeLocaleAction(value));
           }}
-          className={`rounded-full px-2 py-1 transition disabled:cursor-default aria-disabled:cursor-wait ${
+          // Session 262 (Phase 40 #1): fixed 44x44 boxes (was ~27x24 at 360).
+          // h-11/w-11/justify-center are already-compiled tokens; the old
+          // px-2 py-1 padding cannot reach 44 with two-letter labels.
+          className={`flex h-11 w-11 items-center justify-center rounded-full transition disabled:cursor-default aria-disabled:cursor-wait ${
             locale === value
               ? 'bg-white text-brand-700 shadow-sm'
               : 'text-stone-500 hover:text-stone-900 disabled:opacity-60 aria-disabled:opacity-50'

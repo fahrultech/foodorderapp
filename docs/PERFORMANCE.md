@@ -825,26 +825,40 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145717 |
-| `/dashboard/analytics` | 143552 |
-| `/dashboard/kitchen` | 145051 |
-| `/dashboard/menu` | 144032 |
-| `/dashboard/reviews` | 142105 |
-| `/driver` | 143789 |
-| `/driver/[orderId]` | 143598 |
-| `/admin` | 143076 |
-| `/account` | 140571 |
-| `/addresses` | 140615 |
-| `/favorites` | 139846 |
-| `/login` | 139035 |
-| `/register` | 139721 |
-| `/` | 136639 |
-| `/restaurants/[id]` | 139713 |
-| `/cart` | 140168 |
-| `/checkout` | 143263 |
-| `/map` | 137997 |
-| `/orders/[id]` | 151565 |
-| `/orders/my` | 147001 |
+| `/dashboard` | 145743 |
+| `/dashboard/analytics` | 143578 |
+| `/dashboard/kitchen` | 145077 |
+| `/dashboard/menu` | 144058 |
+| `/dashboard/reviews` | 142131 |
+| `/driver` | 143815 |
+| `/driver/[orderId]` | 143624 |
+| `/admin` | 143102 |
+| `/account` | 140597 |
+| `/addresses` | 140641 |
+| `/favorites` | 139872 |
+| `/login` | 139061 |
+| `/register` | 139747 |
+| `/` | 136665 |
+| `/restaurants/[id]` | 139739 |
+| `/cart` | 140194 |
+| `/checkout` | 143289 |
+| `/map` | 138023 |
+| `/orders/[id]` | 151591 |
+| `/orders/my` | 147027 |
+
+Session-262 adoption (shared header thumb-zone pass, Phase 40 #1):
+IN-PATH stash/pop A/B (CI-clean, cold builds both arms) measured a PURE
+UNIFORM +26 B on ALL TWENTY rows (head 145667..136584 -> new 145693..136610
+per row) — this is the root-layout uniform class the previous three passes
+deferred: the widened header (every nav handle `inline-flex min-h-11
+items-center`, text links also `px-3`, theme/push/locale boxes 44x44) lives
+in the app/layout chunk every route chain sums. Zero new Tailwind utilities
+(tokens pre-compiled; the CSS chunk is byte-identical between the A/B arms —
+the +26 is layout-chunk growth + id-map re-hash, session-149 class at +26),
+zero new message keys, zero compact-only DOM. All twenty rows adopted
+prior-adopted + 26; local margins land uniformly +50 (inside the
++42..+59 local-vs-adopted band, session-141 calibration). A CI re-measure of
+a few bytes is one documented re-adopt cycle (session-190/179 protocol).
 
 Session-261 adoption (history + receipt mobile parity pass #3, Phase 39 #5):
 IN-PATH stash/pop A/B (CI-clean: .env.local aside, cold builds both arms)
