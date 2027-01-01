@@ -4,6 +4,74 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2027-01-01 18:13 — Session 263 — Phase 40 #2 closed: the shared route card's Leaflet zoom pair meets the thumb zone — the LAST sub-44 handle the 258/261/262 mobile audits kept naming — and the session-232 lazy-chunk cascade lesson re-earned the hard way LIVE: a same-(0,2,1) globals override COMPILED and SHIPPED yet measured 30x30 anyway; the rule had to go strictly higher (0,3,1) to win the tie. The 360x800 BEFORE audit measures 30x30 BOTH anchors on ALL THREE map surfaces (receipt FO-SEED1, driver detail FO-SEED3, storefront /map), the AFTER audit answers 44x44 on both axes everywhere with zero horizontal scroll and a byte-identical DOM shape.
+
+**Built:**
+
+- `apps/web/app/globals.css` — ONE rule, `.leaflet-container
+  .leaflet-bar.leaflet-control-zoom a { width/height/line-height 44px }`.
+  Route decision: restyle-in-globals over `zoomControl:false` + custom
+  buttons, because Leaflet's own DOM survives verbatim — the session-232
+  walk tail (leaflet-container -> zoom-in -> zoom-out -> attribution), the
+  anchors' `role=button` semantics and the computed ring offsets all stay
+  pinned by construction, and the edit costs zero new Tailwind utilities,
+  zero new message keys, zero JS. Leaflet sizes the anchors in two shapes
+  (`.leaflet-bar a` (0,1,1) 26px; `.leaflet-touch .leaflet-bar a` (0,2,1)
+  30px — the measured box); an equal-specificity override LOSES to the
+  later lazy chunk (session-232 truth, live-verified this session), so the
+  rule carries the extra `.leaflet-bar` class at (0,3,1) and wins in any
+  <link> order.
+- `e2e/tests/zz-orders-mobile.spec.ts` — the receipt legs: after the claim
+  CTA check, the route card's `.leaflet-container` must be visible, then
+  BOTH zoom anchors ride `expectTapTarget` (the file's own 44 helper);
+  the stale "Deferred with names" header line rewritten (262 closed the
+  header half, 263 closes the zoom half).
+- `e2e/tests/zz-driver-detail-mobile.spec.ts` — same two pins inside the
+  own-job live test (the card mounts at the `confirmed` rung, before the
+  footer phases); header comment's control list now names the zoom anchors.
+- `docs/PERFORMANCE.md` — all twenty budget rows adopted prior + 37 with
+  the Session-263 adoption note (pure uniform class, see Verified).
+
+**Verified:**
+
+- LIVE 360x800 audit x3 surfaces (`scratch/leaflet-audit-263-before.log`
+  vs `-after.log`): BEFORE 30x30 both anchors on receipt + driver detail +
+  /map (attribution strip + mount count unchanged); AFTER 44x44 everywhere,
+  hScrollDelta=0 on all three. MID-FIX live catch recorded: the first
+  (0,2,1) rule shipped in the built CSS (`grep` proved the bytes) yet the
+  audit STILL read 30x30 — same-specificity tie lost to the later
+  leaflet.css chunk — the (0,3,1) re-selectored build audits 44x44.
+- IN-PATH A/B (HEAD cold build -> final cold build, both CI-clean): a PURE
+  UNIFORM +37 B on ALL TWENTY rows (145693..136610 -> 145730..136647; the
+  superseded (0,2,1) arm measured +30, the longer selector rides +7). All
+  twenty adopted prior + 37; local gate OK with margins +42..+55 (inside
+  the session-141 band); `check-bundle-budget.mjs` exit 0 against the
+  committed table.
+- TARGETED leaflet/map sweep 43/43 green (tracking-map, focus-skip-a11y,
+  zz-driver-detail, zz-lazy-arm-boundary, map, zz-orders-mobile,
+  zz-driver-detail-mobile) — both NEW zoom legs green, every session-232
+  walk-tail/ring pin untouched by construction and still green.
+- FULL e2e suite x2 with a fresh reseed between: 289 passed, reseed,
+  289 passed — no new tests (the zoom legs ride existing test bodies),
+  the 289 count holds; the fixture-timing gate OK (47 labels, 20 prior runs merged, no leg near a ceiling).
+- Web-only increment: no API/entity/migration surface touched, so the
+  jest / live-smoke / CI-drift gates have zero delta by construction —
+  recorded honestly rather than skipped silently (session-262 precedent).
+  `node ops/doc-integrity.mjs` issues=0; sanitizer scan of every added
+  diff line: zero U+2026 / asterisk-mask / backslash-u hits; the only
+  non-ASCII added is the file-style em dash; `git diff --check` clean.
+
+**Left for next:**
+
+- Phase 40 #3 (owner inbox + kitchen board 360x800 floor audit pass #4)
+  and #4 (customer-history statement-shape pin) untouched.
+- Session 262's desktop legacy (>=lg header links stay 20px inline) still
+  stands — a desktop nav floor is its own measured item.
+- The zoom anchors keep Leaflet's own glyph sizes (18/22px) inside the
+  44px boxes — deliberate: the audits name hit areas, not ink.
+
+---
+
 ## 2027-01-01 15:48 — Session 262 — Phase 40 #1 closed: the shared header's thumb-zone pass — the root-layout chrome all three mobile-parity passes deferred BY NAME — measured at 360x800: the BEFORE audit found EVERY interactive handle in the header sub-44 (brand 28h; Restaurants/Map/Saved/role links 20h with `Map` only 27 WIDE; Sign in 36h, Register 38h, Cart 36h, Sign out 36h; theme 32x32; push bell 36x36; EN/ID locale boxes 24h x 27-31w), and the AFTER audit answers 44x44 on BOTH axes in every state — guest plus all four roles — with zero horizontal scroll anywhere.
 
 **Built:**

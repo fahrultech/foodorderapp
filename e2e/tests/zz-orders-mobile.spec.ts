@@ -18,9 +18,9 @@
  * sticky footer earns its bytes here (the receipt's money CTA already sits
  * inside the first viewport under the header card; history has no single
  * page-level action to mirror — session-83's matchMedia rule keeps the DOM
- * honest). Deferred with names: the shared header's Sign in/Register links
- * and the Leaflet zoom controls inside OrderRouteMapView (uniform class
- * across surfaces — session-258 carry-over).
+ * honest). Session 262 (Phase 40 #1) closed the header half of that carry-
+ * over; session 263 (Phase 40 #2) closed the Leaflet zoom pair — both are
+ * pinned below.
  *
  * Suite-state contract (the session-180 lesson, burned first-run): earlier
  * specs legitimately grow demo's history and Warung's owner list, so NO
@@ -194,6 +194,16 @@ test.describe('order history + receipt at 360x800', () => {
     await page.goto(`/orders/${seed4}?email=sinta.dewi@example.com`);
     await expect(page.getByTestId('receipt-claim')).toBeVisible({ timeout: 15_000 });
     await expectTapTarget(page.getByTestId('receipt-claim-cta'));
+    // The Leaflet zoom pair inside the shared route card (session 263,
+    // Phase 40 #2): the survivor the 258/261/262 audits named at 30x30 now
+    // rides the same floor — ONE globals rule beats BOTH of Leaflet's
+    // shapes on specificity; the DOM is unchanged, so the focus-skip-a11y
+    // walk tail and the ring offsets stay exactly as pinned.
+    await expect(
+      page.locator('[data-testid="route-map"] .leaflet-container'),
+    ).toBeVisible({ timeout: 15_000 });
+    await expectTapTarget(page.locator('.leaflet-control-zoom-in'));
+    await expectTapTarget(page.locator('.leaflet-control-zoom-out'));
     await expectNoHorizontalScroll(page);
 
     // Signed-in viewer of the SAME receipt: the rating FORM renders (lazy

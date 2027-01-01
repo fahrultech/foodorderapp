@@ -3179,13 +3179,26 @@
   db AND full suite 287->289 green x2 with the timing gate; desktop legacy
   recorded: >=lg the two responsive links stay display:inline 20px —
   lg:inline-flex is not compiled, a desktop nav floor is its own item)
-- [ ] UX: OrderRouteMapView Leaflet zoom controls at 44 — the 30x30
+- [x] UX: OrderRouteMapView Leaflet zoom controls at 44 — the 30x30
   +/- buttons inside the shared map card (receipt + driver detail) are
   now named by TWO audits (sessions 258, 261). Leaflet ships its own
   control CSS: restyle via the app's globals (or `zoomControl: false` +
   custom 44px buttons) — whichever route, the edit is a UNIFORM class
   across both budgeted surfaces (pre-fund the A/B delta whole), sweep
   the leaflet-tab-focus truths + tracking-map pins before pushing.
+  (2027-01-01, session 263; globals-restyle route — ONE rule
+  `.leaflet-container .leaflet-bar.leaflet-control-zoom a` at 44x44,
+  zero DOM change so the session-232 walk tail, the anchor semantics and
+  the ring offsets survive by construction; the (0,3,1) specificity is
+  EARNED LIVE — a same-(0,2,1) rule built and shipped yet still measured
+  30x30 at 360x800, the session-232 lazy-chunk tie truth re-confirmed
+  before the re-selectored rule answered 44x44 BOTH anchors on ALL
+  THREE map surfaces with hScrollDelta=0. IN-PATH A/B on cold builds:
+  PURE UNIFORM +37 B on ALL twenty rows -> all adopted prior+37, local
+  gate margins +42..+55; targeted leaflet/map sweep 43/43 with two NEW
+  zoom legs (zz-orders-mobile receipts, zz-driver-detail-mobile own-job;
+  test count stays 289) and FULL suite 289 green x2 with the timing
+  gate; the /map storefront zoom rides the same floor by construction)
 - [ ] Test: owner inbox + kitchen board 360x800 audit pass #4 — session
   257 wrapped PortalTabs and moved the kitchen cue, but the owner
   dashboard's PortalTabs pills, inbox card CTAs and kitchen lane

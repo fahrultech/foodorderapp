@@ -825,26 +825,47 @@ measures them (the session-177 doctrine).
 <!-- BUNDLE-BASELINE-START -->
 | Route | Baseline First Load JS+CSS, full chain (B, CI-measured, node 22.23.5) |
 |---|---|
-| `/dashboard` | 145743 |
-| `/dashboard/analytics` | 143578 |
-| `/dashboard/kitchen` | 145077 |
-| `/dashboard/menu` | 144058 |
-| `/dashboard/reviews` | 142131 |
-| `/driver` | 143815 |
-| `/driver/[orderId]` | 143624 |
-| `/admin` | 143102 |
-| `/account` | 140597 |
-| `/addresses` | 140641 |
-| `/favorites` | 139872 |
-| `/login` | 139061 |
-| `/register` | 139747 |
-| `/` | 136665 |
-| `/restaurants/[id]` | 139739 |
-| `/cart` | 140194 |
-| `/checkout` | 143289 |
-| `/map` | 138023 |
-| `/orders/[id]` | 151591 |
-| `/orders/my` | 147027 |
+| `/dashboard` | 145780 |
+| `/dashboard/analytics` | 143615 |
+| `/dashboard/kitchen` | 145114 |
+| `/dashboard/menu` | 144095 |
+| `/dashboard/reviews` | 142168 |
+| `/driver` | 143852 |
+| `/driver/[orderId]` | 143661 |
+| `/admin` | 143139 |
+| `/account` | 140634 |
+| `/addresses` | 140678 |
+| `/favorites` | 139909 |
+| `/login` | 139098 |
+| `/register` | 139784 |
+| `/` | 136702 |
+| `/restaurants/[id]` | 139776 |
+| `/cart` | 140231 |
+| `/checkout` | 143326 |
+| `/map` | 138060 |
+| `/orders/[id]` | 151628 |
+| `/orders/my` | 147064 |
+
+Session-263 adoption (Leaflet zoom thumb zone, Phase 40 #2): IN-PATH
+A/B (HEAD cold build -> edited cold build, both CI-clean) measured a PURE
+UNIFORM +37 B on ALL TWENTY rows (head 145693..136610 -> final 145730..136647
+per row) — the ONE rule `.leaflet-container .leaflet-bar.leaflet-control-zoom
+a` (44x44 + line-height 44) lives in the root globals CSS chunk every route
+chain sums (session-118 full-chain method; an intermediate (0,2,1) selector
+measured +30 — the longer final selector rides +7). Specificity (0,3,1)
+beats BOTH Leaflet shapes regardless of the lazy-chunk cascade, and the
+session-232 order truth was LIVE-CAUGHT this session: a same-(0,2,1) rule
+`.leaflet-container .leaflet-bar a` TIES `.leaflet-touch .leaflet-bar a`
+and the 360x800 audit STILL measured 30px — equal-specificity overrides
+LOSE to the later lazy chunk. The two shapes: `.leaflet-bar a` (0,1,1,
+26px) and `.leaflet-touch .leaflet-bar a` (0,2,1, 30px — the audit box).
+Zero DOM change (no zoomControl:false, no custom buttons): the
+focus-skip-a11y walk tail and the ring offsets ride the unchanged anchors;
+zero new Tailwind utilities, zero new message keys; the /map storefront
+zoom pair rides the same floor by construction. All twenty adopted
+prior + 37; the local gate is OK with margins +42..+55 (inside the
+session-141 local-vs-CI band). A CI re-measure of a few bytes is one
+documented re-adopt cycle (session-190/179 protocol).
 
 Session-262 adoption (shared header thumb-zone pass, Phase 40 #1):
 IN-PATH stash/pop A/B (CI-clean, cold builds both arms) measured a PURE
@@ -1460,6 +1481,23 @@ across runners even with toolchain pins reported identical — node
 v22.23.5 zlib 1.3.1-e00f703 on both legs). Exact-hit rows have ZERO
 headroom against that wobble, so every row moves to run 46641882318's
 number (the five enumerated at their measured +5; the two order rows the
+TRUNCATED feed omitted — session-132 class — to their uniform-class
+projections 165312+5 and 145157+5). This is not re-measuring downward
+into a wobble — it adopts the TOP of the observed CI wobble band as
+headroom, per the session-155 band-top doctrine.
+Session-160 adoption (drop-off map pin): IN-PATH stash/pop A/B measured a
+UNIFORM +0 B on six routes and +62 B page-local on `/orders/[id]`
+(165269 -> 165331; OrderRouteMap two-pin + ReceiptBody legend + the two
+Order catalog keys fold into the receipt chunk; the Addresses keys ride the
+NOT-BUDGETED /addresses chunk, and lib/api edits are interface-only = erased
+at compile time). Per the session-137 doctrine a messages/*.json addition is
+pre-funded as a uniform class REGARDLESS of the local read — this 8-key x2
+catalog growth matches the 137/138 class that measured local-zero and CI'd
++9 on all seven rows — so the band TOP +9 was adopted on every route, plus
+the measured +62 on top for the receipt. Re-adopt cycles remain the fallback
+if the CI phantom lands outside the offset band.
+
+5; the two order rows the
 TRUNCATED feed omitted — session-132 class — to their uniform-class
 projections 165312+5 and 145157+5). This is not re-measuring downward
 into a wobble — it adopts the TOP of the observed CI wobble band as

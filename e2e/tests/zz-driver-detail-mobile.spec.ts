@@ -7,7 +7,8 @@
  *   1. no horizontal scroll on the gates and the loaded job card,
  *   2. 44px tap targets (WCAG 2.5.5) on every interactive control:
  *      the signed-out gate CTA, the non-driver card CTA, the back link,
- *      the call link, the "Open in Maps" pickup CTA, and the sticky
+ *      the call link, the "Open in Maps" pickup CTA, the route card's
+ *      Leaflet zoom anchors (session 263), and the sticky
  *      footer CTA,
  *   3. a compact-only sticky footer owning the VIEWED job's ladder rung
  *      (session-256 idiom: matchMedia render gate, sticky bottom,
@@ -166,6 +167,16 @@ test.describe('driver job detail at 360x800', () => {
       await expectTapTarget(page.getByTestId('driver-detail-back'));
       await expectTapTarget(page.getByTestId('driver-detail-call'));
       await expectTapTarget(page.getByTestId('driver-detail-pickup-maps'));
+
+      // Session 263 (Phase 40 #2): the in-app route card's Leaflet zoom
+      // anchors ride the same floor now — ONE globals rule widened both
+      // 30px anchors to 44; the card DOM (and the desktop walk specs'
+      // tab-stop tail) is unchanged.
+      await expect(
+        page.getByTestId('driver-detail-route-map').locator('.leaflet-container'),
+      ).toBeVisible({ timeout: 15_000 });
+      await expectTapTarget(page.locator('.leaflet-control-zoom-in'));
+      await expectTapTarget(page.locator('.leaflet-control-zoom-out'));
 
       // `confirmed` carries NO driver rung: the sticky footer renders
       // NOTHING (session-256 rule — never an empty-state lie).
