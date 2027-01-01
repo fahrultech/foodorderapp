@@ -3096,7 +3096,7 @@
   driver e2e subset 23/23 on fresh seed, doc-integrity 0 issues;
   PERFORMANCE.md new section + ARCHITECTURE ORDER-reads block updated;
   findMine deliberately untouched pending its own A/B)
-- [ ] Ops: crawl-coverage as a real ALERT rule — session 254 made the
+- [x] Ops: crawl-coverage as a real ALERT rule — session 254 made the
   50x40 sitemap ceiling VISIBLE on /admin, but firing is still only the
   web-log CRITICAL at the next scan. Add a crawl_coverage rule to the
   alert engine (rule fires when totalRestaurants exceeds the mirrored
@@ -3105,6 +3105,20 @@
   (ops/alerts.ts, request-metrics config map, admin-alerts response enum,
   controller description, env.validation, spec fixtures incl. the
   fold-line literal) + a fires-ALONE live smoke.
+  (2027-01-01, session 260; rule ELEVENTH with the ceiling DEFAULT being
+  the DERIVED SITEMAP_WALK_CEILING — the SITEMAP_LIST_TRUNCATED condition
+  itself, ALERT_CRAWL_COVERAGE_MAX rows/floor-0 knob (0 = chain-proof,
+  tighten = early warning), warning severity like cache_saturation;
+  CrawlCoverageObserver owns the ONE unfiltered restaurant count — the
+  same predicate the overview embeds, panel/verdict/series cannot drift;
+  seven sites + all spec literals re-anchored (length pins 10->11, the
+  ELEVEN-ladder, sentinel probe 20, fold-line 2000, ALERTS_FIXTURE, both
+  verdicts call-pins, swagger fake); full jest 138/2219 (default-worker
+  run V8-OOM'd on the 2 GB host — harness class, maxWorkers=2 re-run
+  clean); live smoke 26/26: default arm ok + fold-line not-evaluated,
+  ALERT_CRAWL_COVERAGE_MAX=5 fired ALONE through pull + persisted tick +
+  history streak + alert-scan exit 1 flat stdout, drain arm exit 0 again;
+  load-test contract + doc-integrity green, sanitizer scan zero masks)
 - [ ] Product: mobile parity pass #3 — order history + receipt at
   360x800. Session 83 covered cart/checkout, session 256 the driver
   board; `/orders/my` (filter tab strip, card density, the proof-email

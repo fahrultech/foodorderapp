@@ -4,6 +4,106 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2027-01-01 09:14 — Session 260 — Phase 39 #4 closed: the sitemap's blind tail can now FIRE from the engine every consumer shares — `crawl_coverage` is the ELEVENTH rule in `ops/alerts.ts`, a caller-supplied DB observation (the session-109 doctrine a FIFTH time) that fires when the whole-fleet restaurant count STRICTLY exceeds `ALERT_CRAWL_COVERAGE_MAX`, whose DEFAULT IS THE DERIVED 50x40 `SITEMAP_WALK_CEILING` itself — literally the SITEMAP_LIST_TRUNCATED condition, so alert and sitemap clipping can never disagree — and whose count runs the SAME unfiltered predicate session 254's overview embeds as `sitemap.totalRestaurants`, so the /admin card, the live verdict and the persisted series judge one number.
+
+**Built:**
+
+- `apps/api/src/ops/alerts.ts` — rule 11: header doc block (the fifth
+  caller-supplied-observation paragraph + the rule bullet),
+  `CrawlCoverageInput {totalRestaurants, storeError?}` (unreadable is
+  honest-not-evaluated — never a false fire, never a fabricated zero),
+  `crawlCoverageMax` threshold with the rows/floor-0 policy (garbage/
+  negative/blank fall back, fractional floors, 0 a legal chain-proof
+  ceiling), `resolveAlertThresholds` parse of `ALERT_CRAWL_COVERAGE_MAX`,
+  the 7th positional `evaluateAlerts` arg, and the rules-array row —
+  WARNING severity like cache_saturation (discoverability degrades, users
+  lose nothing). The ceiling DEFAULT is imported `SITEMAP_WALK_CEILING`
+  (session-254 doctrine: derived from the mirrors, NEVER spelled as a
+  third literal in code — the only 2000s live in spec fixtures, pinned on
+  purpose).
+- `apps/api/src/common/metrics/crawl-coverage.observer.ts` — the rule's
+  owner: ONE unfiltered `SELECT count(*)::int FROM "restaurants"` through
+  the session-71 tuple guard, never throws (failure = `null +
+  storeError: true` + warn). NO boot knob-pair guard this time, documented:
+  the default ceiling IS the mirror and the mirror pair is already pinned
+  against `apps/web/lib/sitemap-snapshot.ts` by
+  `ops/load-test.contract.test.mjs` — the only operator "mispairing" is an
+  intentional tightening.
+- The seven-site wiring (the reference inventory, every line):
+  `request-metrics.service.ts` explicit per-key config map += the knob
+  (the session-139 INERT-knob class the sentinel probe kills), `alerts()`
+  passthrough, fold-line comment now names FIVE DB-backed rules;
+  `metrics.module.ts` provider + export; `alert-verdicts.service.ts`
+  ctor + `persistNow` + the history live-verdict — all three consumers;
+  `admin.controller.ts` inject + route arg + full OpenAPI description
+  (and the 'without the five DB-backed observations' wording);
+  `admin-alerts.response.ts` thresholds `@ApiProperty` + rules[].id enum
+  += `crawl_coverage` + the observed-field doc; `env.validation.ts`
+  declaration; `src/scripts/alert-scan.ts` exit-1 rule list comment.
+- `docs/ARCHITECTURE.md` — the alert-engine contract block: eleven rules,
+  the crawl_coverage paragraph, the env list, the five-observer consumer
+  sentence, ALL FIVE fold-line not-evaluateds.
+
+**Verified:**
+
+- `nest build` clean. FULL jest 138 suites / 2219 tests — session-259's
+  137/2208 plus the new observer suite and eleven engine additions.
+  Harness note (zero product reds): the default-worker `npm test` died
+  V8 heap-OOM (exit 134) on this 2 GB host mid-run — re-ran with
+  `NODE_OPTIONS=--max-old-space-size=768 --maxWorkers=2` for a clean
+  138/2219 (session-257 precedent: env/timing gate class, not the code).
+- Re-pin inventory (session-202's list of full-`AlertThresholds` literals
+  — adding the field REDS each until re-anchored, proven twice during
+  this session by tsc): `ops/alerts.spec.ts` six length pins 10→11, the
+  zero-legal + two inline threshold literals, the ELEVEN-rules ladder
+  (7th arg, order-pinned) + new 8-test crawl block (ELEVENTH position,
+  ceiling==mirror derivation, fold-line not-evaluated, unreadable both
+  shapes, STRICT-at-ceiling quiet + 2001 fires ALONE naming the tail,
+  tightened 0 and early-warning ceilings, knob parsing);
+  `request-metrics.integration.spec.ts` sentinel probe (sentinel value
+  20) AND the fold-line default literal (2000); `admin.controller.spec.ts`
+  ALERTS_FIXTURE rule row + thresholds + provider fake + route call-pin;
+  `alert-verdicts.service.spec.ts` report literal + makeFakes ctor + the
+  disabled-arm pin + BOTH call pins (ALL FIVE observations);
+  `swagger.spec.ts` fake provider (NullInjectorError guard); new
+  `crawl-coverage.observer.spec.ts` (3 honesty tests incl. both
+  driver-tuple shapes and the exact SQL).
+- Live smoke on a scratch DB (`foodorder_crawl_smoke`, full migration
+  chain from empty + seed, :4010, session-123 ALONE recipe
+  `ALERT_MIN_REQUESTS=100000` + raised p95 + `HTTP_CACHE_TTL_SEC=0` + 6s
+  tick/fold, alert-scan with ALL FOUR side-reads off + split-key password
+  idiom): **26/26 green** — ARM A default: DB-truth count 6 == overview
+  `counts.restaurants.total` == `sitemap.totalRestaurants` == alert
+  observed, rule ELEVENTH, status ok, the request_metrics FOLD line says
+  ok and never lists crawl_coverage (not-evaluated on the sync consumer),
+  the persisted tick row carries observed 6, alert-scan exit 0; ARM B
+  `ALERT_CRAWL_COVERAGE_MAX=5`: fires ALONE through GET /admin/alerts
+  (`firingRules == [crawl_coverage]`, detail names the 1-restaurant blind
+  tail + SITEMAP_LIST_TRUNCATED), history `currentStatus alerting` +
+  streak >=1, a persisted tick records the fire, alert-scan exit 1 with
+  the flat stdout firingRules ALONE; ARM C drain: back to ok, scan exit
+  0. (Run 1 was 25/26: a `grep -o` JSON-FRAGMENT fold-line harness bug,
+  fixed to parse whole pino lines, re-ran clean — zero product changes
+  between runs.)
+- `ops/load-test.contract.test.mjs` green (the 50x40 mirror pair the
+  ceiling derives from); `node ops/doc-integrity.mjs` 0 issues; sanitizer
+  codepoint scan over every added line of all 16 touched files: zero
+  U+2026/asterisk masks (two pre-existing ellipses in ARCHITECTURE.md are
+  not from this session); `git diff --check` clean; scratch hygiene: DB
+  dropped, no API survivor on :4010.
+- Web: zero edits — rule ids render RAW (session-114 doctrine), no
+  bundle obligation; the session-254 coverage card is now the VISIBLE
+  half with this rule the FIREING half.
+
+**Left for next sessions:** Phase 39 #5 (mobile parity pass #3: order
+history + receipt at 360x800, plus the session-258 leftovers — shared
+OrderRouteMapView Leaflet zoom tap targets and the board's 40px
+non-driver CTA). Tuning levers recorded: tighten `ALERT_CRAWL_COVERAGE_
+MAX` BELOW 2000 for early warning before the tail goes blind; raising
+the walk bound itself stays the product decision session 251 documented.
+
+---
+
 ## 2026-12-31 20:12 — Session 259 — Phase 39 #3 closed: the driver feed's statement shape is MEASURED AT SCALE and the session-146 candidate was BUILT, A/B-ED and ADOPTED — `findForDriver` drops from the eager repo `find`'s 3 statements (DISTINCT-ids probe + IN-batch + count) to 2 (ONE single-join fetch + join-free COUNT) with the response proven BYTE-IDENTICAL at both the entity and the wire layer; both floors are now machine-enforced.
 
 **Built:**

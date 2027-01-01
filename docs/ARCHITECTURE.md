@@ -1325,7 +1325,7 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   serves it verbatim and the periodic fold line inherits it with zero
   extra wiring.
   On top of the snapshots sits the DI-free alert engine
-  `ops/alerts.ts` (session 86): ten rules — `error_budget` (5xx rate vs
+  `ops/alerts.ts` (session 86): eleven rules — `error_budget` (5xx rate vs
   the 99.5% availability SLO, gated by a minimum sample), `p95_latency`
   (histogram estimate vs ceiling), `route_key_overflow` (cardinality-cap
   folding, a warning), `snapshot_stale` (session 109: fires while the
@@ -1404,23 +1404,38 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   through a caller-supplied `PendingBacklogObserver.input()` (rules 4/6/9
   doctrine a fourth time; unreadable counts report honest not-evaluated).
   WARNING severity: nothing has failed yet — but every order the sweep then
-  cancels is a customer the store could still have served) — evaluated from
+  cancels is a customer the store could still have served) and
+  `crawl_coverage` (Phase 39 #4: the sitemap walk clips its restaurant list
+  at the mirrored `PAGE_LIMIT x MAX_PAGES` bound — above it the feed is
+  BLIND to the tail and the only signal was the web-log SITEMAP_LIST_
+  TRUNCATED CRITICAL at the next scan. The rule counts ALL restaurants —
+  the SAME unfiltered predicate the admin overview embeds as
+  `sitemap.totalRestaurants` (session 254), so panel, live verdict and
+  persisted series cannot disagree — and fires STRICTLY above
+  `ALERT_CRAWL_COVERAGE_MAX` (DEFAULT = the derived `SITEMAP_WALK_CEILING`,
+  i.e. literally the truncation condition; tighten below it for early
+  warning, 0 is a legal chain-proof ceiling, rows/floor-0 policy like the
+  restock/cache/integrity knobs). Caller-supplied DB observation through
+  `CrawlCoverageObserver.input()` (rules 4/6/9/10 doctrine a fifth time;
+  unreadable counts report honest not-evaluated). WARNING severity like
+  cache_saturation: discoverability degrades, users lose nothing.) — evaluated from
   env-resolved thresholds (`ALERT_5XX_RATE_PCT_MAX` / `ALERT_P95_MS_MAX` /
   `ALERT_RATE_LIMIT_PCT_MAX` /
   `ALERT_MIN_REQUESTS` / `ALERT_SNAPSHOT_STALE_AFTER_SEC` /
   `ALERT_RESTOCK_BACKLOG_MAX` / `ALERT_EMAIL_MIN_ATTEMPTS` /
   `ALERT_EMAIL_FAILURE_PCT_MAX` / `ALERT_CACHE_EVICTIONS_MAX` /
   `ALERT_INTEGRITY_MAX` / `ALERT_PENDING_AGE_MINUTES` /
-  `ALERT_PENDING_BACKLOG_MAX`,
+  `ALERT_PENDING_BACKLOG_MAX` / `ALERT_CRAWL_COVERAGE_MAX`,
   read once at boot; garbage falls back, never crash-boots). ONE engine,
   three consumers that can never disagree: ADMIN pull route
   `GET /admin/alerts` (full report; the staleness rule reads
   `MetricsPersistenceService.freshnessInput()` and the backlog rule reads
   `RestockBacklogObserver.input()` and — since session 164 — the
   `IntegrityFindingsObserver.input()` and — since Phase 26 — the
-  `PendingBacklogObserver.input()` (same caller-supplied-observation
+  `PendingBacklogObserver.input()` and — since Phase 39 #4 — the
+  `CrawlCoverageObserver.input()` (same caller-supplied-observation
   doctrine, DI-free engine) there — the synchronous
-  fold line has no DB handle and honestly reports ALL FOUR DB-observation
+  fold line has no DB handle and honestly reports ALL FIVE DB-observation
   rules as not-evaluated, never as a false ok — while the snapshot-derived
   `email_delivery_failure` (session 134) and `cache_saturation` (session 139)
   rules DO evaluate on the fold line), the compact `{status, firing}`
