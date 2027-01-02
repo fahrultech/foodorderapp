@@ -3249,6 +3249,47 @@
   dead-configured page). docs/PERFORMANCE.md section)
 
 
+## Phase 41 — Nightly timer truth, five-side-read smoke, mobile pass #5 and restart-leg cost (opened 2027-01-02, Phase 40 exhausted by session 266; from the Ops / Test / UX / Perf evergreen loops)
+
+- [ ] Ops: install the nightly pair on the dev box (or consciously
+  reject) — session 266's live scan caught the sentinel PAGING daily:
+  the 245 perf-check history is 81.5h old because the example systemd
+  units were never installed HERE, so every alert-scan fires
+  nightly_stale on the dev box. Either copy + enable both unit files
+  (StateDirectory + the paired PERF_CHECK_HISTORY /
+  ALERT_NIGHTLY_HISTORY absolute paths), run one seeded perf-check to
+  prove the fire CLEARS, and record the timer's first real verdict; or
+  write the rejection decision into docs/PERFORMANCE.md so the morning
+  noise is intentional, not an accident.
+- [ ] Test: five-side-read live smoke — the alert-scan live arms pinned
+  three side-reads (245's fires-ALONE pattern), but the stdout JSON now
+  carries FIVE (slow/disk/trend/nightly/fixtureTrend). Boot the API on a
+  scratch DB, run the scan once, and machine-assert: every side-read
+  field PRESENT + parsable, the rule-merge arithmetic (known dev state:
+  snapshot_stale + pending_backlog baselines), the zero-extra-HTTP shape
+  for the two file/spawn reads, and — via a crafted
+  ALERT_FIXTURE_HISTORY — that fixture_creep escalates the exit class
+  END-TO-END through the compiled script (today proved it live by hand;
+  make it executable).
+- [ ] UX: cart + checkout 360x800 audit pass #5 — sessions 261-264
+  swept header chrome, map zoom and the owner surfaces; the cart drawer
+  and checkout form fields/buttons remain UNMEASURED at phone width.
+  Same contract: derived-state pins (session-261 rule, no page-1/seed
+  assumptions), IN-PATH A/B with uniform-delta pre-fund on ALL twenty
+  budget rows (session-184/262 class — a shared-component edit is never
+  table-safe), no recycled spec-pinned label strings (session-159), and
+  the zz-mobile leg addition + full-suite x2 on fresh seed.
+- [ ] Perf: price the two restart legs — fixture-timing trend #1 is
+  `seo.noindex.restartApi` 2936ms + `restart-api` 2900ms (20% of
+  ceiling each, 18-21 runs seen): every restart is a full API boot
+  inside the suite. Decide with numbers (time the boot phases, can the
+  SIGSTOP/SIGCONT or in-process reconfigure idiom replace one or both
+  without weakening the outage proof) and record it in
+  docs/PERFORMANCE.md; adopt the cheaper shape ONLY where the
+  sabotage semantics survive, and keep the timing-gate label inventory
+  honest either way.
+
+
 ## Completed
 
 - 2026-10-17 — Phase 0: monorepo scaffold, NestJS API (auth, restaurants, menu, orders, status machine, health), Next.js storefront (browse, detail, cart, checkout, order page), docker compose + Dockerfiles, seed data, jest unit tests, CI-ready scripts.
