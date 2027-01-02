@@ -68,14 +68,14 @@ function build(orders: Order[] = [fakeOrder()]) {
   const findOne = jest.fn(async ({ where }: any) =>
     orders.find((o) => o.id === where.id) ?? null,
   );
-  // Session 144 (order-read audit): findMine pages through `find` and takes
-  // its total from a join-free QueryBuilder COUNT(1) —
-  // repo.findAndCount used to mirror the EAGER items relation into the
-  // count (LEFT JOIN order_items, live-proven at 15.6k join rows). The
-  // fake below keeps both halves honest: same filter/sort/slice semantics
-  // for the page, and the count recomputed from the where() params.
-  // (findForDriver moved to the single-join QB shape in session 259 — its
-  // fake lives, with that shape pinned, in driver-orders.service.spec.ts.)
+  // Session 265 (Phase 40 #4 A/B): findMine moved to the session-259
+  // single-join QB shape — ONE windowed fetch statement (INNER JOIN onto the
+  // bounded id subquery + items/restaurant LEFT JOIN pair) + a join-free
+  // QueryBuilder COUNT(1). The fake below is the same superset the driver
+  // spec rides (session-144 doctrine): window carrier captured through
+  // innerJoin, rows filtered/sorted/sliced by the WINDOW params, count
+  // recomputed from the where() params — so total and items can never
+  // disagree in the fake either.
   const countWhere = (p: any) =>
     orders.filter(
       (o) =>
@@ -86,14 +86,73 @@ function build(orders: Order[] = [fakeOrder()]) {
         (p.rangeTo === undefined || o.createdAt <= p.rangeTo),
     ).length;
   const countQbs: any[] = [];
+  const qbs: any[] = [];
   const createQueryBuilder = jest.fn(() => {
     const params: Record<string, any> = {};
+    const joins: string[] = [];
+    const order: string[] = [];
+    // Window carrier for the session-265 fetch arm (findMine single-join).
+    const page: {
+      alias?: string;
+      cond?: string;
+      params?: any;
+      limit?: number;
+      offset?: number;
+      order?: string[];
+    } = {};
     const qb: any = {
       select: jest.fn(() => qb),
       where: jest.fn((_sql: string, p: any) => (Object.assign(params, p), qb)),
-      getRawOne: jest.fn(async () => ({ cnt: String(countWhere(params)) })),
+      // A QB only enters the count ledger once it ACTUALLY counts (the
+      // fetch arm never calls getRawOne) — keeps the session-144
+      // `countQbs.length === 1` pins honest for two-QB envelopes.
+      getRawOne: jest.fn(async () => {
+        countQbs.push(qb);
+        return { cnt: String(countWhere(params)) };
+      }),
+      leftJoinAndSelect: jest.fn((rel: string, alias: string) => (joins.push(`${rel}->${alias}`), qb)),
+      innerJoin: jest.fn((fn: any, alias: string, cond: string) => {
+        const sub: any = {
+          select: jest.fn(() => sub),
+          from: jest.fn(() => sub),
+          where: jest.fn((_sql: string, p: any) => ((page.params ??= {}), Object.assign(page.params, p), sub)),
+          andWhere: jest.fn((_sql: string, p: any) => ((page.params ??= {}), Object.assign(page.params, p), sub)),
+          orderBy: jest.fn((col: string, dir: string) => ((page.order ??= []).push(`${col} ${dir}`), sub)),
+          addOrderBy: jest.fn((col: string, dir: string) => ((page.order ??= []).push(`${col} ${dir}`), sub)),
+          limit: jest.fn((n: number) => ((page.limit = n), sub)),
+          offset: jest.fn((n: number) => ((page.offset = n), sub)),
+        };
+        fn(sub);
+        page.alias = alias;
+        page.cond = cond;
+        return qb;
+      }),
+      orderBy: jest.fn((col: string, dir: string) => (order.push(`${col} ${dir}`), qb)),
+      addOrderBy: jest.fn((col: string, dir: string) => (order.push(`${col} ${dir}`), qb)),
+      // Mirrors the adopted SQL: scope + status + date bounds + the ORDER
+      // pair ride the window subquery (ordered BEFORE bounded — session 265),
+      // rows sort createdAt DESC / id ASC, then inline LIMIT/OFFSET slice.
+      getMany: jest.fn(async () => {
+        const list = orders
+          .filter(
+            (o) =>
+              (page.params?.userId === undefined || o.userId === page.params.userId) &&
+              (!page.params?.status || o.status === page.params.status) &&
+              (!page.params?.rangeFrom || o.createdAt >= page.params.rangeFrom) &&
+              (!page.params?.rangeTo || o.createdAt <= page.params.rangeTo),
+          )
+          .sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+              (a.id < b.id ? -1 : 1),
+          );
+        return list.slice(page.offset ?? 0, (page.offset ?? 0) + (page.limit ?? list.length));
+      }),
+      joins,
+      order,
+      page,
     };
-    countQbs.push(qb);
+    qbs.push(qb);
     return qb;
   });
   const find = jest.fn(async ({ where, skip, take }: any) => {
@@ -134,49 +193,69 @@ function build(orders: Order[] = [fakeOrder()]) {
     fakePromos(),
     fakeAddresses(),
   );
-  return { service, findOne, find, createQueryBuilder, countQbs, save, events };
+  return { service, findOne, find, createQueryBuilder, countQbs, qbs, save, events };
 }
 
 describe('OrdersService.findMine — pagination + status filter', () => {
-  it('uses defaults page=1/limit=20 and scopes by userId', async () => {
-    const { service, find, countQbs } = build();
+  it('pages through the ONE-statement windowed single-join QB (session 265 A/B)', async () => {
+    const { service, find, qbs, countQbs } = build();
     const out: any = await service.findMine(OWNER_ID, {});
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect(args.where).toEqual({ userId: OWNER_ID });
-    expect(args.skip).toBe(0);
-    expect(args.take).toBe(20);
-    expect(args.order).toEqual({ createdAt: 'DESC' });
-    // restaurant joins explicitly; line items ride the eager relation
-    expect(args.relations).toEqual({ restaurant: true });
+    // The banned resurrection: the old repo `find` probe+batch pair.
+    expect(find).not.toHaveBeenCalled();
+    // ONE fetch QB + ONE join-free count QB.
+    expect(qbs.length).toBe(2);
+    const [fetchQb, countQb] = qbs;
+    expect(fetchQb.getMany).toHaveBeenCalled();
+    expect(countQb.getRawOne).toHaveBeenCalled();
+    expect(countQbs.length).toBe(1);
+    // The window subquery is the ONLY predicate carrier of the fetch arm:
+    // scope binds inside it, LIMIT/OFFSET ride it inline, and the defaults
+    // are page=1 / limit=20.
+    expect(fetchQb.page.alias).toBe('mine_page');
+    expect(fetchQb.page.cond).toBe('mine_page.page_id = order.id');
+    expect(fetchQb.page.params).toEqual({ userId: OWNER_ID });
+    expect(fetchQb.page.limit).toBe(20);
+    expect(fetchQb.page.offset).toBe(0);
+    // Session 265 EVICTION BUG PIN: the window is ORDERED before it is
+    // bounded — an ORDER-less LIMIT pages physical scan order and any
+    // UPDATEed (relocated) row is silently evicted from the page. Live-
+    // proven in docs/PERFORMANCE.md (ab0005 vanished from page 1).
+    expect(fetchQb.page.order).toEqual(['o2.createdAt DESC', 'o2.id ASC']);
+    // Both embeds are explicit (QueryBuilders never ride eager relations —
+    // session 144) and the display pair mirrors the window pair.
+    expect(fetchQb.joins).toEqual([
+      'order.items->mine_items',
+      'order.restaurant->mine_restaurant',
+    ]);
+    expect(fetchQb.order).toEqual(['order.createdAt DESC', 'order.id ASC']);
     expect(out).toMatchObject({ page: 1, limit: 20 });
     expect(Array.isArray(out.items)).toBe(true);
-    // session 144 perf contract: the total is ONE join-free QB COUNT(1),
-    // not findAndCount's eager-join count and not six per-status counts.
-    expect(countQbs.length).toBe(1);
-    expect(countQbs[0].getRawOne).toHaveBeenCalled();
+    // session 144 perf contract: the total stays ONE join-free QB COUNT(1).
+    expect(countQb.joins).toEqual([]);
   });
 
-  it('passes an explicit status into the where clause', async () => {
-    const { service, find } = build();
+  it('passes an explicit status into the window predicate only', async () => {
+    const { service, qbs } = build();
     await service.findMine(OWNER_ID, { status: OrderStatus.DELIVERING });
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect(args.where).toEqual({ userId: OWNER_ID, status: 'delivering' });
+    expect(qbs[0].page.params).toEqual({ userId: OWNER_ID, status: 'delivering' });
+    // The count half re-mints the SAME predicate pair (session-116).
+    const countParams = qbs[1].where.mock.calls[0][1];
+    expect(countParams.userId).toBe(OWNER_ID);
+    expect(countParams.status).toBe('delivering');
   });
 
-  it('computes skip from page/limit', async () => {
-    const { service, find } = build();
+  it('computes offset from page/limit', async () => {
+    const { service, qbs } = build();
     await service.findMine(OWNER_ID, { page: 3, limit: 10 });
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect(args.skip).toBe(20);
-    expect(args.take).toBe(10);
+    expect(qbs[0].page.offset).toBe(20);
+    expect(qbs[0].page.limit).toBe(10);
   });
 
   it('clamps junk defensively even if the DTO let it through', async () => {
-    const { service, find } = build();
+    const { service, qbs } = build();
     const out: any = await service.findMine(OWNER_ID, { page: 0 as any, limit: 999 as any });
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect(args.skip).toBe(0);
-    expect(args.take).toBe(50);
+    expect(qbs[0].page.offset).toBe(0);
+    expect(qbs[0].page.limit).toBe(50);
     expect(out.page).toBe(1);
     expect(out.limit).toBe(50);
   });
@@ -184,24 +263,23 @@ describe('OrdersService.findMine — pagination + status filter', () => {
   // Session 87 sweep: `page: 1e30` passes IsInt+Min at the DTO, but the
   // old `Math.max(1, Number(page) || 1)` bound it straight into OFFSET —
   // Postgres bigint overflow (22001/22P02) → HTTP 500. Closed range now,
-  // live-proven against the real driver in the session-87 smoke.
+  // live-proven against the real driver in the session-87 smoke; the
+  // session-265 shape carries the SAME bounded numbers into the window.
   it('hostile page=1e30 / limit=500 lands on the closed range, never an overflowing OFFSET', async () => {
-    const { service, find } = build();
+    const { service, qbs } = build();
     const out: any = await service.findMine(OWNER_ID, { page: 1e30 as any, limit: 500 as any });
-    const args = (find as jest.Mock).mock.calls[0][0];
     expect(out.page).toBe(100_000); // MAX_PUBLIC_PAGE
     expect(out.limit).toBe(50); // MAX_PAGE_SIZE
-    expect(args.skip).toBe((100_000 - 1) * 50);
-    expect(args.take).toBe(50);
-    expect(Number.isSafeInteger(args.skip)).toBe(true);
+    expect(qbs[0].page.offset).toBe((100_000 - 1) * 50);
+    expect(qbs[0].page.limit).toBe(50);
+    expect(Number.isSafeInteger(qbs[0].page.offset)).toBe(true);
   });
 
   it('non-finite page/limit collapse to the defaults, not NaN in SQL', async () => {
-    const { service, find } = build();
+    const { service, qbs } = build();
     await service.findMine(OWNER_ID, { page: Number.POSITIVE_INFINITY, limit: NaN });
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect(args.skip).toBe(0);
-    expect(args.take).toBe(20);
+    expect(qbs[0].page.offset).toBe(0);
+    expect(qbs[0].page.limit).toBe(20);
   });
 
   it('returns exactly the page slice plus the full total', async () => {
@@ -224,16 +302,36 @@ describe('OrdersService.findMine — pagination + status filter', () => {
       fakeOrder(),
       fakeOrder({ id: '66666666-6666-4666-8666-666666666666', userId: INTRUDER_ID }),
     ];
-    const { service } = build(rows);
+    const { service, qbs } = build(rows);
     const out: any = await service.findMine(OWNER_ID, {});
+    expect(qbs[0].page.params).toEqual({ userId: OWNER_ID });
     expect(out.total).toBe(1);
     expect(out.items.map((o: Order) => o.userId)).toEqual([OWNER_ID]);
+  });
+
+  // Session 265 tie contract: equal-createdAt rows page deterministically on
+  // the id ASC tiebreaker — inside the window (membership) AND outside it
+  // (display). The old batch had no defined order for ties at all.
+  it('ties on createdAt page deterministically on the id ASC tiebreaker', async () => {
+    const stamp = new Date(2026, 9, 1);
+    const rows = [
+      fakeOrder({ id: '77777777-7777-4777-8777-77777777777b', createdAt: stamp }),
+      fakeOrder({ id: '77777777-7777-4777-8777-77777777777a', createdAt: stamp }),
+    ];
+    const { service } = build(rows);
+    const out: any = await service.findMine(OWNER_ID, {});
+    expect(out.items.map((o: Order) => o.id)).toEqual([
+      '77777777-7777-4777-8777-77777777777a',
+      '77777777-7777-4777-8777-77777777777b',
+    ]);
   });
 });
 
 // Phase 17 (order-history date range): the closed from/to filter must land
-// on BOTH halves of the envelope — the paged find and the join-free COUNT
-// QB — or `total` would describe a wider window than the rows shown.
+// on BOTH halves of the envelope — the windowed fetch statement AND the
+// join-free COUNT QB — or `total` would describe a wider window than the
+// rows shown. Session 265 moved the page half from the find where-object
+// to the window subquery params; the symmetric-decomposition rule is unchanged.
 describe('OrdersService.findMine — date range filter', () => {
   const datedRows = () =>
     Array.from({ length: 6 }, (_, i) =>
@@ -243,22 +341,18 @@ describe('OrdersService.findMine — date range filter', () => {
       }),
     );
 
-  it('attaches from/to as Date bounds to the page where AND the count QB params', async () => {
-    const { service, find, countQbs } = build(datedRows());
+  it('attaches from/to as Date bounds to the window params AND the count QB params', async () => {
+    const { service, qbs, countQbs } = build(datedRows());
     const out: any = await service.findMine(OWNER_ID, {
       from: '2026-11-10T00:00:00.000Z',
       to: '2026-11-25T00:00:00.000Z',
     });
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect(args.where.createdAt).toBeInstanceOf(FindOperator);
-    expect(dateRangeBounds(args.where.createdAt)).toEqual({
-      type: 'between',
-      from: new Date(Date.UTC(2026, 10, 10)),
-      to: new Date(Date.UTC(2026, 10, 25)),
-    });
-    const countParams = countQbs[0].where.mock.calls[0][1];
+    expect(qbs[0].page.params.rangeFrom).toEqual(new Date(Date.UTC(2026, 10, 10)));
+    expect(qbs[0].page.params.rangeTo).toEqual(new Date(Date.UTC(2026, 10, 25)));
+    const countParams = qbs[1].where.mock.calls[0][1];
     expect(countParams.rangeFrom).toEqual(new Date(Date.UTC(2026, 10, 10)));
     expect(countParams.rangeTo).toEqual(new Date(Date.UTC(2026, 10, 25)));
+    expect(countQbs.length).toBe(1);
     // Nov 11 + Nov 21 of the fixture rows fall inside the window — total
     // and items must AGREE (the fake enforces the same predicate both ways).
     expect(out.total).toBe(2);
@@ -268,23 +362,18 @@ describe('OrdersService.findMine — date range filter', () => {
     ]);
   });
 
-  it('single-sided from leaves the where dialect $gte-only (never a phantom $lte)', async () => {
-    const { service, find } = build(datedRows());
+  it('single-sided from leaves the window dialect >=-only (never a phantom <=)', async () => {
+    const { service, qbs } = build(datedRows());
     const out: any = await service.findMine(OWNER_ID, { from: '2026-11-20T00:00:00.000Z' });
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect(dateRangeBounds(args.where.createdAt)).toEqual({
-      type: 'moreThanOrEqual',
-      from: new Date(Date.UTC(2026, 10, 20)),
-      to: undefined,
-    });
+    expect(qbs[0].page.params.rangeFrom).toEqual(new Date(Date.UTC(2026, 10, 20)));
+    expect('rangeTo' in qbs[0].page.params).toBe(false);
     expect(out.total).toBe(4); // Nov 21 + Dec 1/11/21 (upper side stays open)
   });
 
   it('an empty bound means UNSET at the service too (no epoch-wide predicate)', async () => {
-    const { service, find } = build(datedRows());
+    const { service, qbs } = build(datedRows());
     await service.findMine(OWNER_ID, { from: '', to: undefined });
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect('createdAt' in args.where).toBe(false);
+    expect(qbs[0].page.params).toEqual({ userId: OWNER_ID });
   });
 
   it('an inverted range 400s before any query runs', async () => {
@@ -297,29 +386,26 @@ describe('OrdersService.findMine — date range filter', () => {
   });
 
   it('a malformed direct-call bound 400s instead of binding an Invalid Date', async () => {
-    const { service, find } = build();
+    const { service, find, createQueryBuilder } = build();
     await expect(service.findMine(OWNER_ID, { from: '31/11/2026' })).rejects.toThrow(
       BadRequestException,
     );
     expect(find).not.toHaveBeenCalled();
+    expect(createQueryBuilder).not.toHaveBeenCalled();
   });
 
   it('range composes with the status filter on both halves', async () => {
     const rows = datedRows().map((o, i) =>
       fakeOrder({ ...o, status: i % 2 === 0 ? OrderStatus.COMPLETED : o.status }),
     );
-    const { service, find } = build(rows);
+    const { service, qbs } = build(rows);
     const out: any = await service.findMine(OWNER_ID, {
       status: OrderStatus.COMPLETED,
       from: '2026-11-05T00:00:00.000Z',
     });
-    const args = (find as jest.Mock).mock.calls[0][0];
-    expect(args.where.status).toBe('completed');
-    expect(dateRangeBounds(args.where.createdAt)).toEqual({
-      type: 'moreThanOrEqual',
-      from: new Date(Date.UTC(2026, 10, 5)),
-      to: undefined,
-    });
+    expect(qbs[0].page.params.status).toBe('completed');
+    expect(qbs[0].page.params.rangeFrom).toEqual(new Date(Date.UTC(2026, 10, 5)));
+    expect('rangeTo' in qbs[0].page.params).toBe(false);
     expect(out.total).toBe(2); // idx2 (Nov 21) + idx4 (Dec 11) are completed AND >= Nov 5
     expect(out.items.length).toBe(2);
   });

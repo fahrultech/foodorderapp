@@ -70,7 +70,16 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
     const joins: string[] = [];
     const order: string[] = [];
     // Capture for the INNER JOIN page subquery (findForDriver, session 259).
-    const page: { alias?: string; cond?: string; params?: any; limit?: number; offset?: number } = {};
+    // Session 265 also records the subquery's own ORDER pair: the window is
+    // ordered BEFORE it is bounded (the eviction-bug pin, see the fetch test).
+    const page: {
+      alias?: string;
+      cond?: string;
+      params?: any;
+      limit?: number;
+      offset?: number;
+      order?: string[];
+    } = {};
     const qb: any = {
       select: jest.fn(() => qb),
       // findDetailForDriver (Phase 31 #4): embeds are recorded so the spec
@@ -82,6 +91,8 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
           from: jest.fn(() => sub),
           where: jest.fn((_sql: string, p: any) => ((page.params ??= {}), Object.assign(page.params, p), sub)),
           andWhere: jest.fn((_sql: string, p: any) => ((page.params ??= {}), Object.assign(page.params, p), sub)),
+          orderBy: jest.fn((col: string, dir: string) => ((page.order ??= []).push(`${col} ${dir}`), sub)),
+          addOrderBy: jest.fn((col: string, dir: string) => ((page.order ??= []).push(`${col} ${dir}`), sub)),
           limit: jest.fn((n: number) => ((page.limit = n), sub)),
           offset: jest.fn((n: number) => ((page.offset = n), sub)),
         };
@@ -94,8 +105,9 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
       andWhere: jest.fn((_sql: string, p: any) => (Object.assign(params, p), qb)),
       orderBy: jest.fn((col: string, dir: string) => (order.push(`${col} ${dir}`), qb)),
       addOrderBy: jest.fn((col: string, dir: string) => (order.push(`${col} ${dir}`), qb)),
-      // Mirrors the adopted SQL: scope + status ride the page subquery, rows
-      // sort createdAt DESC / id DESC, then inline LIMIT/OFFSET slice.
+      // Mirrors the adopted SQL: scope + status + the ORDER pair ride the
+      // page subquery (window ordered BEFORE bounded, session 265), rows
+      // sort createdAt DESC / id ASC, then inline LIMIT/OFFSET slice.
       getMany: jest.fn(async () =>
         rows
           .filter(
@@ -106,7 +118,7 @@ function build(rows: Order[] = [order()], userRole: UserRole | null = UserRole.D
           .sort(
             (a, b) =>
               new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
-              (a.id < b.id ? 1 : -1),
+              (a.id < b.id ? -1 : 1),
           )
           .slice(page.offset ?? 0, (page.offset ?? 0) + (page.limit ?? rows.length)),
       ),
@@ -257,13 +269,20 @@ describe('OrdersService.findForDriver', () => {
     });
     expect(fetchQb.page.limit).toBe(5);
     expect(fetchQb.page.offset).toBe(5);
+    // Session 265 EVICTION BUG PIN: the window must be ordered inside the
+    // subquery, before the inline LIMIT/OFFSET bound. An ORDER-less LIMIT
+    // pages PHYSICAL scan order (UPDATEed rows relocate to the table tail
+    // and vanish from page 1) — live-proven in docs/PERFORMANCE.md.
+    expect(fetchQb.page.order).toEqual(['o2.createdAt DESC', 'o2.id ASC']);
     // Both embeds are explicit (QueryBuilders never ride eager relations —
     // session 144), and the ordering carries the id tiebreaker.
     expect(fetchQb.joins).toEqual([
       'order.items->driver_feed_items',
       'order.restaurant->driver_feed_restaurant',
     ]);
-    expect(fetchQb.order).toEqual(['order.createdAt DESC', 'order.id DESC']);
+    // Display pair mirrors the window pair (session 265): a page can never
+    // render in a different order than the one that selected its membership.
+    expect(fetchQb.order).toEqual(['order.createdAt DESC', 'order.id ASC']);
     // The total mirrors the same predicate pair join-free.
     expect(countQb.joins).toEqual([]);
     expect(result.items).toHaveLength(0); // page 2 of a one-row scope

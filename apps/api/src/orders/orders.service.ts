@@ -858,40 +858,73 @@ export class OrdersService {
   /**
    * Paginated, status-filterable order history for the authenticated customer.
    * Returns the same { items, total, page, limit } envelope restaurants.findAll uses.
-   * Session 144 (order-read audit): the query-logger proved this path emits a
-   * CONSTANT 3 statements (distinct-ids page + one IN-batch row fetch — items
-   * ride in one pass, no N+1 — plus the total). `findAndCount` was split into
-   * `find` + join-free `COUNT(1)` because `Order.items` is an EAGER relation:
-   * findAndCount's count mirrored the eager `LEFT JOIN order_items`, turning
-   * an indexed count into a 15k-row join scan. Same statement count, the
-   * count is now orders-only.
+   *
+   * Session 265 (Phase 40 #4) ADOPTED the session-259 single-join shape after
+   * measuring it against the old repo-`find` pair on the 304-order corpus
+   * (docs/PERFORMANCE.md "Customer history read + window-ordering fix"): the
+   * DISTINCT-ids probe + IN-batch pair (3 statements per non-empty page,
+   * 177 root shared-buffer hits on the default arm) collapses into ONE
+   * windowed statement — 2 per page, 118 hits, one fewer DB round trip per
+   * history poll.
+   *
+   * CRITICAL SHAPE RULE (the session-259 bug class this session found and
+   * fixed): the bounded id subquery is the page WINDOW, so it must carry its
+   * OWN `ORDER BY createdAt DESC, id ASC` INSIDE it — the same key order the
+   * old TypeORM probe used internally. An inner ORDER-less LIMIT selects rows
+   * in PHYSICAL scan order: an UPDATEed row relocates to the table tail and
+   * is silently evicted from the window (live-proven session 265: `ab0005`
+   * vanished from page 1 after one status-style UPDATE). The outer ORDER BY
+   * mirrors the window pair so displayed order always equals window order.
    *
    * Phase 17 date range: `from`/`to` (ISO-8601, closed) ride the SAME
    * (userId, createdAt) index — the bound lands on `createdAt` inside the
    * leading-column equality, so the backward index scan simply starts at
-   * the upper bound. Both halves (page + total) consume ONE where object,
-   * so the envelope cannot drift between them.
+   * the upper bound. All predicates (scope, status, range) are carried by
+   * the window subquery AND decomposed identically into the join-free count
+   * (session-116 doctrine: one operator dialect, symmetric decomposition),
+   * so the envelope cannot drift between the halves.
    */
   async findMine(userId: string, q: ListMyOrdersRangeDto = {}) {
     // Session 87 sweep: bounded clamping, NOT Number() math — a huge page
     // that passes IsInt used to bind an OFFSET past bigint (driver 500).
     const page = clampToIntRange(q.page, 1, MAX_PUBLIC_PAGE, 1);
     const limit = clampToIntRange(q.limit, 1, MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE);
+    const range = parseListDateRange(q);
 
+    // The per-order line items the history page renders are embedded by the
+    // explicit LEFT JOIN pair — QueryBuilders never ride the eager relation
+    // (session 144), so the joins are load-bearing.
+    const items = await this.orders
+      .createQueryBuilder('order')
+      .innerJoin(
+        (sq) => {
+          sq.select('o2.id', 'page_id')
+            .from(Order, 'o2')
+            .where('o2.userId = :userId', { userId });
+          if (q.status) sq.andWhere('o2.status = :status', { status: q.status });
+          if (range.from) sq.andWhere('o2.createdAt >= :rangeFrom', { rangeFrom: range.from });
+          if (range.to) sq.andWhere('o2.createdAt <= :rangeTo', { rangeTo: range.to });
+          // Session 265: the window MUST be ordered before it is bounded —
+          // see the doc block above for the eviction bug this pins.
+          sq.orderBy('o2.createdAt', 'DESC').addOrderBy('o2.id', 'ASC');
+          // Inline LIMIT/OFFSET (same rendering as the old probe's page) —
+          // both numbers are already bounded by the clamps above.
+          return sq.limit(limit).offset((page - 1) * limit);
+        },
+        'mine_page',
+        'mine_page.page_id = order.id',
+      )
+      .leftJoinAndSelect('order.items', 'mine_items')
+      .leftJoinAndSelect('order.restaurant', 'mine_restaurant')
+      .orderBy('order.createdAt', 'DESC')
+      .addOrderBy('order.id', 'ASC')
+      .getMany();
+    // One predicate pair feeds BOTH halves: the same window predicates
+    // re-minted as a FindOperator for the join-free COUNT(1) below.
     const where: FindOptionsWhere<Order> = { userId };
     if (q.status) where.status = q.status;
-    const created = dateRangeOperator(parseListDateRange(q));
+    const created = dateRangeOperator(range);
     if (created) where.createdAt = created;
-
-    // The per-order line items the history page renders ride on the EAGER
-    // `items` relation — loaded in the SAME IN-batch statement, not one per card.
-    const items = await this.orders.find({
-      where,
-      relations: { restaurant: true },
-      order: { createdAt: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
     const total = await this.countOrders(where);
     return { items, total, page, limit };
   }
@@ -909,10 +942,13 @@ export class OrdersService {
    * the 302-order corpus, raw bodies byte-identical on every arm. The `items`
    * + `restaurant` embeds are the SAME rows the board renders (the eager
    * relation is deliberately not relied on here — QueryBuilders never ride it,
-   * session 144 — so the explicit joins are load-bearing). The ORDER BY
-   * carries an explicit `id` tiebreaker: the old probe sorted
-   * `createdAt DESC, id` internally (session 215's logged shapes), so page
-   * stability is unchanged.
+   * session 144 — so the explicit joins are load-bearing). Session 265 then
+   * FOUND AND FIXED a window bug in this shape: the id subquery was shipped
+   * without an internal ORDER BY, so its LIMIT bounded PHYSICAL scan order —
+   * UPDATEed (relocated) rows could be evicted from page 1 entirely. The
+   * window now carries `createdAt DESC, id ASC` internally (the old probe's
+   * own key pair, session 215's logged shapes) and the outer ORDER BY matches
+   * it, so page membership and display order are both deterministic.
    */
   async findForDriver(driverId: string, q: ListMyOrdersDto = {}) {
     // Session 87 sweep: bounded clamping, NOT Number() math — a huge page
@@ -932,6 +968,14 @@ export class OrdersService {
             .from(Order, 'o2')
             .where('o2.driverId = :driverId', { driverId });
           if (q.status) sq.andWhere('o2.status = :status', { status: q.status });
+          // Session 265 BUG FIX: the window must carry its own ORDER BY —
+          // session 259 shipped this subquery ORDER-less, which made the
+          // bounded LIMIT select rows in PHYSICAL order: any UPDATEed
+          // (status/assignment) row relocates to the table tail and is
+          // silently EVICTED from page 1 past a full window (live-proven on
+          // a 304-order corpus in docs/PERFORMANCE.md). The key pair mirrors
+          // the old TypeORM probe (`createdAt DESC, id ASC`) exactly.
+          sq.orderBy('o2.createdAt', 'DESC').addOrderBy('o2.id', 'ASC');
           // Inline LIMIT/OFFSET (same rendering as the old probe's page) —
           // both numbers are already bounded by the clamps above.
           return sq.limit(limit).offset((page - 1) * limit);
@@ -942,7 +986,7 @@ export class OrdersService {
       .leftJoinAndSelect('order.items', 'driver_feed_items')
       .leftJoinAndSelect('order.restaurant', 'driver_feed_restaurant')
       .orderBy('order.createdAt', 'DESC')
-      .addOrderBy('order.id', 'DESC')
+      .addOrderBy('order.id', 'ASC')
       .getMany();
     const total = await this.countOrders(where);
     return { items, total, page, limit };

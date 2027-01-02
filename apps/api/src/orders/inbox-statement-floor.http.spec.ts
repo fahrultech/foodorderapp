@@ -8,6 +8,10 @@ import { Reflector } from '@nestjs/core';
 
 import { RestaurantOrdersController } from './restaurant-orders.controller';
 import { DriverOrdersController } from './driver-orders.controller';
+import { OrdersController } from './orders.controller';
+import { RateLimitGuard } from '../common/rate-limit/rate-limit.guard';
+import { RATE_LIMIT_CONFIG } from '../common/rate-limit/rate-limit.config';
+import { SlidingWindowLogStore } from '../common/rate-limit/rate-limit.store';
 import { OrdersService } from './orders.service';
 import { OrderEventsService } from './order-events.service';
 import { RestaurantsService } from '../restaurants/restaurants.service';
@@ -76,6 +80,13 @@ import { dataSourceOptions } from '../database/data-source';
  *    JOIN page subquery + BOTH relation LEFT JOINs, inline LIMIT, NO
  *    DISTINCT), join-free count]; empty page -> EXACTLY 2 (same fetch
  *    answers 0 rows, count still runs);
+ *  - CUSTOMER history `GET /orders/my` (session 265, Phase 40 #4) rides the
+ *    SAME windowed single-join shape -> EXACTLY 2 non-empty, 2 empty,
+ *    2 date-ranged. BOTH feeds additionally pin ORDER BY INSIDE the window
+ *    subquery: an ORDER-less bounded LIMIT pages PHYSICAL scan order, and an
+ *    UPDATEed (relocated) row silently vanishes from page 1 - the bug
+ *    session 265 found in the session-259 shape and fixed (docs/
+ *    PERFORMANCE.md);
  *  - hydration integrity rides every window: the bodies still embed the
  *    eager item rows (a floor that shed data is not a win).
  */
@@ -97,6 +108,7 @@ const uid = (salt: string): string => {
 };
 const OWNER_ID = uid('owner');
 const DRIVER_ID = uid('driver');
+const CUSTOMER_ID = uid('customer');
 
 jest.setTimeout(240_000);
 
@@ -192,7 +204,7 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
   let ds: DataSource;
   let app: INestApplication;
   let svc: OrdersService;
-  let tokens: { owner: string; driver: string };
+  let tokens: { owner: string; driver: string; customer: string };
   let restId: string;
   let orderIds: Record<string, string>;
 
@@ -219,6 +231,12 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     await ds
       .query(`DELETE FROM "users" WHERE "email" LIKE 'fb-driver-fb%@example.test'`)
       .catch(() => {});
+    await ds
+      .query(`DELETE FROM "users" WHERE "email" LIKE 'fb-customer-fb%@example.test'`)
+      .catch(() => {});
+    await ds
+      .query(`DELETE FROM "restaurants" WHERE "slug" LIKE 'fb2-fb%'`)
+      .catch(() => {});
 
     // Fixtures: owner + driver users, one restaurant, four orders across
     // four statuses (pending rides no kitchen lane; the three active lanes
@@ -239,6 +257,13 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
         name: 'FB Driver',
         passwordHash: 'not-a-real-hash',
         role: UserRole.DRIVER,
+      },
+      {
+        id: CUSTOMER_ID,
+        email: `fb-customer-${RUN_TAG}@example.test`,
+        name: 'FB Customer',
+        passwordHash: 'not-a-real-hash',
+        role: UserRole.CUSTOMER,
       },
     ] as Partial<User>[]);
     const rest = await ds
@@ -272,6 +297,48 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     ]);
     orderIds = Object.fromEntries(saved.map((o) => [o.code, o.id]));
 
+    // Customer-history fixtures (session 265): a SECOND restaurant (the
+    // owner/kitchen arms above keep counting exactly their four rows) plus
+    // four CUSTOMER_ID orders with explicit ids. All four share the save
+    // transaction's now() => createdAt is TIED => the window's id ASC
+    // tiebreaker alone decides wire order, which the floors below pin.
+    const rest2 = await ds.getRepository(Restaurant).save({
+      slug: `fb2-${RUN_TAG}`,
+      name: 'History Diner',
+      ownerId: OWNER_ID,
+    } as Partial<Restaurant>);
+    const mkMine = (k: string, status: OrderStatus, code: string) => ({
+      id: uid(k),
+      code,
+      restaurantId: rest2.id,
+      userId: CUSTOMER_ID,
+      customerName: 'F Budget',
+      contactPhone: '0812000000',
+      deliveryAddress: 'Jl. Lantai 2',
+      contactEmail: `${code.toLowerCase()}@example.test`,
+      status,
+      subtotalCents: 3000,
+      deliveryFeeCents: 300,
+      totalCents: 3300,
+      items: [
+        { name: 'Nasi Goreng', quantity: 1, unitPriceCents: 2000 },
+        { name: 'Es Teh', quantity: 1, unitPriceCents: 1000 },
+      ],
+    }) as Partial<Order>;
+    await ds.getRepository(Order).save([
+      mkMine('mine-d', OrderStatus.CANCELLED, CODE('h')),
+      mkMine('mine-c', OrderStatus.COMPLETED, CODE('g')),
+      mkMine('mine-b', OrderStatus.COMPLETED, CODE('f')),
+      mkMine('mine-a', OrderStatus.PENDING, CODE('e')),
+    ]);
+    // Move one row OUT of a plausible recent window - and MVCC relocates
+    // its tuple to the table tail in the process, the exact eviction trigger
+    // session 265 found on the (then ORDER-less) driver window.
+    await ds.query(
+      `UPDATE "orders" SET "createdAt" = '2020-01-01'::timestamp WHERE "code" = $1`,
+      [CODE('h')],
+    );
+
     const restaurantsSvc = new RestaurantsService(
       ds.getRepository(Restaurant),
       ds.getRepository(City),
@@ -286,11 +353,17 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     );
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: JWT_TEST })],
-      controllers: [RestaurantOrdersController, DriverOrdersController],
+      controllers: [RestaurantOrdersController, DriverOrdersController, OrdersController],
       providers: [
         JwtAuthGuard,
         RolesGuard,
         DriverOnlyGuard,
+        // OrdersController is mounted for GET /orders/my only; its rate-
+        // limited sibling routes are never hit - the guard resolves on the
+        // same stubbed deps the order-create-sweep harness uses.
+        RateLimitGuard,
+        { provide: SlidingWindowLogStore, useValue: {} },
+        { provide: RATE_LIMIT_CONFIG, useValue: { rules: {} } },
         Reflector,
         { provide: OrdersService, useValue: svc },
         { provide: OrderEventsService, useValue: new OrderEventsService() },
@@ -307,6 +380,7 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     tokens = {
       owner: await jwt.signAsync({ sub: OWNER_ID, role: UserRole.OWNER, typ: TOKEN_TYPE_ACCESS }),
       driver: await jwt.signAsync({ sub: DRIVER_ID, role: UserRole.DRIVER, typ: TOKEN_TYPE_ACCESS }),
+      customer: await jwt.signAsync({ sub: CUSTOMER_ID, role: UserRole.CUSTOMER, typ: TOKEN_TYPE_ACCESS }),
     };
   });
 
@@ -317,8 +391,12 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
       await ds
         .query(`DELETE FROM "restaurants" WHERE "slug" = $1`, [`fb-${RUN_TAG}`])
         .catch(() => {});
+      await ds
+        .query(`DELETE FROM "restaurants" WHERE "slug" = $1`, [`fb2-${RUN_TAG}`])
+        .catch(() => {});
       await ds.query(`DELETE FROM "users" WHERE "id" = $1`, [OWNER_ID]).catch(() => {});
       await ds.query(`DELETE FROM "users" WHERE "id" = $1`, [DRIVER_ID]).catch(() => {});
+      await ds.query(`DELETE FROM "users" WHERE "id" = $1`, [CUSTOMER_ID]).catch(() => {});
       await ds.destroy();
     }
   });
@@ -431,6 +509,10 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     expect(fetch).toMatch(/LEFT JOIN "restaurants"/i);
     expect(fetch).toMatch(/LIMIT 50/i);
     expect(fetch).not.toMatch(/DISTINCT/i);
+    // Session 265: the bounded window must be ORDERED INSIDE the subquery -
+    // an ORDER-less LIMIT pages physical scan order and UPDATEed (relocated)
+    // rows get evicted from the page (the session-259 bug, live-proven).
+    expect(fetch).toMatch(/INNER JOIN \(SELECT .*? ORDER BY .*? LIMIT/i);
     // No probe/batch residue may exist anywhere in the window.
     expect(countArms(stmts, isProbe)).toBe(0);
     expect(countArms(stmts, isBatch)).toBe(0);
@@ -457,9 +539,111 @@ suite('inbox statement floor - real DataSource over real Postgres', () => {
     expect(res.json.items).toHaveLength(0);
     expect(stmts.length).toBe(2);
     expect(stmts[0]).toMatch(/INNER JOIN/i);
+    expect(stmts[0]).toMatch(/INNER JOIN \(SELECT .*? ORDER BY .*? LIMIT/i);
     expect(stmts[0]).not.toMatch(/DISTINCT/i);
     expect(stmts[1]).toMatch(/COUNT\(1\)/i);
     expect(countArms(stmts, isBatch)).toBe(0);
+  });
+
+  // ---- customer history (GET /orders/my): session-265 A/B adoption ----
+  // The SAME windowed single-join shape the driver feed rides, measured on
+  // the inflated corpus (3 -> 2 statements, 177 -> 118 root shared-buffer
+  // hits on the default arm) and adopted with the eviction fix folded in
+  // (docs/PERFORMANCE.md).
+
+  it('customer history non-empty page costs EXACTLY 2: windowed single-join fetch + join-free count', async () => {
+    let res: any;
+    const stmts = await window(async () => {
+      res = await read(app, `/api/orders/my?limit=50`, { token: tokens.customer });
+    });
+    expect(res.status).toBe(200);
+    expect(stmts.length).toBe(2);
+    const fetch = stmts[0];
+    // Reverting to the old repo `find` pair breaks the COUNT, the DISTINCT
+    // ban and the INNER JOIN presence simultaneously.
+    expect(fetch).toMatch(/INNER JOIN/i);
+    expect(fetch).toMatch(/LEFT JOIN "order_items"/i);
+    expect(fetch).toMatch(/LEFT JOIN "restaurants"/i);
+    expect(fetch).toMatch(/LIMIT 50/i);
+    expect(fetch).not.toMatch(/DISTINCT/i);
+    // The load-bearing session-265 pin: ORDER BY lives INSIDE the window
+    // subquery, before the inline LIMIT/OFFSET bound.
+    expect(fetch).toMatch(/INNER JOIN \(SELECT .*? ORDER BY .*? LIMIT/i);
+    expect(fetch).toMatch(/"o2"\."userId"/);
+    expect(countArms(stmts, isProbe)).toBe(0);
+    expect(countArms(stmts, isBatch)).toBe(0);
+    expect(stmts[1]).toMatch(/COUNT\(1\)/i);
+    expect(stmts[1]).not.toMatch(/JOIN/i);
+    // Scope rode the JWT subject; the stale UPDATEed row survives in the
+    // window (a physical-order window would have evicted it) and the TIED
+    // timestamps page on the id ASC tiebreaker - display order must equal
+    // window order.
+    expect(res.json.total).toBe(4);
+    // Window order: the moved row (createdAt 2020) is LAST on the createdAt
+    // key; the three save-transaction twins tie and page on the id ASC
+    // tiebreaker. ids are the deterministic uid() derivations above.
+    const ids: Record<string, string> = {
+      e: uid('mine-a'),
+      f: uid('mine-b'),
+      g: uid('mine-c'),
+      h: uid('mine-d'),
+    };
+    const tiedAsc = (['e', 'f', 'g'] as string[])
+      .sort((a, b) => (ids[a] < ids[b] ? -1 : 1))
+      .map((k) => CODE(k));
+    const codes = res.json.items.map((o: any) => o.code);
+    expect(codes).toEqual([...tiedAsc, CODE('h')]);
+    for (const row of res.json.items) {
+      expect(row.items).toHaveLength(2);
+      expect(row.restaurant.slug).toBe(`fb2-${RUN_TAG}`);
+    }
+  });
+
+  it('customer history date range costs EXACTLY 2 and lands on BOTH halves symmetrically', async () => {
+    let res: any;
+    const stmts = await window(async () => {
+      res = await read(app, `/api/orders/my?from=2025-01-01T00:00:00.000Z&limit=50`, {
+        token: tokens.customer,
+      });
+    });
+    expect(res.status).toBe(200);
+    expect(stmts.length).toBe(2);
+    expect(stmts[0]).toMatch(/INNER JOIN/i);
+    expect(stmts[0]).toMatch(/"o2"\."createdAt" >=/);
+    expect(stmts[1]).toMatch(/COUNT\(1\)/i);
+    expect(stmts[1]).toMatch(/"o"\."createdAt" >=/);
+    // The UPDATEd stale row (createdAt 2020) is out; the three fresh ones
+    // stay - total and items describe the SAME window (session-116 rule).
+    expect(res.json.total).toBe(3);
+    expect(res.json.items).toHaveLength(3);
+  });
+
+  it('customer history status filter costs EXACTLY 2 with the predicate inside the window', async () => {
+    let res: any;
+    const stmts = await window(async () => {
+      res = await read(app, `/api/orders/my?status=completed&limit=50`, {
+        token: tokens.customer,
+      });
+    });
+    expect(res.status).toBe(200);
+    expect(stmts.length).toBe(2);
+    expect(stmts[0]).toMatch(/"o2"\."status" = \$2/i);
+    expect(stmts[0]).toMatch(/INNER JOIN \(SELECT .*? ORDER BY .*? LIMIT/i);
+    expect(res.json.total).toBe(2);
+    expect(res.json.items).toHaveLength(2);
+  });
+
+  it('customer history empty page costs EXACTLY 2 (same windowed fetch answers 0 rows)', async () => {
+    let res: any;
+    const stmts = await window(async () => {
+      res = await read(app, `/api/orders/my?page=2&limit=50`, { token: tokens.customer });
+    });
+    expect(res.status).toBe(200);
+    expect(res.json.items).toHaveLength(0);
+    expect(stmts.length).toBe(2);
+    expect(stmts[0]).toMatch(/INNER JOIN/i);
+    expect(stmts[0]).not.toMatch(/DISTINCT/i);
+    expect(stmts[1]).toMatch(/COUNT\(1\)/i);
   });
 
   // ---- CONTROLS: the gate can see the shapes it claims to gate ----
