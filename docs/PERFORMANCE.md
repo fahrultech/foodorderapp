@@ -3162,6 +3162,51 @@ of 3 (was already the cheapest of the three list surfaces; the driver poll
 stays at 2 but now pages CORRECTLY past one page), and both feeds share one
 window contract: ORDER before bound, display mirrors the window.
 
+## Fixture-timing trend into the nightly sentinel — January 2, 2027 (session 266, Phase 40 #5)
+
+The e2e fixture-timing gate (session 106) has merged a run-over-run
+`e2e/fixture-timing-history.jsonl` (~20 runs, session 110) but NOTHING
+morning-facing ever read it: a creeping leg burned a CI slot and went
+silent. `ops/fixture-timing-trend.mjs` is the new reader — the alert-scan's
+FIFTH side-read (spawn-probe contract identical to slow-statements/disk-
+usage), and `fixture_creep` joins `nightly_stale` as a scan-only rule that
+never lives in the API's rule engine.
+
+**Fire model (deliberate, each shape node:test-pinned — 15 arms, ops
+selftests CI line 192 -> 207 under `env -i`):**
+
+- Authority is the NEWEST DATED record only: a leg past its ceiling there
+  merges `fixture_creep` + exit 1. Older violations ride
+  violationRuns/streakRuns and the top-5 table — the page SELF-CLEARS on
+  the next clean suite run, it cannot haunt for 20 runs.
+- Ceilings are the gate's OWN knobs (`FIXTURE_TIMING_CEILING_MS` 15000 /
+  `FIXTURE_TIMING_WAIT_CEILING_MS` 90000, `.limiter-wait` suffix selects
+  the class) so writer and reader can never disagree; garbage/zero/negative
+  falls back to the defaults (a typo cannot silence a pager).
+- Staleness NEVER pages here — local suite cadence has legitimate gaps
+  (Sunday rest day, targeted runs), so `ageHours` is a disclosed column.
+- PATH SEMANTICS mirror the session-245 nightly read: explicit
+  `ALERT_FIXTURE_HISTORY` missing/empty/sentinel-only IS a dead gate
+  (pages); the silent repo default `e2e/fixture-timing-history.jsonl`
+  absent is `unavailable` and never pages. FETCH-* sentinels (valid, no
+  `at`) count as records but can never be the newest; torn lines are
+  skipped and counted, never hidden behind.
+
+**Live numbers (this host, real history, 21 runs merged):** status ok,
+violationRuns 0, trailing streak 0; top-5 = `seo.noindex.restartApi` 2936ms
+(20% of 15000), `restart-api` 2900ms (19%), `eta-complete-order-1` 1297ms
+(9%), `eta-complete-order-2` 1248ms (8%), `claim-stranger-register` 936ms
+(6%) — every leg comfortably under the ceiling, age 6.3h at probe time.
+The full stack was then run live against the dev API three ways: clean
+default (fixtureTrend rides ok, NO fixture_creep among the firing rules),
+configured history with a 16000ms newest-run leg (`fixture_creep` merged,
+stderr FIXTURE CREEP note quotes `slowLeg 16000ms = 107% of 15000ms`), and
+configured-ghost (pages with the dead-gate note). Jest side: 11 arms
+(`alert-scan.spec.ts` 64 -> 75; the spawn contract maps report JSON to slim
+verdicts end-to-end, and the merge block keeps the escalation contract:
+never degrades a fire, never double-merges, zero extra HTTP — the
+three-request healthy-poll pins stand).
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:

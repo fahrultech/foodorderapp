@@ -4,6 +4,72 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2027-01-02 18:38 — Session 266 — Phase 40 #5 closed: the fixture-timing history (merged by the e2e gate since session 110, ~20 runs) now feeds the NIGHTLY SENTINEL — `ops/fixture-timing-trend.mjs` is alert-scan's FIFTH side-read and a newest-run over-ceiling leg merges `fixture_creep`, pages via exit 1 + a stderr note, and SELF-CLEARS when the next recorded suite run is clean. A creeping leg no longer burns only CI slots: the trend top-5 rides every scan's stdout JSON and the fire echoes in the morning.
+
+**Built:**
+
+- `ops/fixture-timing-trend.mjs` (NEW) — pure trend reader over the gate's
+  own history: newest-DATED-record authority (FETCH sentinels count but
+  can never be newest), per-label aggregates + top-5 by % of ceiling,
+  violationRuns/streakRuns context columns, ageHours disclosed but never
+  gating (Sunday rest day), the gate's own `FIXTURE_TIMING_CEILING_MS` /
+  `FIXTURE_TIMING_WAIT_CEILING_MS` knobs with garbage-falls-back-to-default
+  (stricter than the gate's NaN-inert compare ON PURPOSE — a typo'd knob
+  must not silence a pager), human table + `--json` single-line mode, exit
+  0/1/2 spawn-probe mapping, configured-vs-default absence semantics
+  copied from the session-245 nightly doctrine.
+- `apps/api/src/scripts/alert-scan.ts` — `FixtureTrendVerdict` +
+  `defaultFixtureTrendProbe` (spawn, slim-map incl. the report error on
+  the alerting arm — live-caught: the dead-configured note needs the text),
+  `ALERT_FIXTURE_TREND`/`ALERT_FIXTURE_TREND_SCRIPT`/`ALERT_FIXTURE_HISTORY`
+  knobs, runScan gains the 6th injectable probe + the `fixture_creep`
+  merge block (escalates ok->alerting only, never degrades, never
+  double-merges, ZERO extra HTTP — the three-request healthy-poll pins
+  stand), stdout JSON `fixtureTrend` field, stderr FIXTURE CREEP note
+  naming the violated legs + worst label/pct/ceiling.
+- `ops/fixture-timing-trend.test.mjs` (NEW, 15 node:test arms) — path
+  precedence, torn/garbage tolerance, sentinel-vs-dated newest selection,
+  ceiling-class split, self-clearing model, streak math, top-5 cap +
+  tie-break, junk-knob fallback, future-stamp clamp, absence semantics,
+  CLI exit-code + stream contract (execFileSync, clean env, join(tmpdir())).
+- `ci.yml` ops-selftests step +file (12 -> 13); `ops/alert-scan.sh` +
+  `ops/systemd/foodorder-alert-scan.service` headers document the read
+  (the repo-relative default needs NO Environment line on this host).
+
+**Verified:**
+
+- `nest build` clean. FULL jest 138 suites / 2235 tests — vs session-265's
+  138/2224: +0 suites / +11 tests, exactly the new arms (`alert-scan.spec`
+  64 -> 75, re-run solo green; first full run caught the slim-map error-
+  strip bug, fixed with a comment, rebuilt, re-green).
+- Ops selftests under `env -i` with the ci.yml line VERBATIM: 192 -> 207
+  (the file's 15 arms; baseline 192 itself re-measured pre-change — the
+  reference's 186 was stale).
+- Live analyzer on the REAL history (21 runs): rc 0, status ok,
+  violationRuns 0, top-5 2936/2900/1297/1248/936 ms = 20/19/9/8/6 % of the
+  15000ms ceiling, age 6.3h. Exit classes proven per-arm: violation file
+  rc 1, configured-ghost rc 1, absent-arg rc 2.
+- LIVE full alert-scan vs the dev API (booted dist, 3 arms, seeded ADMIN
+  via the split-key env idiom): clean default fired NO fixture_creep
+  (existing fires snapshot_stale/pending_backlog/nightly_stale rode on);
+  configured-violation merged fixture_creep + the note quoted
+  `slowLeg 16000ms = 107% of 15000ms`; configured-ghost paged with the
+  dead-gate text. All JSON lines machine-parsable end to end.
+- No entity/migration touched -> drift gate N/A; no web files touched ->
+  `next build` skipped per WORKFLOW.md; `node ops/doc-integrity.mjs`
+  issues=0; sanitizer codepoint scan over every added line clean.
+
+**Left for next:**
+
+- The live scan revealed the dev box's perf-check history is 81.5h old —
+  nightly_stale PAGES on every alert-scan here, so the 245 systemd timer
+  is evidently NOT installed (the units ship as examples). Either install
+  the pair or let the sentinel keep demonstrating itself; deserves an Ops
+  decision entry, not an accident.
+- `e2e/fixture-timing-history.jsonl` churns per local suite run and is
+  TRACKED (CI republishes it) — if the sentinel's top-5 numbers ever need
+  a viewer beyond the JSON, the perf-check-trend table shape is the model.
+
 ## 2027-01-02 12:38 — Session 265 — Phase 40 #4 closed: the CUSTOMER history read (`GET /orders/my`) passed the session-259 rig's A/B and ADOPTED the windowed single-join shape (3 -> 2 statements per non-empty page on the 304-order corpus), and the measurement pass LIVE-CAUGHT a correctness bug the shipped driver feed carried: the session-259 bounded id subquery was ORDER-less, so its LIMIT page PHYSICAL scan order — an UPDATEd (MVCC-relocated) row silently vanishes from page 1 once the scope exceeds one window (row `ab0005` evicted after ONE status UPDATE). Both feeds now carry `ORDER BY createdAt DESC, id ASC` INSIDE the window before the bound, the outer display pair mirrors it, and the contract is machine-pinned. RECOVERY NOTE: the 12:38 run crashed after writing the full WIP but BEFORE any gate; the 15:38 run verified the entire tree end-to-end as its own (gates below) and shipped it — the A/B buffer table rides the crashed run's rig, the shape/floor claims were re-proven live here.
 
 **Built:**

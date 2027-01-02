@@ -3230,13 +3230,23 @@
   bound with the pair machine-pinned on six HTTP arms; 138/2224 jest +
   live eviction probe green. Gates + push ran in the 15:38 recovery of
   the crashed 12:38 run — docs/DEVLOG.md)
-- [ ] Ops: fixture-timing trend into the nightly history sentinel — the
+- [x] Ops: fixture-timing trend into the nightly history sentinel — the
   gate merges 20 prior runs LOCALLY (fixture-timing-history.jsonl) but
   the nightly sentinel (references/nightly-history-sentinel.md) does
   not read it: a creeping fixture leg (session-228 shape) only burns a
   CI slot, never a morning signal. Emit the trend top-5 through the
   sentinel's existing ops-selftests count and fail loudly past the
   ceiling.
+  (2027-01-02, session 266; shipped ops/fixture-timing-trend.mjs as
+  alert-scan's FIFTH side-read — newest-DATED-record fire merges
+  fixture_creep + exit 1 + stderr note, SELF-CLEARING on the next clean
+  run; top-5 by % of the gate's OWN ceilings rides every scan's stdout
+  JSON; staleness disclosed never gates; configured-vs-default absence
+  = the 245 doctrine. 15 node:test arms +file in the ops-selftests CI
+  line (192 -> 207 under env -i), 11 jest arms (alert-scan.spec 64 ->
+  75, full suite 138/2235), live: real history ok at 20% worst leg +
+  three live full scans (clean / violation-merge quoting 16000ms=107% /
+  dead-configured page). docs/PERFORMANCE.md section)
 
 
 ## Completed
