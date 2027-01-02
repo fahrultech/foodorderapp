@@ -17,7 +17,7 @@ import { spawnSync } from 'child_process';
  *     route_key_overflow / snapshot_stale / rate_limit_pressure /
  *     restock_repair_backlog / email_delivery_failure / cache_saturation /
  *     integrity_findings / pending_backlog / crawl_coverage /
- *     slow_statements / disk_usage / nightly_stale)
+ *     slow_statements / disk_usage / nightly_stale / fixture_creep)
  *     — cron/systemd mail transport notifies
  *   2 = the SCAN itself failed      — API down, bad creds, unexpected shape
  *
@@ -70,6 +70,25 @@ import { spawnSync } from 'child_process';
  * Exit 1 vs exit 2 is the point: "the building is on fire" and "the smoke
  * detector is broken" must not page the same way.
  *
+ * Phase 40 (session 266) adds the FIFTH side-read: the fixture-timing
+ * TREND. e2e/check-fixture-timings.mjs merges a run-over-run JSONL
+ * history (fixture-timing-history.jsonl, ~20 runs) and fails the e2e job
+ * on the spot, but that signal never reached the morning: a leg creeping
+ * past the ceiling burned a CI slot and went silent. The scan spawns
+ * `node ops/fixture-timing-trend.mjs --json` (same spawn-probe contract
+ * as slow/disk), which reports the slowest legs (trend top-5, % of the
+ * gate's OWN ceilings) and exits 1 when the NEWEST dated record measured
+ * a leg past its ceiling — that merges `fixture_creep`, escalates
+ * ok -> alerting and bumps a stderr FIXTURE CREEP note. The fire is
+ * SELF-CLEARING (older violations ride violationRuns/streakRuns, never
+ * the verdict) and staleness NEVER pages here (local suite cadence has
+ * legitimate gaps — ageHours is a disclosed column). PATH SEMANTICS
+ * mirror the nightly read: an EXPLICIT ALERT_FIXTURE_HISTORY that is
+ * missing/empty/sentinel-only IS a dead gate (pages); the silent repo
+ * default (e2e/fixture-timing-history.jsonl, exactly where the gate
+ * writes) with no file rides 'unavailable' and never pages. The read
+ * touches NO HTTP — the three-request healthy-poll shape stands.
+ *
  * Config via the environment (NEVER inline secrets — dotenv loads the
  * untracked apps/api/.env, the systemd unit uses EnvironmentFile):
  *   ALERT_SCAN_BASE_URL      API base incl. /api prefix (default http://localhost:4000/api)
@@ -103,6 +122,16 @@ import { spawnSync } from 'child_process';
  *     is missing/empty pages; the silent default path absent does not.
  *   ALERT_NIGHTLY_STALE_HOURS  age past which the last verdict is dead
  *     (positive integer, default 30; garbage falls back to 30)
+ *   ALERT_FIXTURE_TREND     "off" (also 0/false/no) skips the fixture-
+ *     timing trend side-read entirely (Phase 40 session 266; default run;
+ *     the stdout JSON then carries fixtureTrend)
+ *   ALERT_FIXTURE_TREND_SCRIPT  override path to ops/fixture-timing-trend.mjs
+ *     (default: repo-relative)
+ *   ALERT_FIXTURE_HISTORY   fixture-timing JSONL path to read (default:
+ *     the repo e2e/fixture-timing-history.jsonl the gate itself writes;
+ *     an EXPLICIT path that is missing/empty pages, the silent default
+ *     absent does not). The probe also honors the gate's own
+ *     FIXTURE_TIMING_CEILING_MS / FIXTURE_TIMING_WAIT_CEILING_MS knobs.
  *   DISK_USAGE_PATHS / DISK_USED_PCT_MAX / DISK_FREE_MB_MIN
  *     probe knobs — see the header of ops/disk-usage.mjs
  *
@@ -138,6 +167,8 @@ export interface ScanConfig {
   p95Trend: boolean;
   /** Phase 36 (session 245): run the nightly-verdict side-read? Default ON. */
   nightly: boolean;
+  /** Phase 40 (session 266): run the fixture-timing trend side-read? Default ON. */
+  fixtureTrend: boolean;
 }
 
 export const DEFAULT_SCAN_BASE_URL = 'http://localhost:4000/api';
@@ -254,6 +285,111 @@ export interface NightlyVerdict {
 }
 
 export type NightlyProbe = () => NightlyVerdict;
+
+/**
+ * Phase 40 (session 266): the fixture-timing TREND side-read verdict —
+ * the same SLIM spawn contract as slow/disk (the per-label math lives in
+ * ops/fixture-timing-trend.mjs itself; the scan carries what paging needs:
+ * the newest-run violations + the trend top-5 + enough shape witnesses to
+ * prove the detector spoke, plus error on unavailable). A firing read
+ * merges `fixture_creep` and escalates ok -> alerting; an unavailable
+ * read (repo default never written) NEVER pages.
+ */
+export interface FixtureTrendVerdict {
+  status: 'ok' | 'alerting' | 'unavailable';
+  /** Labels past their ceiling IN THE NEWEST dated record (ALERT). */
+  violated?: string[];
+  /** Trend top-5: slowest labels as % of ceiling, descending. */
+  top?: Array<{ label: string; maxMs: number; ceiling: number; pct: number; exceeded?: boolean }>;
+  /** Valid records merged (gate window ~20 runs). */
+  records?: number;
+  /** Merged records containing at least one over-ceiling label. */
+  violationRuns?: number;
+  /** Trailing consecutive dated records ending on a violation. */
+  streakRuns?: number;
+  /** Hours since the newest dated record (disclosed, never gates). */
+  ageHours?: number;
+  /** Why unavailable (default path never written) or why firing (ALERT). */
+  error?: string;
+}
+
+export type FixtureTrendProbe = () => FixtureTrendVerdict;
+
+/** Repo-relative ops/fixture-timing-trend.mjs (same src/dist depth rule). */
+export function defaultFixtureTrendScriptPath(): string {
+  return join(__dirname, '..', '..', '..', '..', 'ops', 'fixture-timing-trend.mjs');
+}
+
+/**
+ * Runs the trend probe as a child (env pass-through: it reads
+ * ALERT_FIXTURE_HISTORY / FIXTURE_TIMING_CEILING_MS /
+ * FIXTURE_TIMING_WAIT_CEILING_MS itself; the report carries labels and
+ * timings only — never anything secret). exit 0 -> ok, exit 1 ->
+ * alerting, anything else (missing script, unparseable JSON, spawn
+ * failure) -> unavailable — never a page, never silence.
+ */
+export function defaultFixtureTrendProbe(scriptPath?: string): FixtureTrendVerdict {
+  const script = scriptPath || defaultFixtureTrendScriptPath();
+  if (!existsSync(script)) {
+    return { status: 'unavailable', error: `fixture-timing trend script not found: ${script}` };
+  }
+  let res: ReturnType<typeof spawnSync>;
+  try {
+    res = spawnSync(process.execPath, [script, '--json'], {
+      encoding: 'utf8',
+      timeout: 30_000,
+      env: process.env,
+    });
+  } catch (err) {
+    return { status: 'unavailable', error: `spawn failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  if (res.error) {
+    return { status: 'unavailable', error: `spawn failed: ${res.error.message}` };
+  }
+  const lines = String(res.stdout || '').trim().split('\n');
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(lines[lines.length - 1] || '');
+  } catch {
+    return { status: 'unavailable', error: 'fixture-timing trend report was not parsable JSON' };
+  }
+  const labels = Array.isArray(parsed.violated)
+    ? (parsed.violated as unknown[]).filter((v): v is string => typeof v === 'string')
+    : undefined;
+  const top = Array.isArray(parsed.top)
+    ? (parsed.top as Array<Record<string, unknown>>)
+        .filter((t) => t && typeof t.label === 'string' && typeof t.maxMs === 'number' && typeof t.ceiling === 'number' && typeof t.pct === 'number')
+        .slice(0, 5)
+        .map((t) => ({
+          label: t.label as string,
+          maxMs: t.maxMs as number,
+          ceiling: t.ceiling as number,
+          pct: t.pct as number,
+          ...(t.exceeded === true ? { exceeded: true } : {}),
+        }))
+    : undefined;
+  const int = (v: unknown): number | undefined =>
+    typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+  const errStr = typeof parsed.error === 'string' ? parsed.error : undefined;
+  const slim = {
+    ...(labels ? { violated: labels } : {}),
+    ...(top ? { top } : {}),
+    ...(int(parsed.records) !== undefined ? { records: int(parsed.records) } : {}),
+    ...(int(parsed.violationRuns) !== undefined ? { violationRuns: int(parsed.violationRuns) } : {}),
+    ...(int(parsed.streakRuns) !== undefined ? { streakRuns: int(parsed.streakRuns) } : {}),
+    ...(int(parsed.ageHours) !== undefined ? { ageHours: int(parsed.ageHours) } : {}),
+  };
+  if (res.status === 0) return { status: 'ok', ...slim };
+  // The alerting arm KEEPS the report's error text (nightly doctrine): a
+  // dead CONFIGURED history pages through this field and the stderr note
+  // quotes it; a violated-legs fire has no error and says so by shape.
+  if (res.status === 1) return { status: 'alerting', ...slim, ...(errStr ? { error: errStr } : {}) };
+  return {
+    status: 'unavailable',
+    ...slim,
+    error: errStr ?? `report exited ${res.status}`,
+  };
+}
 
 /**
  * Resolve the history path the SAME way ops/perf-check.sh does: explicit
@@ -489,6 +625,8 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
   const trendOff = /^(off|0|false|no)$/i.test((env.ALERT_SCAN_P95_TREND ?? '').trim());
   // Phase 36 (session 245): the nightly-verdict side-read too.
   const nightlyOff = /^(off|0|false|no)$/i.test((env.ALERT_NIGHTLY ?? '').trim());
+  // Phase 40 (session 266): the fixture-timing trend side-read too.
+  const fixtureOff = /^(off|0|false|no)$/i.test((env.ALERT_FIXTURE_TREND ?? '').trim());
   return {
     base,
     email,
@@ -499,6 +637,7 @@ export function resolveScanConfig(env: NodeJS.ProcessEnv): ScanConfig | { error:
     diskUsage: !diskOff,
     p95Trend: !trendOff,
     nightly: !nightlyOff,
+    fixtureTrend: !fixtureOff,
   };
 }
 
@@ -520,6 +659,8 @@ export interface ScanOutcome {
   p95Trend?: P95TrendVerdict;
   /** Phase 36 (session 245): nightly perf-check verdict side-read, when run. */
   nightly?: NightlyVerdict;
+  /** Phase 40 (session 266): fixture-timing trend side-read, when run. */
+  fixtureTrend?: FixtureTrendVerdict;
   /** Human-readable failure (missing env, HTTP status, transport, shape). */
   error?: string;
 }
@@ -549,6 +690,7 @@ export async function runScan(
   slowProbe?: SlowProbe,
   diskProbe?: DiskProbe,
   nightlyProbe?: NightlyProbe,
+  fixtureProbe?: FixtureTrendProbe,
 ): Promise<ScanOutcome> {
   const attempt = async <T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const ctrl = new AbortController();
@@ -756,14 +898,39 @@ export async function runScan(
         }
       }
     }
+    // Phase 40 (session 266): fixture-timing trend side-read — a LOCAL
+    // spawn of ops/fixture-timing-trend.mjs over the e2e gate's own history
+    // (zero HTTP, the three-request healthy-poll shape stands). IDENTICAL
+    // escalation contract: a newest-run violation merges `fixture_creep`,
+    // escalates ok -> alerting, never degrades a fire; an 'unavailable'
+    // read (repo default never written) or a THROWING probe (folds into
+    // 'unavailable') rides the JSON field only.
+    let fixtureTrend: FixtureTrendVerdict | undefined;
+    if (cfg.fixtureTrend && fixtureProbe) {
+      try {
+        fixtureTrend = fixtureProbe();
+      } catch (err) {
+        fixtureTrend = {
+          status: 'unavailable',
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+      if (fixtureTrend.status === 'alerting') {
+        status = 'alerting';
+        if (!firingRules.includes('fixture_creep')) {
+          firingRules = [...firingRules, 'fixture_creep'];
+        }
+      }
+    }
     const effective = { status, firingRules };
     const slowField = slowStatements ? { slowStatements } : {};
     const diskField = diskUsage ? { diskUsage } : {};
     const trendField = p95Trend ? { p95Trend } : {};
     const nightlyField = nightly ? { nightly: nightly } : {};
+    const fixtureField = fixtureTrend ? { fixtureTrend } : {};
 
     if (status === 'ok') {
-      return { exitCode: 0, report: effective, ...slowField, ...diskField, ...trendField, ...nightlyField };
+      return { exitCode: 0, report: effective, ...slowField, ...diskField, ...trendField, ...nightlyField, ...fixtureField };
     }
     // Alerting branch: escalation side-read (Phase 11) — the persisted
     // verdict series tells a first fire from a chronic one. NEVER an
@@ -804,6 +971,7 @@ export async function runScan(
       ...diskField,
       ...trendField,
       ...nightlyField,
+      ...fixtureField,
     };
   } catch (err) {
     return { exitCode: 2, error: `alert-scan: alerts request failed: ${err instanceof Error ? err.message : err}` };
@@ -830,6 +998,12 @@ async function main(): Promise<void> {
     // that never ran the gate it degrades to 'unavailable' (silent default)
     // or pages (explicit ALERT_NIGHTLY_HISTORY) — per the header contract.
     cfg.nightly ? () => defaultNightlyProbe(process.env) : undefined,
+    // Phase 40 (session 266): fixture-timing trend read unless opted out.
+    // It spawns the ops probe over the e2e gate's own history JSONL; on
+    // hosts that never ran the suite it degrades to 'unavailable' (silent
+    // repo default) or pages (explicit ALERT_FIXTURE_HISTORY) — the same
+    // doctrine as the nightly read above.
+    cfg.fixtureTrend ? () => defaultFixtureTrendProbe(process.env.ALERT_FIXTURE_TREND_SCRIPT) : undefined,
   );
   if (outcome.report) {
     // Machine-parsable one-line summary on stdout (same contract style as
@@ -858,6 +1032,10 @@ async function main(): Promise<void> {
         // "was the gate green last week?" answer, and the arm that makes a
         // dead nightly visible (stale/empty-configured = alerting).
         ...(outcome.nightly ? { nightlyVerdict: outcome.nightly } : {}),
+        // Phase 40 (session 266): the fixture-timing TREND — top-5 legs by
+        // % of ceiling over the merged history, plus the newest-run
+        // violations that make the page fire (self-clearing).
+        ...(outcome.fixtureTrend ? { fixtureTrend: outcome.fixtureTrend } : {}),
       }),
     );
     if (outcome.nightly?.status === 'alerting') {
@@ -865,6 +1043,21 @@ async function main(): Promise<void> {
       console.error(
         `alert-scan: NIGHTLY STALE — ${outcome.nightly.error ?? 'the perf-check nightly is not reporting'}` +
           (outcome.nightly.verdict ? ` (last verdict ${outcome.nightly.verdict})` : ''),
+      );
+    }
+    if (outcome.fixtureTrend?.status === 'alerting') {
+      // The fixture-creep note: a leg past the ceiling in the newest
+      // recorded suite run (or a dead CONFIGURED history path) is a
+      // morning signal — CI already burned the slot; now it pages too.
+      const ft = outcome.fixtureTrend;
+      const legs = ft.violated ?? [];
+      const worst = ft.top && ft.top.length > 0 ? ft.top[0] : undefined;
+      console.error(
+        `alert-scan: FIXTURE CREEP — ` +
+          (legs.length
+            ? `${legs.length} leg(s) past the ceiling in the newest history run: ${legs.join(', ')}`
+            : (ft.error ?? 'the fixture-timing trend read is alerting')) +
+          (worst ? ` (worst ${worst.label} ${worst.maxMs}ms = ${worst.pct}% of ${worst.ceiling}ms)` : ''),
       );
     }
     if (outcome.p95Trend?.status === 'alerting') {

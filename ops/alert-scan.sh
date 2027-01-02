@@ -11,7 +11,8 @@
 #                      restock_repair_backlog / email_delivery_failure /
 #                      cache_saturation / integrity_findings fired, or the
 #                      slow-statements / disk-usage / p95-trend /
-#                      nightly-verdict side-reports went ALERTING;
+#                      nightly-verdict / fixture-timing-trend side-reports
+#                      went ALERTING;
 #                      cron MAILTO (or systemd's OnFailure= unit) notifies
 #   2 = scan broken  — API unreachable, bad credentials, unexpected shape
 #
@@ -69,6 +70,17 @@
 #     history (PERF_CHECK_HISTORY, default $HOME/.cache/foodorder/
 #     perf-check-history.jsonl); for a timer install set the SAME absolute
 #     path on BOTH units (PrivateTmp=true would otherwise hide /tmp).
+#   ALERT_FIXTURE_TREND / ALERT_FIXTURE_HISTORY / ALERT_FIXTURE_TREND_SCRIPT
+#     fixture-timing trend side-read (Phase 40 session 266) — the scan runs
+#     `node ops/fixture-timing-trend.mjs --json` after the HTTP verdict.
+#     A NEWEST-RUN leg past its ceiling merges fixture_creep into
+#     firingRules and forces exit 1 (self-clearing: a clean newer run
+#     stops the page); the trend top-5 always rides the stdout JSON as
+#     fixtureTrend. The read defaults to the repo e2e/fixture-timing-
+#     history.jsonl the e2e gate writes — an EXPLICIT ALERT_FIXTURE_HISTORY
+#     that is missing/empty pages (dead gate), the silent default absent
+#     does not. Ceiling knobs FIXTURE_TIMING_CEILING_MS /
+#     FIXTURE_TIMING_WAIT_CEILING_MS are shared with the e2e gate itself.
 #   PG_LOG_FILE / SLOW_DB / SLOW_MS_MIN / SLOW_MS_ALERT / SLOW_SINCE_HOURS
 #     analyzer knobs — see the header of ops/slow-statements.mjs
 #

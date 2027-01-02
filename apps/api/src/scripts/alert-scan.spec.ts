@@ -4,10 +4,13 @@ import {
   DEFAULT_SCAN_TIMEOUT_MS,
   defaultDiskProbe,
   defaultDiskScriptPath,
+  defaultFixtureTrendProbe,
+  defaultFixtureTrendScriptPath,
   defaultNightlyProbe,
   defaultSlowProbe,
   defaultSlowScriptPath,
   DiskVerdict,
+  FixtureTrendVerdict,
   nightlyHistoryPath,
   NightlyVerdict,
   resolveScanConfig,
@@ -34,6 +37,9 @@ const CFG: ScanConfig = {
   // Session 245: the nightly read is a FILE read (no extra HTTP), but the
   // base fixture still opts out so every pre-245 assertion stays exact.
   nightly: false,
+  // Session 266: the fixture-trend read is a SPAWN (no extra HTTP), but the
+  // base fixture opts out too — same freeze-the-shape doctrine.
+  fixtureTrend: false,
 };
 
 /** Stub server: records calls, replays canned responses in order. */
@@ -661,6 +667,14 @@ describe('resolveScanConfig — side-read flags', () => {
     }
     expect(resolveScanConfig({ ...base, ALERT_NIGHTLY: 'maybe' })).toMatchObject({ nightly: true });
   });
+
+  it('fixtureTrend defaults ON and ALERT_FIXTURE_TREND off/0/false/no disables (junk keeps) — session 266', () => {
+    expect(resolveScanConfig(base)).toMatchObject({ fixtureTrend: true });
+    for (const v of ['off', 'OFF', '0', 'false', 'no']) {
+      expect(resolveScanConfig({ ...base, ALERT_FIXTURE_TREND: v })).toMatchObject({ fixtureTrend: false });
+    }
+    expect(resolveScanConfig({ ...base, ALERT_FIXTURE_TREND: 'maybe' })).toMatchObject({ fixtureTrend: true });
+  });
 });
 
 describe('defaultDiskProbe — spawn contract (no side effects here)', () => {
@@ -917,5 +931,174 @@ describe('defaultNightlyProbe — history file contract (Phase 36, session 245)'
     expect(existsSync(target)).toBe(false);
     const dirAsPath = defaultNightlyProbe({ ALERT_NIGHTLY_HISTORY: dir });
     expect(['unavailable', 'alerting']).toContain(dirAsPath.status);
+  });
+});
+
+describe('defaultFixtureTrendProbe — spawn contract (no side effects here)', () => {
+  it('resolves the script repo-relative (same src/dist depth rule as slow/disk) — session 266', () => {
+    const p = defaultFixtureTrendScriptPath();
+    expect(p.endsWith(['ops', 'fixture-timing-trend.mjs'].join('/'))).toBe(true);
+    expect(p.split('/').filter((s) => s === 'apps/api' || s.length === 0).length).toBeLessThanOrEqual(1);
+  });
+
+  it('a missing script is UNAVAILABLE before any spawn', () => {
+    const verdict = defaultFixtureTrendProbe('/nonexistent/ops/fixture-timing-trend.mjs');
+    expect(verdict.status).toBe('unavailable');
+    expect(verdict.error).toMatch(/not found/);
+  });
+
+  it('a REAL spawn over the shipped ops script maps exit codes to slim verdicts', () => {
+    // Repo default (whatever history this host holds) must never throw.
+    const anyVerdict = defaultFixtureTrendProbe(defaultFixtureTrendScriptPath());
+    expect(['ok', 'alerting', 'unavailable']).toContain(anyVerdict.status);
+    const d = mkdtempSync(join(tmpdir(), 'fo-fxtlive-'));
+    try {
+      const file = join(d, 'h.jsonl');
+      writeFileSync(
+        file,
+        JSON.stringify({
+          v: 1,
+          runId: 'r-live',
+          at: new Date().toISOString(),
+          labels: { createOrder: { n: 3, max: 120 } },
+        }) + '\n',
+      );
+      // The spawn passes env through: a configured CLEAN history rides the
+      // slim top witness, a configured-DEAD one pages with the gate note.
+      process.env.ALERT_FIXTURE_HISTORY = file;
+      const clean = defaultFixtureTrendProbe(defaultFixtureTrendScriptPath());
+      expect(clean.status).toBe('ok');
+      expect(clean.top?.[0]).toMatchObject({ label: 'createOrder', maxMs: 120 });
+      expect(clean.records).toBe(1);
+      process.env.ALERT_FIXTURE_HISTORY = join(d, 'ghost.jsonl');
+      const pages = defaultFixtureTrendProbe(defaultFixtureTrendScriptPath());
+      expect(pages.status).toBe('alerting');
+      expect(pages.error).toMatch(/never reported/);
+    } finally {
+      delete process.env.ALERT_FIXTURE_HISTORY;
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('runScan — fixture-timing trend side-read (Phase 40, session 266)', () => {
+  const cfgF = (over: Partial<ScanConfig> = {}): ScanConfig => ({ ...CFG, fixtureTrend: true, ...over });
+  const healthy = (): Array<{ ok: boolean; status: number; json: () => Promise<Record<string, unknown>> }> => [
+    ok({ access_token: 'tok-1' }),
+    ok({ status: 'ok', firingRules: [] }),
+  ];
+
+  it('clean trend leaves the exit class AND the rules untouched but rides fixtureTrend (zero extra HTTP)', async () => {
+    const { calls, fn } = stubFetch(healthy());
+    const probe = (): FixtureTrendVerdict => ({
+      status: 'ok',
+      records: 20,
+      violationRuns: 0,
+      streakRuns: 0,
+      ageHours: 6.5,
+      violated: [],
+      top: [{ label: 'createOrder', maxMs: 130, ceiling: 15000, pct: 1 }],
+    });
+    const outcome = await runScan(cfgF(), fn as never, undefined, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report).toEqual({ status: 'ok', firingRules: [] });
+    expect(outcome.fixtureTrend).toMatchObject({ status: 'ok', records: 20, violationRuns: 0 });
+    expect(calls.map((c) => c.url)).toEqual([
+      'http://api.test/api/auth/login',
+      'http://api.test/api/admin/alerts',
+    ]);
+  });
+
+  it('NEWEST-RUN violation PAGES: exit 1, merged fixture_creep, escalation read runs', async () => {
+    const { calls, fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok({ streak: { alerting: 1, currentStatus: 'alerting' } }),
+    ]);
+    const probe = (): FixtureTrendVerdict => ({
+      status: 'alerting',
+      violated: ['payOrder.limiter-wait'],
+      violationRuns: 2,
+      streakRuns: 1,
+      records: 20,
+      ageHours: 4.2,
+      top: [{ label: 'payOrder.limiter-wait', maxMs: 95000, ceiling: 90000, pct: 106, exceeded: true }],
+    });
+    const outcome = await runScan(cfgF(), fn as never, undefined, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report).toEqual({ status: 'alerting', firingRules: ['fixture_creep'] });
+    expect(calls.map((c) => c.url)).toEqual([
+      'http://api.test/api/auth/login',
+      'http://api.test/api/admin/alerts',
+      'http://api.test/api/admin/alerts/history?windowSec=86400&limit=64',
+    ]);
+    expect(outcome.streakAlerting).toBe(1);
+  });
+
+  it('UNAVAILABLE (host never ran the suite) never pages: exit 0, no rule, error rides the field', async () => {
+    const { calls, fn } = stubFetch(healthy());
+    const probe = (): FixtureTrendVerdict => ({
+      status: 'unavailable',
+      error: 'no fixture-timing history at the repo default — this host never ran the suite',
+    });
+    const outcome = await runScan(cfgF(), fn as never, undefined, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report).toEqual({ status: 'ok', firingRules: [] });
+    expect(outcome.fixtureTrend?.status).toBe('unavailable');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('a THROWING probe folds into unavailable — never a crash, never a page', async () => {
+    const { fn } = stubFetch(healthy());
+    const probe = (): FixtureTrendVerdict => {
+      throw new Error('EISDIR');
+    };
+    const outcome = await runScan(cfgF(), fn as never, undefined, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.fixtureTrend).toEqual({ status: 'unavailable', error: 'EISDIR' });
+  });
+
+  it('cfg.fixtureTrend=false skips the read entirely (field absent, probe never runs)', async () => {
+    const { fn } = stubFetch(healthy());
+    let ran = false;
+    const probe = (): FixtureTrendVerdict => {
+      ran = true;
+      return { status: 'ok' };
+    };
+    const outcome = await runScan({ ...CFG, fixtureTrend: false }, fn as never, undefined, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(0);
+    expect(ran).toBe(false);
+    expect(outcome.fixtureTrend).toBeUndefined();
+  });
+
+  it('a fixture fire on an ALREADY alerting verdict never degrades it, never double-merges', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'alerting', firingRules: ['error_budget', 'fixture_creep'] }),
+      ok({ streak: { alerting: 2, currentStatus: 'alerting' } }),
+    ]);
+    const probe = (): FixtureTrendVerdict => ({ status: 'alerting', violated: ['a'] });
+    const outcome = await runScan(cfgF(), fn as never, undefined, undefined, undefined, probe);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report?.firingRules.filter((r) => r === 'fixture_creep')).toHaveLength(1);
+    expect(outcome.report?.firingRules).toContain('error_budget');
+  });
+
+  it('side by side with the nightly read both merge independently (two rules, one fire each)', async () => {
+    const { fn } = stubFetch([
+      ok({ access_token: 'tok-1' }),
+      ok({ status: 'ok', firingRules: [] }),
+      ok({ streak: { alerting: 1, currentStatus: 'alerting' } }),
+    ]);
+    const outcome = await runScan(
+      { ...CFG, nightly: true, fixtureTrend: true },
+      fn as never,
+      undefined,
+      undefined,
+      () => ({ status: 'alerting', ageHours: 999, error: 'dead nightly' }),
+      () => ({ status: 'alerting', violated: ['slowLeg'] }),
+    );
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.report).toEqual({ status: 'alerting', firingRules: ['nightly_stale', 'fixture_creep'] });
   });
 });
