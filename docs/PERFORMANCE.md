@@ -3073,6 +3073,95 @@ history reaches the thousands (the page subquery still top-N sorts); the
 `findMine` / owner-inbox pair was NOT touched (their responses embed
 differently-shaped counts and session 214/144 pins stand).
 
+## Customer history read + window-ordering fix — January 2, 2027 (session 265, Phase 40 #4)
+
+The `findMine` sibling of the session-259 driver-feed item, measured with the
+same rig (new scratch DB, full migration chain from empty, seed + 300
+deterministic md5-derived orders / 600 items for the demo customer, `ANALYZE`
+before the plans) and ending in TWO changes, not one: the ADOPTION of the
+single-join shape and the FIX of a latent window bug that the session-259
+shape itself carried.
+
+**THE WINDOW BUG (found live, in the shipped driver feed).** The session-259
+bounded id subquery `SELECT o2.id FROM orders o2 WHERE <scope> LIMIT n OFFSET m`
+had NO internal ORDER BY, so its LIMIT selected rows in PHYSICAL scan order,
+not time order. A Postgres UPDATE relocates the new tuple version to the table
+tail (MVCC), so any row whose tuple moved can simply VANISH from page 1 once
+the driver has more assignments than one page. Live proof on this 300-order
+corpus: after ONE UPDATE on `ab0005`, the shipped `findForDriver` page-1 window
+(50) omitted `ab0005` while the time-ordered ground-truth window contained it
+(1/50 evicted; the old repo-`find` shape never had this - its DISTINCT-ids
+probe ordered the window internally, `createdAt DESC, id ASC`). Session 259's
+byte-identity proof could not surface it: its inflation INSERTed in
+createdAt-desc order, so physical order == time order by construction.
+`findForDriver` now carries `ORDER BY o2."createdAt" DESC, o2."id" ASC`
+INSIDE the subquery and the outer pair was unified to the same key sequence
+(was `id DESC`, contradicting the window's own `id ASC` on ties).
+
+**The A/B (limit-50/20 windows, real compiled services from dist snapshots,
+one process per arm over the same ANALYZEd DB):**
+
+| Arm (limit 20 unless noted) | A (old `find` pair) stmts | B (windowed single-join) stmts | A root shared hits | B root shared hits |
+| --- | --- | --- | --- | --- |
+| default page | 3 | 2 | 139+23+15 = 177 | 103+15 = 118 |
+| `status=completed` | 3 | 2 | 22+23+15 = 60 | 109+15 = 124 |
+| `range from+to` | 3 | 2 | 135+23+15 = 173 | 101+15 = 116 |
+| `page=2&limit=10` | 3 | 2 | 139+23+15 = 177 | 63+15 = 78 |
+| empty page | 2 | 2 | 22+15 = 37 | 15+15 = 30 |
+
+Route-level marker windows (log_statement='all', run-unique labels, identity
+gate route total == scratch 304 on BOTH boots) reproduced the in-process
+counts exactly: HEAD boot 3/3/3/3/3/2, adopted boot 2/2/2/2/2/2. Summed
+execution stayed below 0.7 ms on every arm in both shapes (portal arm ~0.52 ms
+A vs ~0.36 ms B) - the win here is the removed ROUND TRIP (one fewer
+statement per non-empty page) plus the correctness fix, not raw SQL time at
+300 rows. Honest caveat: the `status` arm's buffers measured HIGHER on B at
+this corpus (60 vs 124) - the eager batch hash-scans the tiny few-page
+`order_items` table, while B loops the per-parent index scan; at 15k-item
+scale the old probe+batch pair is the session-144 class that grows with the
+TABLE, B grows with the PAGE (the page2 arm already flips to 177 vs 78).
+
+**Equivalence proof.** Envelopes compared at both layers. In-process
+(JSON.stringify of full entity envelopes, HEAD dist vs adopted dist, same DB):
+parent SET + `total` identical on ALL six arms; the parent ORDER diverges only
+at the deliberate tie pair (`createdAt DESC, id ASC` now decides what the old
+batch left to physical order - the old shape's own probe had already
+committed to that rule); per-parent `items` ARRAYS carry the same SETS
+(0 mismatches across all arms, keyed by code) - their sequence was never
+ordered by either statement (the batch had no items key, the window join
+sorts by parent keys only) and quicksort ties reordered it plan-dependently.
+Route bodies: same byte LENGTHS on every arm (36600/36432/36320/36599/18203/45
+A == B), md5 differing ONLY through those two documented classes; the
+tie-free, no-UPDATE arms are byte-identical (empty page md5-identical, head
+rerun stable across boots). The adopted history now hydrates through the
+SAME join pair the receipt detail has shipped since session 169.
+
+**Adopted + machine-pinned:** `findMine` doc block carries the numbers.
+`inbox-statement-floor.http.spec.ts` gains FOUR customer-history arms (real
+`GET /orders/my` HTTP + real DataSource): non-empty EXACTLY 2 with
+INNER JOIN + window `ORDER BY ... LIMIT` INSIDE the subquery (new regex pin)
++ BOTH relation LEFT JOINs + inline LIMIT + DISTINCT ban + probe/batch
+residue ban; date-range EXACTLY 2 with the bound on BOTH halves
+(`"o2"."createdAt" >=` window, `"o"."createdAt" >=` count); status EXACTLY 2;
+empty EXACTLY 2. The SAME window-ORDER regex was added to both driver arms
+(the regression guard for the eviction fix), the customer fixtures ride a
+SECOND restaurant so every pre-existing owner/kitchen floor keeps its exact
+counts, and the tie pair is pinned through the wire (three save-transaction
+twins page by id ASC, the moved row survives the window). Unit fakes:
+`orders.service.spec.ts` findMine block rewritten to the windowed shape
+(window params carrier + ORDER-before-bound pin + display==window pair + a
+dedicated id-ASC tie test + symmetric count decomposition), `repo.find`
+asserted NEVER called; `driver-orders.service.spec.ts` fake records the
+subquery order pair and pins `['o2.createdAt DESC','o2.id ASC']` + outer
+pair unified to ASC. RED controls: reverting `findMine` to `find` breaks the
+statement-count, DISTINCT-ban and INNER JOIN pins; dropping the inner ORDER BY
+breaks the window regex on six arms.
+
+Steady state: the customer history page costs 2 statements per page instead
+of 3 (was already the cheapest of the three list surfaces; the driver poll
+stays at 2 but now pages CORRECTLY past one page), and both feeds share one
+window contract: ORDER before bound, display mirrors the window.
+
 ## Query-plan findings and tuning decisions (November 4 baseline, historical)
 
 `EXPLAIN (ANALYZE, BUFFERS)` on the same seed showed:

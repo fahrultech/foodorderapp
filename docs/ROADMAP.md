@@ -3214,7 +3214,7 @@
   AFTER audit zero sub-44 + hScrollDelta=0 x6 legs; IN-PATH A/B the rare
   ZERO delta on ALL twenty rows (no adoption needed); zz-dashboard-mobile
   +2 tests, suite 289->291 green x2 on fresh seed with the timing gate)
-- [ ] Perf: statement-shape pin for the CUSTOMER history list — session
+- [x] Perf: statement-shape pin for the CUSTOMER history list — session
   259 adopted the QB single-join for `findForDriver`; `GET /orders/my`
   (`findMine`-class repo read on the eager-items Order entity, page 1
   costs the session-146 DISTINCT-ids + IN-batch pair + the
@@ -3222,6 +3222,14 @@
   Same rig (references/driver-feed-ab-rig.md): inflated corpus,
   in-process counter windows A/B, EXPLAIN (ANALYZE, BUFFERS) with real
   page ids, adopt-or-decide recorded in docs/PERFORMANCE.md.
+  (2027-01-02, session 265; ADOPTED — 3 -> 2 statements per non-empty
+  page, 177 -> 118 root shared hits default arm, totals + row sets
+  identical — and the rig LIVE-CAUGHT the session-259 window bug:
+  ORDER-less bounded LIMIT pages physical order, UPDATEd rows get
+  evicted from page 1; both feeds now order the window before the
+  bound with the pair machine-pinned on six HTTP arms; 138/2224 jest +
+  live eviction probe green. Gates + push ran in the 15:38 recovery of
+  the crashed 12:38 run — docs/DEVLOG.md)
 - [ ] Ops: fixture-timing trend into the nightly history sentinel — the
   gate merges 20 prior runs LOCALLY (fixture-timing-history.jsonl) but
   the nightly sentinel (references/nightly-history-sentinel.md) does

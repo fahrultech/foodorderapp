@@ -248,12 +248,22 @@ Browser ──▶ Next.js web (SSR for browse pages, client for cart/checkout)
   INNER JOINs a bounded id subquery — the sole predicate carrier for
   scope/status, inline LIMIT/OFFSET — and embeds items + restaurant via the
   explicit LEFT JOIN pair, with the join-free COUNT(1) beside it (2
-  statements per page, bodies byte-identical to the old `find` pair at
-  302-assignment scale). Resurrecting repo `find` there is the banned
-  regression class: the unit fake rejects `find` loudly and
-  `inbox-statement-floor.http.spec.ts` bans DISTINCT on the driver arms.
-  Other list reads (e.g. `findMine`) keep the `find` strategy until an
-  equivalent A/B is measured for them. `next-statuses`, whose template is
+  statements per page). WINDOW CONTRACT (session 265, live-proven eviction
+  bug): that id subquery MUST carry its own `ORDER BY createdAt DESC,
+  id ASC` BEFORE the inline LIMIT — an ORDER-less bounded LIMIT pages
+  PHYSICAL scan order, and an UPDATEed (MVCC-relocated) row silently
+  vanishes from page 1; the outer ORDER BY mirrors the window pair so
+  display order == window order. The customer history read (`findMine`)
+  passed its own measured A/B two days later (session 265: 3 -> 2
+  statements per non-empty page, 177 -> 118 root shared hits on the portal
+  arm, totals + row sets identical, only the previously-undefined tie and
+  item-sequence classes moved — docs/PERFORMANCE.md) and now rides the SAME
+  windowed single-join shape, with the date-range bounds decomposed
+  symmetrically into window and count (session-116 dialect). Resurrecting
+  repo `find` on either feed is the banned regression class: the unit fakes
+  pin the window carrier (including its ORDER pair) and
+  `inbox-statement-floor.http.spec.ts` bans DISTINCT and requires
+  `INNER JOIN (SELECT ... ORDER BY ... LIMIT` on both surfaces. `next-statuses`, whose template is
   status-only, opts the eager relations OUT entirely (session 170):
   `repo.findOne({where, loadEagerRelations:false})` — ONE plain SELECT,
   measured live, never the eager pair or the receipt QB join. Both budgets

@@ -4,6 +4,86 @@ Newest entries on top. Format: `YYYY-MM-DD HH:MM — slot — summary`.
 
 ---
 
+## 2027-01-02 12:38 — Session 265 — Phase 40 #4 closed: the CUSTOMER history read (`GET /orders/my`) passed the session-259 rig's A/B and ADOPTED the windowed single-join shape (3 -> 2 statements per non-empty page on the 304-order corpus), and the measurement pass LIVE-CAUGHT a correctness bug the shipped driver feed carried: the session-259 bounded id subquery was ORDER-less, so its LIMIT page PHYSICAL scan order — an UPDATEd (MVCC-relocated) row silently vanishes from page 1 once the scope exceeds one window (row `ab0005` evicted after ONE status UPDATE). Both feeds now carry `ORDER BY createdAt DESC, id ASC` INSIDE the window before the bound, the outer display pair mirrors it, and the contract is machine-pinned. RECOVERY NOTE: the 12:38 run crashed after writing the full WIP but BEFORE any gate; the 15:38 run verified the entire tree end-to-end as its own (gates below) and shipped it — the A/B buffer table rides the crashed run's rig, the shape/floor claims were re-proven live here.
+
+**Built:**
+
+- `apps/api/src/orders/orders.service.ts` — `findMine` rewritten to the
+  single-join window: INNER JOIN onto a bounded id subquery as the SOLE
+  predicate carrier (scope/status/date bounds), items + restaurant via the
+  explicit LEFT JOIN pair (session-144 doctrine: QueryBuilders never ride
+  the eager relation), inline LIMIT/OFFSET from the already-clamped page
+  numbers, plus the join-free `COUNT(1)` sibling — the old repo-`find`
+  probe+batch pair deleted. `findForDriver` EVICTION FIX folded in: the
+  window subquery gained `o2.createdAt DESC, o2.id ASC` before the bound
+  and the outer `id DESC` pair (which contradicted the window on ties)
+  unified to the same ASC key.
+- `inbox-statement-floor.http.spec.ts` — FOUR real-HTTP customer arms
+  (non-empty/date-range/status/empty: EXACTLY 2 statements each, window
+  `INNER JOIN (SELECT ... ORDER BY ... LIMIT` regex, DISTINCT ban,
+  probe/batch residue ban, symmetric range decomposition `"o2"."createdAt"`
+  window vs `"o"."createdAt"` count, hydration embeds). Customer fixtures
+  ride a SECOND restaurant so every pre-existing owner/kitchen floor keeps
+  its exact counts; the moved row (2020 stamp, tuple relocated) SURVIVES
+  the window and the three save-transaction twins page deterministically
+  on the id-ASC tie — the eviction fix pinned through the wire. The same
+  window-ORDER regex added to BOTH driver arms.
+- Unit fakes: `orders.service.spec.ts` findMine block rewritten to the
+  windowed carrier (params/limit/offset/ORDER-before-bound capture,
+  `repo.find` asserted NEVER called, dedicated tie test, count
+  re-minting the same predicate pair); `driver-orders.service.spec.ts`
+  fake records the subquery order pair.
+- `docs/PERFORMANCE.md` — "Customer history read + window-ordering fix":
+  the five-arm A/B table (statements + root shared-buffer hits), the live
+  eviction proof, the equivalence proof (parent set + total identical on
+  all six arms; only the previously-undefined tie and never-ordered
+  item-sequence classes moved; tie-free arms byte-identical), and the
+  honest caveat that the status arm measured HIGHER buffers on B at the
+  300-row corpus (the old probe+batch pair grows with the TABLE, the
+  window grows with the PAGE — the page2 arm already flips 177 vs 78).
+- `docs/ARCHITECTURE.md` — the WINDOW CONTRACT written into the order-read
+  section: ORDER before bound, display mirrors the window, repo-`find`
+  resurrection on EITHER feed is the banned regression class.
+
+**Verified (15:38 recovery run, full tree as its own):**
+
+- `nest build` clean. FULL jest 138 suites / 2224 tests passed — vs the
+  session-260 tally 138/2219: +0 suites / +5 tests, exactly the four new
+  customer-history HTTP arms + the unit tie test (`--maxWorkers=2`
+  harness, zero flakes, no "force exited" notice).
+- Live dev-DB smoke on the compiled dist (port 4000): `GET /api/orders/my`
+  envelope keys {items,total,page,limit}, total=61 on the 113-order
+  corpus, page1/page2 DISJOINT, `createdAt DESC` monotone on the wire,
+  items+restaurant embeds present on every row, `status=completed` filter
+  9/9, open `from` range 61; driver feed `GET /api/driver/orders` 20
+  total. EVICTION PROBE live: UPDATEd the page-1 head row (`FO-BAVANT`,
+  forcing the MVCC relocation the bug needs) — the row STAYS on page 1
+  after the fix, dev DB status restored (verified back to `delivering`).
+- `inbox-statement-floor.http.spec.ts` green against real Postgres
+  (18.2 s): the six window regexes (4 customer + 2 driver) are live-
+  statement assertions, not fake captures.
+- API-side increment only: `git status apps/web` empty — web build / e2e
+  gates have zero delta by construction (session-264/262 precedent).
+  No entity or migration touched — the CI-drift pipeline gate has zero
+  delta by construction (session-264 precedent).
+- Sanitizer codepoint scan of all 550 added diff lines: zero U+2026 /
+  asterisk-mask / backslash-u hits; `git diff --check` clean.
+- `node ops/doc-integrity.mjs` -> issues=0 after the docs prepends.
+
+**Left for next:**
+
+- Phase 40 #5 (ops): fixture-timing trend into the nightly sentinel —
+  the last open item; #4 closes with this entry.
+- The status-arm buffer inversion at the 300-row corpus is RECORDED, not
+  chased: the scale argument (page-bounded vs table-bounded) stands per
+  the page2 arm; a 15k-order re-measure would settle it, the roadmap's
+  scale-ops loop owns that.
+- `findMine`'s owner-inbox twin note in the session-259 PERFORMANCE.md
+  entry ("was NOT touched") stands as dated history; this entry supersedes
+  it for `findMine` only.
+
+---
+
 ## 2027-01-01 19:48 — Session 264 — Phase 40 #3 closed: the owner-inbox + kitchen-board 360x800 audit pass #4 — session 257 had claimed "every handle meets the floor" only for the KITCHEN surface, and the live BEFORE audit proved /dashboard had never been measured: FIFTY-SIX sub-44 rows (both gate CTAs 40h, the feed pill 28h, Refresh 38h, the switcher select 37h, ALL SEVEN status tabs 34h, the card action buttons 28-30h, Details 28h, pagination 34h plus a 54h wrap anomaly) — while the PortalTabs pills came out CLEAN on both surfaces (44x84-109, both axes) and the kitchen board needed no fix at all: its half of the item closed as a PIN pass (every visible lane card, not just the first + footer). The AFTER audit answers ZERO sub-44 with hScrollDelta=0 on all six legs, and the IN-PATH A/B measured the rare ZERO-uniform: all twenty budget rows d=+0, so no adoption happened (zero delta is the adoption).
 
 **Built:**
